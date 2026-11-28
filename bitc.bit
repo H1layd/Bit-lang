@@ -54,6 +54,11 @@ mas GLOBS = (num);
 mas RECORDS = (num);
 mas PATH_ALIAS_CACHE = (num);     # declaration -> encoded block end and safety
 mas PATH_ALIAS_STACK = (num);     # reusable explicit traversal stack
+bytes USE_BUCKETS = mem >> take(0);
+bytes USE_LINKS = mem >> take(0);
+num USE_CAP = 0;
+num USE_NEXT = 0;
+num USE_END = -1;
 mas FN_VALUE_ARGS = (string);
 mas FN_VALUE_RET = (string);
 
@@ -68,6 +73,10 @@ mas VOWN = (num);                  # stack cleanup record for an owned string, o
 mas VGLOB = (num);
 mas VLAB = (string);
 mas SCV = (num);
+# Stack-linked hash buckets preserve lexical visibility across nested generators.
+bytes SCOPE_BUCKETS = mem >> take(524296);
+mas SCOPE_PREV = (num);
+mas SCOPE_HASH = (num);
 num SCTOP = 0;
 num SCBASE = 0;
 mas SCM = (num);
@@ -2251,9 +2260,27 @@ fn sc_push() {
     do(SMTOP >> ch(SMTOP + 1));
 }
 
+fn scope_hash(string name) {
+    num hash = 0;
+    for i in 0:(name >> sz) - 1 {
+        num ch = name >> get(i) >> code;
+        do(hash >> ch((hash * 31 + ch) % 65537));
+    }
+    return hash;
+}
+
+fn scope_truncate(num target) {
+    while SCTOP > target {
+        num i = SCTOP - 1;
+        num bucket = SCOPE_HASH >> get(i, 0);
+        do(SCOPE_BUCKETS >> write(bucket * 8, SCOPE_PREV >> get(i, 0)));
+        do(SCTOP >> ch(i));
+    }
+}
+
 fn sc_pop() {
     do(SMTOP >> ch(SMTOP - 1));
-    do(SCTOP >> ch(SCM >> get(SMTOP, 0)));
+    do(scope_truncate(SCM >> get(SMTOP, 0)));
 }
 
 fn slot() {
@@ -2263,13 +2290,14 @@ fn slot() {
 }
 
 fn find(string name) {
-    num i = SCTOP - 1;
-    while i >= SCBASE {
+    num bucket = scope_hash(name);
+    num link = SCOPE_BUCKETS >> read(bucket * 8);
+    while link > 0 {
+        num i = link - 1;
+        if i < SCBASE { break; }
         num v = SCV >> get(i, -1);
-        if VN >> get(v, "") == name {
-            return v;
-        }
-        do(i >> ch(i - 1));
+        if VN >> get(v, "") == name { return v; }
+        do(link >> ch(SCOPE_PREV >> get(i, 0)));
     }
     for g in GLIST {
         if VN >> get(g, "") == name {
@@ -2325,6 +2353,10 @@ fn declare(string name, string ty, num line, num limit, num loop) {
     num v = new_var(name, ty, line, limit, loop);
     do(mset(VSLOT, v, slot()));
     do(sput(SCV, SCTOP, v));
+    num bucket = scope_hash(name);
+    do(sput(SCOPE_HASH, SCTOP, bucket));
+    do(sput(SCOPE_PREV, SCTOP, SCOPE_BUCKETS >> read(bucket * 8)));
+    do(SCOPE_BUCKETS >> write(bucket * 8, SCTOP + 1));
     do(SCTOP >> ch(SCTOP + 1));
     return v;
 }
@@ -2902,6 +2934,68 @@ fn string_changes(num n, string name) {
     return false;
 }
 
+# Index variable references per statement in large blocks. The index deliberately
+# over-approximates uses; string_escapes remains the authority on ownership.
+fn use_count(num n) {
+    if n < 0 { return 0; }
+    num total = 0;
+    if kind(n) == "var" { do(total >> ch(1)); }
+    do(total >> ch(total + use_count(fa(n)) + use_count(fb(n))));
+    for j in 0:c1(n) - 1 { do(total >> ch(total + use_count(item(l1(n), j)))); }
+    for j in 0:c2(n) - 1 { do(total >> ch(total + use_count(item(l2(n), j)))); }
+    return total;
+}
+
+fn use_slot(string name) {
+    num hash = 0;
+    for i in 0:(name >> sz) - 1 {
+        num b = name >> get(i) >> code;
+        do(hash >> ch((hash * 31 + b) % USE_CAP));
+    }
+    num slot = hash;
+    while true {
+        num key = USE_BUCKETS >> read(slot * 24);
+        if key == 0 or fs(key - 1) == name { return slot; }
+        do(slot >> ch((slot + 1) % USE_CAP));
+    }
+    return 0;
+}
+
+fn use_add(num n, num pos) {
+    if n < 0 { return; }
+    if kind(n) == "var" {
+        num slot = use_slot(fs(n));
+        num offset = slot * 24;
+        num last = USE_BUCKETS >> read(offset + 16);
+        if last != pos + 1 {
+            num head = USE_BUCKETS >> read(offset + 8);
+            do(USE_LINKS >> write(USE_NEXT * 16, pos));
+            do(USE_LINKS >> write(USE_NEXT * 16 + 8, head));
+            do(USE_BUCKETS >> write(offset, n + 1));
+            do(USE_BUCKETS >> write(offset + 8, USE_NEXT + 1));
+            do(USE_BUCKETS >> write(offset + 16, pos + 1));
+            do(USE_NEXT >> ch(USE_NEXT + 1));
+        }
+    }
+    do(use_add(fa(n), pos));
+    do(use_add(fb(n), pos));
+    for j in 0:c1(n) - 1 { do(use_add(item(l1(n), j), pos)); }
+    for j in 0:c2(n) - 1 { do(use_add(item(l2(n), j), pos)); }
+}
+
+# Returns an absolute LST position; -1 means no further possible use.
+fn next_use(string name, num start, num end) {
+    if USE_CAP == 0 or end != USE_END { return start; }
+    num slot = use_slot(name);
+    num link = USE_BUCKETS >> read(slot * 24 + 8);
+    while link > 0 {
+        num pos = USE_LINKS >> read((link - 1) * 16);
+        if pos >= start and pos < end { return pos; }
+        do(link >> ch(USE_LINKS >> read((link - 1) * 16 + 8)));
+    }
+    return -1;
+}
+
 # Local path aliases own their references when the entire chain stays local.
 # Cache by declaration and enclosing block end: analysis is purely syntactic,
 # and nested aliases otherwise make long chains disproportionately expensive.
@@ -2948,6 +3042,12 @@ fn safe_path_alias(num n, string source, num rest, num count) {
         num tail = PATH_ALIAS_STACK >> get(base + 1, 0);
         num remaining = PATH_ALIAS_STACK >> get(base + 2, 0);
         num j = PATH_ALIAS_STACK >> get(base + 3, 0);
+        string alias = fs(item(l1(current), 0));
+        if j < remaining {
+            num pos = next_use(alias, tail + j, tail + remaining);
+            if pos < 0 { do(j >> ch(remaining)); }
+            else { do(j >> ch(pos - tail)); }
+        }
         if j >= remaining {
             do(cache_path_alias(current, tail + remaining, true));
             if depth == 0 { return true; }
@@ -2956,7 +3056,6 @@ fn safe_path_alias(num n, string source, num rest, num count) {
         }
         do(mset(PATH_ALIAS_STACK, base + 3, j + 1));
         num use = item(tail, j);
-        string alias = fs(item(l1(current), 0));
         if not string_escapes(use, alias) { next; }
         num child_rest = tail + j + 1;
         num child_count = remaining - j - 1;
@@ -2982,10 +3081,15 @@ fn safe_path_alias(num n, string source, num rest, num count) {
 
 fn own_local(num start, num count, num v, bool fresh, bool parameter) {
     string name = VN >> get(v, "");
-    for j in 0:count - 1 {
+    num j = 0;
+    while j < count {
+        num pos = next_use(name, start + j, start + count);
+        if pos < 0 { break; }
+        do(j >> ch(pos - start));
         num use = item(start, j);
         if string_escapes(use, name) {
             if j > 0 and safe_path_alias(use, name, start + j + 1, count - j - 1) {
+                do(j >> ch(j + 1));
                 next;
             }
             if parameter {
@@ -2993,11 +3097,12 @@ fn own_local(num start, num count, num v, bool fresh, bool parameter) {
             }
             return;
         }
+        do(j >> ch(j + 1));
     }
     if parameter {
         bool changed = false;
-        for j in 0:count - 1 {
-            if string_changes(item(start, j), name) {
+        for q in 0:count - 1 {
+            if string_changes(item(start, q), name) {
                 do(changed >> ch(true));
                 break;
             }
@@ -3044,6 +3149,26 @@ fn drop_locals(num keep) {
 }
 
 fn block(num start, num cnt, bool newscope) {
+    bytes saved_buckets = USE_BUCKETS;
+    bytes saved_links = USE_LINKS;
+    num saved_cap = USE_CAP;
+    num saved_next = USE_NEXT;
+    num saved_end = USE_END;
+    do(USE_CAP >> ch(0));
+    do(USE_END >> ch(-1));
+    if cnt >= 64 {
+        num uses = 0;
+        for j in 0:cnt - 1 { do(uses >> ch(uses + use_count(item(start, j)))); }
+        do(USE_CAP >> ch(uses * 2 + 1));
+        do(USE_NEXT >> ch(0));
+        do(USE_END >> ch(start + cnt));
+        do(USE_BUCKETS >> ch(mem >> take(USE_CAP * 24)));
+        do(USE_LINKS >> ch(mem >> take(uses * 16)));
+        for j in 0:cnt - 1 {
+            num pos = start + cnt - j - 1;
+            do(use_add(item(pos, 0), pos));
+        }
+    }
     if newscope {
         do(sc_push());
     }
@@ -3063,6 +3188,15 @@ fn block(num start, num cnt, bool newscope) {
     if newscope {
         do(sc_pop());
     }
+    if USE_CAP > 0 {
+        do(USE_BUCKETS >> free);
+        do(USE_LINKS >> free);
+    }
+    do(USE_BUCKETS >> ch(saved_buckets));
+    do(USE_LINKS >> ch(saved_links));
+    do(USE_CAP >> ch(saved_cap));
+    do(USE_NEXT >> ch(saved_next));
+    do(USE_END >> ch(saved_end));
     return ended;
 }
 
@@ -8160,7 +8294,7 @@ fn instance(num f, string key) {
     do(DRY >> ch(s_dry));
     do(CUR >> ch(s_cur));
     do(UNKRET >> ch(s_unk));
-    do(SCTOP >> ch(s_sctop));
+    do(scope_truncate(s_sctop));
     do(SCBASE >> ch(s_scbase));
     do(SMTOP >> ch(s_smtop));
     do(LBRK >> ch(s_lbrk));
@@ -8177,7 +8311,7 @@ fn run_queue() {
     num qi = 0;
     while qi < QUEUE >> sz {
         num id = QUEUE >> get(qi, -1);
-        do(SCTOP >> ch(0));
+        do(scope_truncate(0));
         do(SMTOP >> ch(0));
         do(gen(id, false));
         do(mset(ICODE, id, finish(ILAB >> get(id, ""))));
@@ -8186,7 +8320,7 @@ fn run_queue() {
 }
 
 fn init_globals() {
-    do(SCTOP >> ch(0));
+    do(scope_truncate(0));
     do(SMTOP >> ch(0));
     do(fresh_gen());
     do(DRY >> ch(false));
@@ -8210,7 +8344,7 @@ fn init_globals() {
             do(mset(VGLOB, g, 1));
             do(mset(VLAB, g, "_g_{mangle(name)}"));
             do(op_ld(acc(), vslot(v)));
-            do(SCTOP >> ch(SCTOP - 1));
+            do(scope_truncate(SCTOP - 1));
             do(GLIST >> add(g));
             do(store_var(acc(), g));
         }
