@@ -277,8 +277,10 @@ configuration. These details do not override the checkpoint before package-manag
 - [ ] First agree on namespaces, public and internal declarations, libraries without
   `host`, and access to library functions. Current `use` merges file namespaces.
   Present examples to the author, then implement modules and their tests.
-- [ ] Agree on package imports (proposal: `use json;` alongside `use "path.bit";`),
-  the library entry point (proposal: `lib.bit`), and project filenames and formats.
+- [x] Package imports (author decision): a bare name is a nibble package, a quoted string is a
+  local file; both take `as`: `use json;`, `use unlib as math;`, `use "test/json.bit";`,
+  `use "test/unlib.bit" as math;`. No `local` keyword; the existing quoted form stays.
+- [ ] Agree on the library entry point (proposal: `lib.bit`), and project filenames and formats.
 - [ ] Proposals requiring agreement: `bit.deps` with “name version” lines (`1.2` selects
   the latest `1.2.x`); `bit.lock` with exact versions, HTTPS sources, and full commit SHAs;
   `index/<name>` entries containing “version git-url full-SHA”. Defer more complex version
