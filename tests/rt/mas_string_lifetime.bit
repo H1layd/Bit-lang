@@ -1,0 +1,23 @@
+# Each dynamic string must be released after the last array owner goes away.
+fn exercise_array(num seed) {
+    mas values = (string);
+    string original = "original-{seed}";
+    do(values >> add(original));
+    mas alias = values;
+    do(values >> set(0, "replacement-{seed}"));
+    if (alias >> get(0)) != "replacement-{seed}" { print("bad alias" >> num); }
+    do(alias >> insert(0, "inserted-{seed}"));
+    do(values >> remove(0));
+    do(alias >> pop);
+}
+fn exercise_recover(num seed) {
+    mas values = (string);
+    do(values >> add("recover-{seed}"));
+    print("bad integer" >> num);
+}
+host {
+    for i in 0:99 {
+        do(exercise_array(i));
+        recover { do(exercise_recover(i)); } else { }
+    }
+}

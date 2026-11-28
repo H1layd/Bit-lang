@@ -11,7 +11,7 @@ def run(args, **kwargs):
     return subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
-def write_unwind_probes(root, work, compiler):
+def write_unwind_probes(root, work, compiler, source=None):
     # Observe the ownership invariant after an ordinary compiled program returns:
     # no live strings or stack cleanup records remain after successful calls or recover.
     arm_check = """    bl _bit_tstate
@@ -60,7 +60,7 @@ Lprobe_unwind_end:
         if platform.system() == "Linux" and name in ("arm64", "x86_64"):
             continue
         asm = subprocess.check_output(
-            [str(compiler), "asm", str(root / "tests/rt/string_unwind.bit"), *flags],
+            [str(compiler), "asm", str(source or root / "tests/rt/string_unwind.bit"), *flags],
             cwd=root, text=True,
         )
         entry, marker, rest = asm.partition("_bit_ginit:")
@@ -74,6 +74,10 @@ def main():
     parser.add_argument("--cross", action="store_true")
     parser.add_argument("--windows-host")
     parser.add_argument("--compiler", default="bitc")
+    parser.add_argument("--lifetime-source", type=Path,
+                        help="compile a different string lifetime fixture")
+    parser.add_argument("--only-unwind", action="store_true",
+                        help="run only compiled-program lifetime probes")
     args = parser.parse_args()
     if args.windows_host and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.windows_host):
         parser.error("use an SSH hostname or config alias")
@@ -93,11 +97,11 @@ def main():
         if name == "x86_64":
             driver = driver.replace(".text\n", ".section __TEXT,__text,regular,pure_instructions\n", 1)
         (work / f"{name}.s").write_text(driver + "\n" + (root / "rt" / runtime).read_text())
-    write_unwind_probes(root, work, (root / args.compiler).resolve())
-    for prefix, description in (
-        ("", "reference counts and 1048577 entries with guaranteed collisions"),
-        ("unwind-", "compiled calls and recover leave no live string references"),
-    ):
+    write_unwind_probes(root, work, (root / args.compiler).resolve(), args.lifetime_source)
+    probes = [("unwind-", "compiled calls and recover leave no live string references")]
+    if not args.only_unwind:
+        probes.insert(0, ("", "reference counts and 1048577 entries with guaranteed collisions"))
+    for prefix, description in probes:
         if platform.system() == "Darwin":
             sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
             arches = ("arm64", "x86_64") if platform.machine() == "arm64" else ("x86_64",)
