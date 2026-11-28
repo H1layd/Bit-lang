@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Check nibble packages against the offline index in tests/nibble."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+GREET_11 = 'greet 1.1.0 ../src 2222222222222222222222222222222222222222 greet-1.1'
+MAIN = 'use mathy;\nuse greet;\n\nhost {\n    print(mathy.twice(21));\n    print(mathy.hi());\n    print(greet.hello("мир"));\n}\n'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--compiler', type=Path, default=ROOT / 'bitc')
+    args = parser.parse_args()
+    bitc = str(args.compiler.resolve())
+    with tempfile.TemporaryDirectory(prefix='bit-nibble-') as folder:
+        work = Path(folder)
+        project = work / 'проект с пробелом'
+        nested = project / 'src'
+        nested.mkdir(parents=True)
+        env = dict(os.environ, BIT_HOME=str(work / 'home'), BIT_NIBBLE_INDEX=str(ROOT / 'tests/nibble/index'))
+
+        def bit(*cmd, ok=True, cwd=project):
+            r = subprocess.run([bitc, *cmd], cwd=cwd, env=env, capture_output=True, text=True,
+                               encoding='utf-8', errors='replace')
+            out = (r.stdout + r.stderr).strip()
+            if ok and r.returncode:
+                raise RuntimeError(f'{cmd}: rc={r.returncode}\n{out}')
+            if not ok and not r.returncode:
+                raise RuntimeError(f'{cmd}: должно было упасть\n{out}')
+            return out
+
+        def expect(cond, what):
+            if not cond:
+                raise RuntimeError(what)
+
+        expect(bit('search') == 'greet 2.0.0\nmathy 0.3.0\nstrict 0.1.0', 'search')
+        expect(bit('search', 'ma') == 'mathy 0.3.0', 'search ma')
+        expect(bit('add', 'mathy') == 'mathy 0.3.0\ngreet 1.1.0', 'add mathy')
+        lock = (project / 'bit.lock').read_text()
+        expect(GREET_11 in lock, 'lock: ' + lock)
+        expect((project / 'bit.deps').read_text() == 'mathy\n', 'deps')
+        (nested / 'main.bit').write_text(MAIN)
+        want = '42\nпривет, mathy (greet 1.1)\nпривет, мир (greet 1.1)'
+        expect(bit('run', 'src/main.bit') == want, 'run')
+
+        shutil.rmtree(work / 'home')
+        expect(bit('run', 'src/main.bit') == want, 'run downloads missing packages')
+        expect(bit('add', 'mathy') == 'mathy 0.3.0\ngreet 1.1.0', 'repeat add')
+        expect((project / 'bit.lock').read_text() == lock, 'lock is reproducible')
+
+        out = bit('add', 'strict', ok=False)
+        expect('конфликт версий greet' in out, out)
+        expect((project / 'bit.deps').read_text() == 'mathy\n', 'failed add keeps deps')
+
+        expect(bit('add', 'greet', '1.0') == 'mathy 0.3.0\ngreet 1.0.0', 'pin greet 1.0')
+        expect('(greet 1.0)' in bit('run', 'src/main.bit'), 'pinned version is used')
+        expect(bit('update', 'greet') == 'mathy 0.3.0\ngreet 1.0.0', 'update keeps the pin')
+        expect(bit('add', 'greet', '1') == 'mathy 0.3.0\ngreet 1.1.0', 'widen greet')
+        expect(bit('remove', 'greet') == 'mathy 0.3.0\ngreet 1.1.0', 'remove keeps nested dep')
+        expect(bit('remove', 'mathy') == 'пакетов нет', 'remove last')
+        expect((project / 'bit.lock').read_text() == '', 'empty lock')
+
+        for cmd, text in [(('add', 'Bad'), 'плохое имя пакета'), (('add', 'zzz'), 'не найден в индексе'),
+                          (('add', 'greet', '9'), 'нет версии 9'), (('add', 'greet', 'x.1'), 'плохая версия'),
+                          (('remove', 'zzz'), 'нет в')]:
+            out = bit(*cmd, ok=False)
+            expect(text in out, f'{cmd}: {out}')
+
+        out = bit('run', 'src/main.bit', ok=False)
+        expect('пакета mathy нет' in out, out)
+        (project / 'bit.lock').write_text(GREET_11.replace('2222', 'zz22', 1) + '\n')
+        (nested / 'one.bit').write_text('use greet;\nhost {\n    print(greet.hello("x"));\n}\n')
+        out = bit('run', 'src/one.bit', ok=False)
+        expect('испорчена строка bit.lock' in out, out)
+        (project / 'bit.lock').unlink()
+        out = bit('run', 'src/one.bit', ok=False)
+        expect('нет bit.lock' in out, out)
+        (nested / 'two.bit').write_text('use date-time;\nhost { }\n')
+        out = bit('run', 'src/two.bit', ok=False)
+        expect('у пакета с дефисом нужно имя' in out, out)
+
+        bit('add', 'greet', '1.0')
+        stale = next((work / 'home/nibble/greet').glob('1.0.0-*'))
+        (stale / '.ok').unlink()
+        (stale / 'lib.bit').write_text('сломано')
+        expect('(greet 1.0)' in bit('run', 'src/one.bit'), 'half-written cache is downloaded again')
+
+        bad_index = work / 'index'
+        shutil.copytree(ROOT / 'tests/nibble/index', bad_index)
+        (bad_index / 'greet').write_text('1.0.0 ../../escape 1111111111111111111111111111111111111111 ../x\n')
+        env['BIT_NIBBLE_INDEX'] = str(bad_index)
+        out = bit('update', ok=False)
+        expect('испорчен путь' in out, out)
+    print('nibble: пакеты, lock, кэш и ошибки проверены')
+
+
+if __name__ == '__main__':
+    main()

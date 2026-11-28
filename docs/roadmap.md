@@ -280,7 +280,16 @@ configuration. These details do not override the checkpoint before package-manag
 - [x] Package imports (author decision): a bare name is a nibble package, a quoted string is a
   local file; both take `as`: `use json;`, `use unlib as math;`, `use "test/json.bit";`,
   `use "test/unlib.bit" as math;`. No `local` keyword; the existing quoted form stays.
-- [ ] Agree on the library entry point (proposal: `lib.bit`), and project filenames and formats.
+- [x] Package manager, first version: `bitc add/remove/update/search`, `bit.deps` (“name
+  version”, `1.2` selects the latest `1.2.x`), `bit.lock` (“name version source sha path”),
+  index lines “version source sha path” plus `index/names`, `bit.pkg` with `name`, `version`,
+  `entry` (default `lib.bit`), `files`, `dep`. Nested dependencies, a conflict error, a cache
+  in `~/.bit/nibble/<name>/<version>-<commit>/` with a completion marker, automatic downloads
+  in `run`/`build`, files fetched from `raw.githubusercontent.com` at the full commit SHA
+  without `git`. Offline tests: `tools/test_nibble.py` (macOS, Arch).
+- [ ] Still open: content verification beyond the commit SHA (sha256 of files once bit has
+  hashes), `publish`, the unified `bit` command, running the package manager inside the
+  compiler on Windows, and the first real packages in the nibble repository.
 - [ ] Proposals requiring agreement: `bit.deps` with “name version” lines (`1.2` selects
   the latest `1.2.x`); `bit.lock` with exact versions, HTTPS sources, and full commit SHAs;
   `index/<name>` entries containing “version git-url full-SHA”. Defer more complex version

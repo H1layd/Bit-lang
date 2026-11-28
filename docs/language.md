@@ -395,6 +395,49 @@ Two libraries can now both define `parse` without clashing. Rules:
   Include it yourself under the same name.
 - `name.name` is the only use of `.` in the language (outside numbers like `1.5` and strings).
 
+### Packages (nibble)
+
+A bare name includes a package; a quoted string is always a local file:
+
+```
+use json;                # package json, reached as json.parse(...)
+use unlib as math;       # package under another name
+use "test/json.bit";     # local file
+```
+
+A package is always under a name: its own, or the one after `as`. A name with `-` needs `as`.
+Packages come from the project's `bit.lock`, found next to the entry file or in a parent folder.
+Manage it from the project folder:
+
+| Command | What it does |
+|---|---|
+| `bitc add json` | add the latest version; `bitc add json 1.2` takes the newest `1.2.x` |
+| `bitc remove json` | remove it from `bit.deps` |
+| `bitc update [json]` | move to the newest versions that still match `bit.deps` |
+| `bitc search [text]` | list packages in the index with their latest version |
+
+`bit.deps` holds the wanted versions (`json 1.2`); `bit.lock` holds exact versions, sources and
+full commit SHAs of every package, nested ones included. Commit `bit.lock` so builds are
+reproducible. `run` and `build` download locked packages missing from the cache
+`~/.bit/nibble/<name>/<version>-<commit>/` (`BIT_HOME` replaces `~/.bit`); no `git` is needed.
+Two packages that need incompatible versions of one package are an error naming both.
+The index is `https://raw.githubusercontent.com/H1layd/nibble/main/index`; `BIT_NIBBLE_INDEX`
+points to another index, including a local folder.
+
+A package is a folder with `bit.pkg`:
+
+```
+name mathy
+version 0.3.0
+entry lib.bit
+files lib.bit util.bit
+dep greet 1
+```
+
+`entry` defaults to `lib.bit`; `files` lists everything to download; `dep` adds a dependency.
+A package cannot contain `host { }`. As with files, one package cannot be included under two
+different names in one program.
+
 ## Failures: recover and else
 
 When a system operation fails (no such file, no such folder, no connection), the program stops by

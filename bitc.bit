@@ -27,6 +27,8 @@ mas MOD_ALIAS = (string);
 mas RN = (string);                # верхнеуровневые имена текущего модуля с префиксом
 mas NOREN = (num);                # токены, которые переименовывать нельзя (имена полей)
 string RN_PREFIX = "";
+string NIB_ROOT = "";              # папка проекта с bit.lock
+bool NIB_ROOT_DONE = false;
 
 # ───────── токены ─────────
 mas TK = (string);
@@ -975,15 +977,29 @@ fn module_alias(string path) {
 fn source_use(string parent) {
     num line = pl(0);
     do(take());
-    if pk(0) != "str" {
-        do(fail("модуль подключается так: use \"путь.bit\"; или use \"путь.bit\" as имя;", line));
+    string pkg = "";
+    string path = "";
+    if pk(0) == "id" and pv(0) != "as" {
+        do(pkg >> ch(pv(0)));
+        do(take());
+        while pv(0) == "-" and (pk(1) == "id" or pk(1) == "num") {
+            do(take());
+            do(pkg >> ch(pkg + "-" + pv(0)));
+            do(take());
+        }
+        if not nib_name_ok(pkg) {
+            do(fail("плохое имя пакета {pkg}: 1–64 символа из a-z, 0-9 и -, первая — буква", line));
+        }
+    } else if pk(0) != "str" {
+        do(fail("модуль подключается так: use \"путь.bit\"; use \"путь.bit\" as имя; use пакет; или use пакет as имя;", line));
+    } else {
+        num path_node = primary_p();
+        num part = item(l1(path_node), 0);
+        if c1(path_node) != 1 or kind(part) != "lit" or fs(part) == "" {
+            do(fail("в use нужен непустой путь без интерполяции", line));
+        }
+        do(path >> ch(fs(part)));
     }
-    num path_node = primary_p();
-    num part = item(l1(path_node), 0);
-    if c1(path_node) != 1 or kind(part) != "lit" or fs(part) == "" {
-        do(fail("в use нужен непустой путь без интерполяции", line));
-    }
-    string path = fs(part);
     string shown_path = path;
     string alias = "";
     if pk(0) == "id" and pv(0) == "as" {
@@ -994,6 +1010,16 @@ fn source_use(string parent) {
         }
     }
     do(pend());
+    if pkg != "" {
+        if alias == "" {
+            if nib_has(pkg, "-") {
+                do(fail("у пакета с дефисом нужно имя: use {pkg} as имя;", line));
+            }
+            do(alias >> ch(pkg));
+        }
+        do(shown_path >> ch(pkg));
+        do(path >> ch(nib_use_path(pkg, line)));
+    }
     if not starts(path, "/") {
         do(path >> ch(source_folder(parent) + path));
     }
@@ -8516,12 +8542,650 @@ fn sec_data() {
     return ".section __DATA,__data";
 }
 
+# ═══════════════ пакеты nibble ═══════════════
+# bit.deps — «имя версия» (версия может быть неполной: 1.2 значит последняя 1.2.x).
+# bit.lock — «имя версия источник коммит путь», точные версии всех пакетов, и вложенных тоже.
+# Пакеты лежат в ~/.bit/nibble/имя/версия-коммит/ (BIT_HOME меняет ~/.bit).
+# Индекс — BIT_NIBBLE_INDEX (папка или https-адрес), строки «версия источник коммит путь».
+
+fn nib_home() {
+    string h = term >> env("BIT_HOME");
+    if h != "" {
+        return h;
+    }
+    string base = term >> env("HOME");
+    if _bitc_host_os() == "windows" {
+        string up = term >> env("USERPROFILE");
+        if up != "" {
+            do(base >> ch(up));
+        }
+    }
+    if base == "" {
+        do(stop("не знаю домашнюю папку: задай HOME или BIT_HOME"));
+    }
+    return base + "/.bit";
+}
+
+fn nib_index() {
+    string i = term >> env("BIT_NIBBLE_INDEX");
+    if i == "" {
+        return "https://raw.githubusercontent.com/H1layd/nibble/main/index";
+    }
+    if ends(i, "/") {
+        mas b = i >> bytes;
+        return b >> text(0, (b >> sz) - 1);
+    }
+    return i;
+}
+
+fn nib_words(string s) {
+    mas out = (string);
+    mas b = s >> bytes;
+    num n = b >> sz;
+    num i = 0;
+    while i < n {
+        while i < n and is_space(b >> get(i, 0)) {
+            do(i >> ch(i + 1));
+        }
+        num start = i;
+        while i < n and not is_space(b >> get(i, 0)) {
+            do(i >> ch(i + 1));
+        }
+        if i > start {
+            do(out >> add(b >> text(start, i)));
+        }
+    }
+    return out;
+}
+
+fn nib_after(string s, string p) {
+    mas b = s >> bytes;
+    return b >> text(p >> bytes >> sz, b >> sz);
+}
+
+fn nib_name_ok(string name) {
+    mas b = name >> bytes;
+    num n = b >> sz;
+    if n < 1 or n > 64 {
+        return false;
+    }
+    num first = b >> get(0, 0);
+    if first < 97 or first > 122 {
+        return false;
+    }
+    for c in b {
+        if not ((c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 45) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn nib_check_name(string name) {
+    if not nib_name_ok(name) {
+        do(stop("плохое имя пакета «{name}»: 1–64 символа из a-z, 0-9 и -, первая — буква"));
+    }
+}
+
+fn nib_ver_ok(string v) {
+    mas parts = split(v, 46);
+    if parts >> sz < 1 or parts >> sz > 3 {
+        return false;
+    }
+    for p in parts {
+        mas b = p >> bytes;
+        if b >> sz < 1 or b >> sz > 9 {
+            return false;
+        }
+        for c in b {
+            if c < 48 or c > 57 {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+fn nib_sha_ok(string s) {
+    mas b = s >> bytes;
+    if b >> sz != 40 {
+        return false;
+    }
+    for c in b {
+        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+# путь файла внутри пакета: без .., без начального / и без \ и :
+fn nib_rel_ok(string p) {
+    if p == "" or starts(p, "/") {
+        return false;
+    }
+    for c in p >> bytes {
+        if c == 92 or c == 58 {
+            return false;
+        }
+    }
+    for part in split(p, 47) {
+        if part == "" or part == "." or part == ".." {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn nib_ver_less(string a, string b) {
+    mas pa = split(a, 46);
+    mas pb = split(b, 46);
+    num i = 0;
+    while i < pa >> sz or i < pb >> sz {
+        num x = pa >> get(i, "0") >> num;
+        num y = pb >> get(i, "0") >> num;
+        if x != y {
+            return x < y;
+        }
+        do(i >> ch(i + 1));
+    }
+    return false;
+}
+
+fn nib_ver_match(string v, string want) {
+    return want == "" or v == want or starts(v, want + ".");
+}
+
+fn nib_remote(string where) {
+    return starts(where, "https://") or starts(where, "http://");
+}
+
+# текст по адресу или из файла; missing — что сказать, если его нет
+fn nib_get(string where, string missing) {
+    string text = "";
+    if starts(where, "http://") {
+        do(stop("пакеты берутся только по HTTPS: {where}"));
+    }
+    if starts(where, "https://") {
+        recover {
+            do(text >> ch(where >> fetch));
+        } else {
+            do(stop("{missing} ({where}: {term >> error})"));
+        }
+        return text;
+    }
+    file f = where;
+    if not (f >> exists) {
+        do(stop("{missing} ({where})"));
+    }
+    recover {
+        do(text >> ch(f >> read));
+    } else {
+        do(stop("не могу прочитать {where}: {term >> error}"));
+    }
+    return text;
+}
+
+fn nib_lines(string text) {
+    mas out = (string);
+    for line in split_lines(text) {
+        string t = trim(line);
+        if t != "" and not starts(t, "#") {
+            do(out >> add(t));
+        }
+    }
+    return out;
+}
+
+fn nib_file_lines(string path) {
+    file f = path;
+    if not (f >> exists) {
+        mas none = (string);
+        return none;
+    }
+    string text = "";
+    recover {
+        do(text >> ch(f >> read));
+    } else {
+        do(stop("не могу прочитать {path}: {term >> error}"));
+    }
+    return nib_lines(text);
+}
+
+fn nib_write_lines(string path, mas lines) {
+    file f = path;
+    string text = "";
+    if lines >> sz > 0 {
+        do(text >> ch((lines >> join("\n")) + "\n"));
+    }
+    recover {
+        do(f >> write(text));
+    } else {
+        do(stop("не могу записать {path}: {term >> error}"));
+    }
+}
+
+# источник из индекса: https://github.com/владелец/репо или папка (для локального индекса —
+# путь от папки индекса)
+fn nib_source(string source) {
+    if nib_remote(source) or starts(source, "/") {
+        return source;
+    }
+    string idx = nib_index();
+    if nib_remote(idx) {
+        do(stop("в удалённом индексе источник должен быть https-адресом: {source}"));
+    }
+    return idx + "/" + source;
+}
+
+fn nib_source_file(string source, string sha, string path, string name) {
+    string rel = name;
+    if path != "" and path != "." {
+        do(rel >> ch(path + "/" + name));
+    }
+    string src = nib_source(source);
+    if starts(src, "https://github.com/") {
+        string repo = nib_after(src, "https://github.com/");
+        if ends(repo, "/") {
+            mas rb = repo >> bytes;
+            do(repo >> ch(rb >> text(0, (rb >> sz) - 1)));
+        }
+        if ends(repo, ".git") {
+            mas rb = repo >> bytes;
+            do(repo >> ch(rb >> text(0, (rb >> sz) - 4)));
+        }
+        return "https://raw.githubusercontent.com/" + repo + "/" + sha + "/" + rel;
+    }
+    if nib_remote(src) {
+        do(stop("источник пакета пока может быть только https://github.com/…: {src}"));
+    }
+    return src + "/" + rel;
+}
+
+# все версии пакета из индекса: строки «версия источник коммит путь»
+fn nib_entries(string name) {
+    do(nib_check_name(name));
+    mas out = (string);
+    string text = nib_get(nib_index() + "/" + name, "пакет {name} не найден в индексе");
+    for line in nib_lines(text) {
+        mas w = nib_words(line);
+        string path = w >> get(3, ".");
+        if w >> sz < 3 or w >> sz > 4 or not nib_ver_ok(w >> get(0, "")) or not nib_sha_ok(w >> get(2, "")) {
+            do(stop("испорчена строка индекса пакета {name}: {line}"));
+        }
+        if path != "." and not nib_rel_ok(path) {
+            do(stop("испорчен путь в индексе пакета {name}: {path}"));
+        }
+        do(out >> add((w >> get(0, "")) + " " + (w >> get(1, "")) + " " + (w >> get(2, "")) + " " + path));
+    }
+    return out;
+}
+
+fn nib_pick(string name, string want) {
+    string best = "";
+    string bestv = "";
+    for line in nib_entries(name) {
+        string v = nib_words(line) >> get(0, "");
+        if nib_ver_match(v, want) and (best == "" or nib_ver_less(bestv, v)) {
+            do(best >> ch(line));
+            do(bestv >> ch(v));
+        }
+    }
+    if best == "" {
+        if want == "" {
+            do(stop("у пакета {name} в индексе нет ни одной версии"));
+        }
+        do(stop("у пакета {name} нет версии {want}"));
+    }
+    return name + " " + best;
+}
+
+fn nib_cache(mas lk) {
+    return nib_home() + "/nibble/" + (lk >> get(0, "")) + "/" + (lk >> get(1, "")) + "-" + (lk >> get(3, ""));
+}
+
+fn nib_pkg_field(string where, string key, string fallback) {
+    for line in nib_file_lines(where + "/bit.pkg") {
+        mas w = nib_words(line);
+        if w >> get(0, "") == key and w >> sz > 1 {
+            return w >> get(1, "");
+        }
+    }
+    return fallback;
+}
+
+# зависимости пакета: строки «dep имя версия»
+fn nib_pkg_deps(string where) {
+    mas out = (string);
+    for line in nib_file_lines(where + "/bit.pkg") {
+        mas w = nib_words(line);
+        if w >> get(0, "") == "dep" {
+            string dn = w >> get(1, "");
+            string dv = w >> get(2, "");
+            do(nib_check_name(dn));
+            if dv != "" and not nib_ver_ok(dv) {
+                do(stop("плохая версия {dv} у зависимости {dn} в {where}/bit.pkg"));
+            }
+            do(out >> add(dn + " " + dv));
+        }
+    }
+    return out;
+}
+
+# скачать пакет из строки lock в кэш, если его там ещё нет; вернуть папку пакета
+fn nib_install(mas lk) {
+    string name = lk >> get(0, "");
+    string version = lk >> get(1, "");
+    string source = lk >> get(2, "");
+    string sha = lk >> get(3, "");
+    string path = lk >> get(4, ".");
+    if lk >> sz != 5 or not nib_name_ok(name) or not nib_ver_ok(version) or not nib_sha_ok(sha) {
+        string bad = lk >> join(" ");
+        do(stop("испорчена строка bit.lock: {bad}"));
+    }
+    string where = nib_cache(lk);
+    file done = where + "/.ok";
+    if done >> exists {
+        return where;
+    }
+    dir d = where;
+    recover {
+        if d >> exists {
+            do(d >> remove_all);
+        }
+        do(d >> make);
+    } else {
+        do(stop("не могу создать папку {where}: {term >> error}"));
+    }
+    string meta = nib_get(nib_source_file(source, sha, path, "bit.pkg"), "у пакета {name} {version} нет bit.pkg");
+    string pname = "";
+    string pver = "";
+    string entry = "lib.bit";
+    mas files = (string);
+    for line in nib_lines(meta) {
+        mas w = nib_words(line);
+        string key = w >> get(0, "");
+        if key == "name" {
+            do(pname >> ch(w >> get(1, "")));
+        } else if key == "version" {
+            do(pver >> ch(w >> get(1, "")));
+        } else if key == "entry" {
+            do(entry >> ch(w >> get(1, "")));
+        } else if key == "files" {
+            num k = 1;
+            while k < w >> sz {
+                do(files >> add(w >> get(k, "")));
+                do(k >> ch(k + 1));
+            }
+        }
+    }
+    if pname != name {
+        do(stop("в bit.pkg пакета {name} записано имя «{pname}»"));
+    }
+    if pver != version {
+        do(stop("в bit.pkg пакета {name} версия {pver}, а в индексе {version}"));
+    }
+    bool has_entry = false;
+    for f in files {
+        if f == entry {
+            do(has_entry >> ch(true));
+        }
+    }
+    if not has_entry {
+        do(files >> add(entry));
+    }
+    for f in files {
+        if not nib_rel_ok(f) {
+            do(stop("плохое имя файла «{f}» в bit.pkg пакета {name}"));
+        }
+        string src = nib_source_file(source, sha, path, f);
+        string dst = where + "/" + f;
+        dir parent = source_folder(dst);
+        recover {
+            do(parent >> make);
+            if nib_remote(src) {
+                do(src >> download(dst));
+            } else {
+                file sf = src;
+                do(sf >> copy(dst));
+            }
+        } else {
+            do(stop("не могу получить {f} пакета {name} {version}: {term >> error}"));
+        }
+    }
+    file pkg = where + "/bit.pkg";
+    recover {
+        do(pkg >> write(meta));
+        do(done >> write(sha + "\n"));
+    } else {
+        do(stop("не могу записать пакет {name} в {where}: {term >> error}"));
+    }
+    return where;
+}
+
+# выбрать версии для deps («имя версия») и всех вложенных пакетов. Уже записанные в lock
+# версии остаются, если подходят и пакет не обновляется (refresh — имя или "*").
+fn nib_resolve(mas deps, mas old, string refresh) {
+    mas names = (string);
+    mas chosen = (string);
+    mas qname = (string);
+    mas qwant = (string);
+    mas qfrom = (string);
+    for d in deps {
+        mas w = nib_words(d);
+        do(qname >> add(w >> get(0, "")));
+        do(qwant >> add(w >> get(1, "")));
+        do(qfrom >> add("bit.deps"));
+    }
+    num qi = 0;
+    while qi < qname >> sz {
+        string name = qname >> get(qi, "");
+        string want = qwant >> get(qi, "");
+        string from = qfrom >> get(qi, "");
+        do(nib_check_name(name));
+        num found = -1;
+        num k = 0;
+        for n in names {
+            if n == name {
+                do(found >> ch(k));
+            }
+            do(k >> ch(k + 1));
+        }
+        if found >= 0 {
+            string have = nib_words(chosen >> get(found, "")) >> get(1, "");
+            if not nib_ver_match(have, want) {
+                do(stop("конфликт версий {name}: выбрана {have}, а {from} требует {want}"));
+            }
+        } else {
+            string line = "";
+            if refresh != "*" and refresh != name {
+                for o in old {
+                    mas ow = nib_words(o);
+                    if ow >> get(0, "") == name and nib_ver_match(ow >> get(1, ""), want) {
+                        do(line >> ch(o));
+                    }
+                }
+            }
+            if line == "" {
+                do(line >> ch(nib_pick(name, want)));
+            }
+            do(names >> add(name));
+            do(chosen >> add(line));
+            string where = nib_install(nib_words(line));
+            for dep in nib_pkg_deps(where) {
+                mas dw = nib_words(dep);
+                do(qname >> add(dw >> get(0, "")));
+                do(qwant >> add(dw >> get(1, "")));
+                do(qfrom >> add(name));
+            }
+        }
+        do(qi >> ch(qi + 1));
+    }
+    return chosen;
+}
+
+fn nib_cli(mas args) {
+    string cmd = args >> get(0, "");
+    dir here = term >> folder;
+    string root = here >> path;
+    string deps_path = root + "/bit.deps";
+    string lock_path = root + "/bit.lock";
+    mas deps = nib_file_lines(deps_path);
+    mas old = nib_file_lines(lock_path);
+    if cmd == "search" {
+        if args >> sz > 2 {
+            do(stop("bitc search [текст]"));
+        }
+        string q = args >> get(1, "");
+        num shown_count = 0;
+        for n in nib_lines(nib_get(nib_index() + "/names", "в индексе нет списка пакетов names")) {
+            if q == "" or nib_has(n, q) {
+                string latest = nib_words(nib_pick(n, "")) >> get(1, "");
+                print("{n} {latest}");
+                do(shown_count >> ch(shown_count + 1));
+            }
+        }
+        if shown_count == 0 {
+            print("ничего не найдено");
+        }
+        return;
+    }
+    mas wanted = (string);
+    string refresh = "";
+    if cmd == "add" {
+        if args >> sz < 2 or args >> sz > 3 {
+            do(stop("bitc add имя [версия]"));
+        }
+        string name = args >> get(1, "");
+        string want = args >> get(2, "");
+        do(nib_check_name(name));
+        if want != "" and not nib_ver_ok(want) {
+            do(stop("плохая версия {want}: нужно 1, 1.2 или 1.2.3"));
+        }
+        bool replaced = false;
+        for d in deps {
+            if nib_words(d) >> get(0, "") == name {
+                do(wanted >> add(trim(name + " " + want)));
+                do(replaced >> ch(true));
+            } else {
+                do(wanted >> add(d));
+            }
+        }
+        if not replaced {
+            do(wanted >> add(trim(name + " " + want)));
+        }
+        do(refresh >> ch(name));
+    } else if cmd == "remove" {
+        if args >> sz != 2 {
+            do(stop("bitc remove имя"));
+        }
+        string name = args >> get(1, "");
+        bool present = false;
+        for d in deps {
+            if nib_words(d) >> get(0, "") == name {
+                do(present >> ch(true));
+            } else {
+                do(wanted >> add(d));
+            }
+        }
+        if not present {
+            do(stop("пакета {name} нет в {deps_path}"));
+        }
+    } else {
+        if args >> sz > 2 {
+            do(stop("bitc update [имя]"));
+        }
+        for d in deps {
+            do(wanted >> add(d));
+        }
+        do(refresh >> ch(args >> get(1, "*")));
+        if refresh != "*" {
+            do(nib_check_name(refresh));
+        }
+    }
+    mas locked = nib_resolve(wanted, old, refresh);
+    do(nib_write_lines(deps_path, wanted));
+    do(nib_write_lines(lock_path, locked));
+    if locked >> sz == 0 {
+        print("пакетов нет");
+    }
+    for line in locked {
+        mas w = nib_words(line);
+        string pn = w >> get(0, "");
+        string pv2 = w >> get(1, "");
+        print("{pn} {pv2}");
+    }
+}
+
+fn nib_has(string s, string q) {
+    mas b = s >> bytes;
+    mas p = q >> bytes;
+    num n = b >> sz;
+    num m = p >> sz;
+    num i = 0;
+    while i + m <= n {
+        if b >> text(i, i + m) == q {
+            return true;
+        }
+        do(i >> ch(i + 1));
+    }
+    return false;
+}
+
+# папка проекта с bit.lock: от главного файла вверх
+fn nib_root() {
+    if NIB_ROOT_DONE {
+        return NIB_ROOT;
+    }
+    do(NIB_ROOT_DONE >> ch(true));
+    string d = source_folder(SOURCES_ACTIVE >> get(0, ""));
+    while d != "" {
+        file lk = d + "bit.lock";
+        if lk >> exists {
+            do(NIB_ROOT >> ch(d));
+            return d;
+        }
+        if d == "/" {
+            return "";
+        }
+        mas b = d >> bytes;
+        do(d >> ch(source_folder(b >> text(0, (b >> sz) - 1))));
+    }
+    return "";
+}
+
+# use имя; — путь к главному файлу пакета из bit.lock (скачивает, если пакета нет в кэше)
+fn nib_use_path(string pkg, num line) {
+    string root = nib_root();
+    if root == "" {
+        do(fail("пакет {pkg} не подключён: нет bit.lock — выполни bitc add {pkg}", line));
+    }
+    for entry in nib_file_lines(root + "bit.lock") {
+        mas w = nib_words(entry);
+        if w >> get(0, "") == pkg {
+            string where = nib_install(w);
+            string main = nib_pkg_field(where, "entry", "lib.bit");
+            if not nib_rel_ok(main) {
+                do(fail("плохой главный файл {main} у пакета {pkg}", line));
+            }
+            return where + "/" + main;
+        }
+    }
+    do(fail("пакета {pkg} нет в {root}bit.lock — выполни bitc add {pkg}", line));
+    return "";
+}
+
 fn usage() {
     print("bitc — компилятор языка bit (написан на bit)");
     print("");
     print("  bitc run   файл.bit [флаги] [-- аргументы]   собрать и запустить");
     print("  bitc build файл.bit [-o имя] [флаги]       собрать в программу");
     print("  bitc asm   файл.bit [флаги]                показать машинные команды");
+    print("");
+    print("  bitc add имя [версия]   подключить пакет nibble (bit.deps, bit.lock)");
+    print("  bitc remove имя         убрать пакет");
+    print("  bitc update [имя]       обновить пакеты до новых подходящих версий");
+    print("  bitc search [текст]     найти пакеты в индексе");
     print("");
     print("  --arch arm64|x86_64   процессор (по умолчанию — этот компьютер)");
     print("  --os macos|linux|windows  система (windows — нужен mingw-w64)");
@@ -8668,6 +9332,10 @@ fn link(string asm, string exe, string arch, string d) {
 host {
     mas args = term >> args;
     string cmd = args >> get(0, "");
+    if cmd == "add" or cmd == "remove" or cmd == "update" or cmd == "search" {
+        do(nib_cli(args));
+        return;
+    }
     if args >> sz < 2 or not (cmd == "run" or cmd == "build" or cmd == "asm") {
         do(usage());
     }

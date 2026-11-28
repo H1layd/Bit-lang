@@ -76,6 +76,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_compiler_no_helpers.py; then pass; else fail "сборка без служебных утилит"; fi
     if python3 tools/test_compiler_macos_sdk.py; then pass; else fail "поиск macOS SDK"; fi
     if python3 tools/test_mkdtemp_native.py; then pass; else fail "создание временной папки"; fi
+    if python3 tools/test_nibble.py; then pass; else fail "пакеты nibble"; fi
 else
     echo "дополнительные проверки рантайма и компилятора пропущены: нужен python3"
 fi

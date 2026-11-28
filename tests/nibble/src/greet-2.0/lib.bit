@@ -1,0 +1,3 @@
+fn hello(string who) {
+    return "привет, {who} (greet 2.0)";
+}

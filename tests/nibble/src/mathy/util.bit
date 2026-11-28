@@ -1,0 +1,3 @@
+fn double(num n) {
+    return n * 2;
+}

@@ -1,0 +1,5 @@
+name mathy
+version 0.3.0
+entry lib.bit
+files lib.bit util.bit
+dep greet 1
