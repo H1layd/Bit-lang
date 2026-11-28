@@ -2558,6 +2558,9 @@ fn peephole(mas src, mas dst) {
             do(has >> ch(has));
         } else if has and ends(l, ":") and not starts(l, " ") and (prev == "    b " + (l >> bytes >> text(0, (l >> bytes >> sz) - 1)) or prev == "    jmp " + (l >> bytes >> text(0, (l >> bytes >> sz) - 1))) {
             do(prev >> ch(l));
+        } else if has and starts(prev, "    str ") and starts(l, "    ldr ") and (prev >> bytes >> text(8, 256)) == (l >> bytes >> text(8, 256)) {
+            do(expand(dst, prev));
+            do(has >> ch(false));
         } else {
             if has {
                 do(expand(dst, prev));
@@ -3736,8 +3739,12 @@ fn widen_node(num n) {
 # recover { ... } else { ... } — сбой внутри не завершает программу, а уходит в else
 fn op_slot_addr(num frame) {
     if IS_ARM {
-        do(op_imm("x0", frame));
-        do(em("add x0, x28, x0"));
+        if frame >= 0 and frame <= 4095 {
+            do(em("add x0, x28, #{frame}"));
+        } else {
+            do(op_imm("x0", frame));
+            do(em("add x0, x28, x0"));
+        }
     } else {
         do(em("lea rdi, [rbx + {frame}]"));
     }
