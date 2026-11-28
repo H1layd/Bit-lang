@@ -1,0 +1,22 @@
+use "nslib/mathx.bit" as mathx;
+use "nslib/other.bit" as other;
+use "nslib/common.bit" as com;
+
+fn parse(num n) {
+    return n * 3;
+}
+
+host {
+    print(parse(5));
+    print(mathx.parse(5));
+    print(other.parse(5));
+    print(mathx.add(1, 2));
+    print(mathx.describe(7));
+    print("в строке: {mathx.add(10, 20)} и {other.parse(1)}");
+    mathx.Point p = mathx.origin();
+    print(p >> x);
+    print(mathx.count());
+    print(mathx.calls);
+    print(com.offset(1));
+    print(com.base);
+}

@@ -22,6 +22,11 @@ mas SOURCE_NAMES = (string);
 mas SOURCE_START = (num);
 mas SOURCES_ACTIVE = (string);
 mas SOURCES_LOADED = (string);
+mas MOD_PATH = (string);          # подключённые модули и имя, под которым они подключены
+mas MOD_ALIAS = (string);
+mas RN = (string);                # верхнеуровневые имена текущего модуля с префиксом
+mas NOREN = (num);                # токены, которые переименовывать нельзя (имена полей)
+string RN_PREFIX = "";
 
 # ───────── токены ─────────
 mas TK = (string);
@@ -485,9 +490,30 @@ fn lex(string src, num line0, bool interpolation) {
                 do(j >> ch(j + 1));
             }
             string w = b >> text(i, j);
+            bool folded = false;
+            # имя.имя — обращение к модулю: сворачиваем в один идентификатор имя__имя
+            if not is_kw(w) {
+                while j + 1 < n and b >> get(j, 0) == 46 and alpha(b >> get(j + 1, 0)) {
+                    num e = j + 1;
+                    while e < n and (alpha(b >> get(e, 0)) or digit(b >> get(e, 0))) {
+                        do(e >> ch(e + 1));
+                    }
+                    do(w >> ch(w + "__" + b >> text(j + 1, e)));
+                    do(j >> ch(e));
+                    do(folded >> ch(true));
+                }
+            }
             if is_kw(w) {
                 do(tok("kw", w, 0, line));
             } else {
+                # внутри строк модуля имена тоже получают префикс модуля
+                if interpolation and not folded and RN_PREFIX != "" and RN >> has(w) {
+                    num prev = TK >> sz;
+                    bool after_pipe = prev > start and TV >> get(prev - 1, "") == ">>";
+                    if not after_pipe {
+                        do(w >> ch(RN_PREFIX + "__" + w));
+                    }
+                }
                 do(tok("id", w, 0, line));
             }
             do(i >> ch(j));
@@ -836,11 +862,112 @@ fn add_source(string path, string text) {
     return lex(text, first, false);
 }
 
+fn rn_clear() {
+    while (RN >> sz) > 0 {
+        do(RN >> pop);
+    }
+    while (NOREN >> sz) > 0 {
+        do(NOREN >> pop);
+    }
+    do(RN_PREFIX >> ch(""));
+}
+
+fn rn_add(string name) {
+    if not (RN >> has(name)) {
+        do(RN >> add(name));
+    }
+}
+
+# Модуль, подключённый как use "путь.bit" as имя;, получает префикс имя__ у всех
+# верхнеуровневых fn, record и глобальных переменных. Имена полей структур и всё,
+# что стоит после >>, не трогаем. Снаружи к ним обращаются как имя.функция.
+fn rename_module(num first, num last, string alias) {
+    do(rn_clear());
+    do(RN_PREFIX >> ch(alias));
+    num depth = 0;
+    num i = first;
+    while i < last {
+        string k = TK >> get(i, "eof");
+        string v = TV >> get(i, "");
+        if k == "sym" and (v == "(" or v == "{{") {
+            do(depth >> ch(depth + 1));
+        } else if k == "sym" and (v == ")" or v == "}}") {
+            do(depth >> ch(depth - 1));
+        } else if depth == 0 and k == "id" and v == "use" {
+            while i < last and TV >> get(i, "") != ";" {
+                do(i >> ch(i + 1));
+            }
+        } else if depth == 0 and k == "kw" and v == "fn" and TK >> get(i + 1, "") == "id" {
+            do(rn_add(TV >> get(i + 1, "")));
+        } else if depth == 0 and k == "kw" and is_type(v) and TK >> get(i + 1, "") == "id" {
+            do(rn_add(TV >> get(i + 1, "")));
+        } else if depth == 0 and k == "id" and v != "as" and TK >> get(i + 1, "") == "id" and v != "record" {
+            do(rn_add(TV >> get(i + 1, "")));
+        } else if depth == 0 and k == "id" and v == "record" and TK >> get(i + 1, "") == "id" {
+            do(rn_add(TV >> get(i + 1, "")));
+            num header = TL >> get(i, 1);
+            num indent = source_indent(header);
+            num j = i + 2;
+            while j < last and TK >> get(j, "eof") != "eof" and (TL >> get(j, 1) == header or source_indent(TL >> get(j, 1)) > indent) {
+                if TV >> get(j, "") == ";" and TK >> get(j, "") == "sym" {
+                    do(NOREN >> add(j - 1));
+                }
+                do(j >> ch(j + 1));
+            }
+            do(i >> ch(j - 1));
+        }
+        do(i >> ch(i + 1));
+    }
+    num t = first;
+    while t < last {
+        string cur = TV >> get(t, "");
+        if TK >> get(t, "") == "id" and RN >> has(cur) {
+            bool skip = NOREN >> has(t);
+            if t > first and TV >> get(t - 1, "") == ">>" {
+                do(skip >> ch(true));
+            }
+            if not skip {
+                do(mset(TV, t, alias + "__" + cur));
+            }
+        }
+        do(t >> ch(t + 1));
+    }
+}
+
+# имя__функция из модуля показываем пользователю как имя.функция
+fn shown(string name) {
+    mas b = name >> bytes;
+    num total = b >> sz;
+    num i = 1;
+    while i + 1 < total {
+        if (b >> get(i, 0)) == 95 and (b >> get(i + 1, 0)) == 95 {
+            string head = b >> text(0, i);
+            if MOD_ALIAS >> has(head) {
+                string tail = b >> text(i + 2, total);
+                return head + "." + tail;
+            }
+        }
+        do(i >> ch(i + 1));
+    }
+    return name;
+}
+
+fn module_alias(string path) {
+    num i = 0;
+    for p in MOD_PATH {
+        if p == path {
+            return MOD_ALIAS >> get(i, "");
+        }
+        do(i >> ch(i + 1));
+    }
+    return "?";
+}
+
 fn source_use(string parent) {
     num line = pl(0);
     do(take());
     if pk(0) != "str" {
-        do(fail("модуль подключается так: use \"путь.bit\";", line));
+        do(fail("модуль подключается так: use \"путь.bit\"; или use \"путь.bit\" as имя;", line));
     }
     num path_node = primary_p();
     num part = item(l1(path_node), 0);
@@ -848,6 +975,15 @@ fn source_use(string parent) {
         do(fail("в use нужен непустой путь без интерполяции", line));
     }
     string path = fs(part);
+    string shown_path = path;
+    string alias = "";
+    if pk(0) == "id" and pv(0) == "as" {
+        do(take());
+        do(alias >> ch(pname("имя модуля после as")));
+        if alias == "use" or alias == "record" or alias == "as" {
+            do(fail("имя модуля {alias} не подходит", line));
+        }
+    }
     do(pend());
     if not starts(path, "/") {
         do(path >> ch(source_folder(parent) + path));
@@ -857,7 +993,23 @@ fn source_use(string parent) {
         do(fail("циклическое подключение модуля {path}", line));
     }
     if SOURCES_LOADED >> has(path) {
+        string old = module_alias(path);
+        if old != alias {
+            if old == "" {
+                do(fail("модуль {shown_path} уже подключён без имени", line));
+            }
+            do(fail("модуль {shown_path} уже подключён как {old} — используй это же имя", line));
+        }
         return;
+    }
+    if alias != "" {
+        num ai = 0;
+        for a in MOD_ALIAS {
+            if a == alias {
+                do(fail("имя модуля {alias} уже занято другим модулем", line));
+            }
+            do(ai >> ch(ai + 1));
+        }
     }
     file module = path;
     if not (module >> exists) {
@@ -872,10 +1024,34 @@ fn source_use(string parent) {
         do(fail("не могу прочитать модуль {path}: {term >> error}", line));
     }
     do(P >> ch(add_source(path, text)));
+    # имена родительского модуля прячем на время разбора этого, потом возвращаем
+    mas saved_rn = (string);
+    for r in RN {
+        do(saved_rn >> add(r));
+    }
+    string saved_prefix = RN_PREFIX;
+    mas saved_noren = (num);
+    for r in NOREN {
+        do(saved_noren >> add(r));
+    }
+    do(rn_clear());
+    if alias != "" {
+        do(rename_module(P, TK >> sz, alias));
+    }
     do(program(path, false));
+    do(rn_clear());
+    for r in saved_rn {
+        do(RN >> add(r));
+    }
+    for r in saved_noren {
+        do(NOREN >> add(r));
+    }
+    do(RN_PREFIX >> ch(saved_prefix));
     do(P >> ch(saved));
     do(SOURCES_ACTIVE >> pop);
     do(SOURCES_LOADED >> add(path));
+    do(MOD_PATH >> add(path));
+    do(MOD_ALIAS >> add(alias));
 }
 
 fn program(string path, bool entry) {
@@ -2120,7 +2296,7 @@ fn lookup(string name, num line) {
     if fn_by_name(name) >= 0 {
         do(fail("{name} — это функция, вызывай её так: {name}(...)", line));
     }
-    do(fail("переменная {name} не создана", line));
+    do(fail("переменная {shown(name)} не создана", line));
     return -1;
 }
 
@@ -5383,6 +5559,10 @@ fn e_call(num n) {
         }
         if find(name) >= 0 {
             do(fail("{name} — переменная, а не функция", line));
+        }
+        string pretty = shown(name);
+        if pretty != name {
+            do(fail("в модуле нет имени {pretty}", line));
         }
         do(fail("функции {name} нет", line));
     }

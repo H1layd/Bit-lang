@@ -366,6 +366,35 @@ host {
 Included files share a namespace. Each path is loaded once, and cycles are errors.
 Only the entry file can contain `host { }`.
 
+### Namespaces
+
+`use "lib/math.bit" as math;` puts everything the file declares at top level (`fn`, `record`,
+global variables) under the name `math`. Reach it with a dot:
+
+```
+use "lib/math.bit" as math;
+
+fn parse(num n) { return n * 3; }
+
+host {
+    print(parse(5));          # 15, your own parse
+    print(math.parse(5));     # parse from lib/math.bit
+    math.Point p = math.origin();
+    print(p >> x);            # fields and methods keep their names
+}
+```
+
+Two libraries can now both define `parse` without clashing. Rules:
+
+- A module keeps its own names short inside: `parse(n)` in `math.bit` still means its own `parse`.
+  Strings with `{...}` inside the module work the same way.
+- The name is global to the program: one name cannot mean two modules, and one module cannot
+  be included under two names. Both are errors. `use "x.bit";` without `as` still shares one
+  namespace, as before.
+- A module included by another module is not re-exported: `math.com.offset` does not exist.
+  Include it yourself under the same name.
+- `name.name` is the only use of `.` in the language (outside numbers like `1.5` and strings).
+
 ## Failures: recover and else
 
 When a system operation fails (no such file, no such folder, no connection), the program stops by

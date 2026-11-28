@@ -1,0 +1,5 @@
+use "nslib/a.bit" as lib;
+
+host {
+    print(lib.two());
+}

@@ -1,0 +1,28 @@
+use "common.bit" as com;
+
+record Point:
+    num x;
+    num y;
+
+num calls = 0;
+
+fn parse(num n) {
+    return n * 2;
+}
+
+fn add(num a, num b) {
+    do(calls >> ch(calls + 1));
+    return parse(a) + parse(b) + com.offset(0);
+}
+
+fn describe(num n) {
+    return "parse={parse(n)} base={com.base}";
+}
+
+fn origin() {
+    return Point(3, 4);
+}
+
+fn count() {
+    return calls;
+}

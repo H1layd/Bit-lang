@@ -1,0 +1,5 @@
+num base = 100;
+
+fn offset(num x) {
+    return x + base;
+}

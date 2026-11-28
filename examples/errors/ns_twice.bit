@@ -1,0 +1,6 @@
+use "nslib/a.bit" as first;
+use "nslib/a.bit" as second;
+
+host {
+    print(first.one());
+}
