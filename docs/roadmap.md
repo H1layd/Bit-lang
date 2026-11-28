@@ -75,6 +75,10 @@ already exist; the agreed rules will apply to them as well.
 - [x] **Threads**: `thread name { ... }` starts a second flow on its own stack and
   `do(name >> wait)` joins it. Threads see globals.
 - [x] **Locks**: `lock guard;`, `do(guard >> enter)` and `do(guard >> leave)` protect shared data.
+- [ ] Improve lock safety: incorrect acquisition or release can cause undefined
+  behavior, and `return`, `break`, and `recover` do not automatically release a lock.
+  Agree on the rules and syntax first, then test all exits and failures on macOS,
+  Linux, and Windows.
 - [x] **Immediate keyboard**: `do(term >> raw(true))` stops waiting for Enter and echoing, and
   `term >> key` returns one UTF-8 character, so interactive programs are possible.
 
@@ -169,6 +173,8 @@ wait.
   regular suite; Windows also supports
   `./tests_win.sh --stack-check host`. The check analyzes RSP alignment, not shadow-space
   size, register preservation, or the correctness of external libraries.
+- [x] Large local frames on Windows touch stack guard pages one at a time; a chain of
+  1,200 variables passed on Windows with alignment checks before calls.
 - [x] Signals through `term >> signalled`: separate child programs test SIGINT and
   SIGTERM on both macOS architectures and Linux under QEMU; Ctrl+C, Ctrl+Break and
   console close were tested on real Windows. Tests cover default behavior without

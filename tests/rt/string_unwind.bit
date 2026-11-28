@@ -20,6 +20,33 @@ fn unwind_file_alias(num n) {
     bool present = alias >> exists;
     if original >> sz == 0 { print("lost-original" >> num); }
 }
+fn unwind_alias_chain(num n) {
+    string original = "bit-chain-{term >> pid}-{n}";
+    dir folder = original;
+    file path = folder;
+    string result = path;
+    do(original >> ch("changed"));
+    bool present = path >> exists;
+    if not (result >> starts("bit-chain-")) { print("lost-chain" >> num); }
+    return result;
+}
+fn unwind_alias_chain_failure(num n) {
+    string original = "bit-chain-{term >> pid}-{n}";
+    dir folder = original;
+    file path = folder;
+    bool present = path >> exists;
+    print("invalid-number" >> num);
+}
+fn unwind_alias_branch(num n) {
+    string original = "bit-branch-{term >> pid}-{n}";
+    dir first = original;
+    file second = original;
+    string from_first = first;
+    string from_second = second;
+    do(original >> ch("changed"));
+    if from_first != from_second { print("lost-branch" >> num); }
+    return from_first + from_second;
+}
 fn unwind_target(string value, num marker) {
     return value >> sz + marker;
 }
@@ -163,7 +190,10 @@ fn unwind_local_methods(num n) {
 host {
     do(unwind_path_alias(7));
     do(unwind_file_alias(9));
+    do(unwind_alias_chain(10));
+    do(unwind_alias_branch(12));
     recover { do(unwind_path_alias_failure(8)); } else { }
+    recover { do(unwind_alias_chain_failure(11)); } else { }
     string process_list = os >> procs;
     if process_list >> sz == 0 { print("empty-process-list" >> num); }
     string temp_base = term >> env("TMPDIR");

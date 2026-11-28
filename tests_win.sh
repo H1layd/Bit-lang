@@ -54,6 +54,9 @@ for f in tests/fixes/*.bit; do
     [ ! -f "${variant%.bit}.out" ] || expected="${variant%.bit}.out"
     add "fix_$(basename "$n")" "$f" "$inp" "$expected" 1 || exit 1
 done
+python3 tools/test_path_alias_depth.py --write-source "$W/path_alias_depth.bit" || exit 1
+printf 'long alias chain works\n0 \n' > "$W/path_alias_depth.out"
+add fix_path_alias_depth "$W/path_alias_depth.bit" "$W/null.in" "$W/path_alias_depth.out" 1 || exit 1
 if [ "$build_only" = 1 ]; then
     set -- "$W"/*.exp
     echo "Windows: собрано $# запусков; ошибки сборки проверены: $compile_only; на Windows не запускалось"

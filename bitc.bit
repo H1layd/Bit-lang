@@ -47,6 +47,8 @@ mas LST = (num);
 mas FNS = (num);
 mas GLOBS = (num);
 mas RECORDS = (num);
+mas PATH_ALIAS_CACHE = (num);     # declaration -> encoded block end and safety
+mas PATH_ALIAS_STACK = (num);     # reusable explicit traversal stack
 mas FN_VALUE_ARGS = (string);
 mas FN_VALUE_RET = (string);
 
@@ -2592,7 +2594,22 @@ fn finish(string label) {
         do(code >> add("    push rbp"));
         do(code >> add("    mov rbp, rsp"));
         do(code >> add("    push rbx"));
-        do(code >> add("    sub rsp, {frame + 8}"));
+        num total = frame + 8;
+        if IS_WINDOWS and total >= 4096 {
+            # Touch every intervening page so Windows can grow the guard page.
+            num pages = total / 4096;
+            num rest = total % 4096;
+            string probe = newlab("stack_probe");
+            do(code >> add("    mov rax, {pages}"));
+            do(code >> add(probe + ":"));
+            do(code >> add("    sub rsp, 4096"));
+            do(code >> add("    test byte ptr [rsp], 0"));
+            do(code >> add("    dec rax"));
+            do(code >> add("    jnz {probe}"));
+            if rest > 0 { do(code >> add("    sub rsp, {rest}")); }
+        } else {
+            do(code >> add("    sub rsp, {total}"));
+        }
         do(code >> add("    mov rbx, rsp"));
     }
     do(peephole(OUT, code));
@@ -2706,20 +2723,82 @@ fn string_changes(num n, string name) {
     return false;
 }
 
-# A single local path alias owns its own reference when none of its later uses
-# escape. Keep treating aliases captured by shared storage as escapes until
-# containers and records participate in ownership.
-fn safe_path_alias(num n, string source, num rest, num count) {
+# Local path aliases own their references when the entire chain stays local.
+# Cache by declaration and enclosing block end: analysis is purely syntactic,
+# and nested aliases otherwise make long chains disproportionately expensive.
+fn cache_path_alias(num n, num end, bool safe) {
+    while PATH_ALIAS_CACHE >> sz <= n { do(PATH_ALIAS_CACHE >> add(0)); }
+    num value = (end + 1) * 2;
+    if safe { do(value >> ch(value + 1)); }
+    do(mset(PATH_ALIAS_CACHE, n, value));
+}
+
+fn path_alias_matches(num n, string source) {
     if kind(n) != "decl" or c1(n) != 1 { return false; }
     num it = item(l1(n), 0);
     if not is_path(ft(it)) or fm(it) != "value" { return false; }
     num value = fa(it);
     string alias = fs(it);
     if alias == source or kind(value) != "var" or fs(value) != source { return false; }
-    for j in 0:count - 1 {
-        if string_escapes(item(rest, j), alias) { return false; }
-    }
     return true;
+}
+
+fn path_alias_cached(num n, num end) {
+    num cached = PATH_ALIAS_CACHE >> get(n, 0);
+    if cached > 0 and cached / 2 - 1 == end { return cached % 2; }
+    return -1;
+}
+
+fn push_path_alias(num depth, num n, num rest, num count) {
+    num base = depth * 4;
+    do(sput(PATH_ALIAS_STACK, base, n));
+    do(sput(PATH_ALIAS_STACK, base + 1, rest));
+    do(sput(PATH_ALIAS_STACK, base + 2, count));
+    do(sput(PATH_ALIAS_STACK, base + 3, 0));
+}
+
+fn safe_path_alias(num n, string source, num rest, num count) {
+    if not path_alias_matches(n, source) { return false; }
+    num cached = path_alias_cached(n, rest + count);
+    if cached >= 0 { return cached == 1; }
+    num depth = 0;
+    do(push_path_alias(depth, n, rest, count));
+    while depth >= 0 {
+        num base = depth * 4;
+        num current = PATH_ALIAS_STACK >> get(base, -1);
+        num tail = PATH_ALIAS_STACK >> get(base + 1, 0);
+        num remaining = PATH_ALIAS_STACK >> get(base + 2, 0);
+        num j = PATH_ALIAS_STACK >> get(base + 3, 0);
+        if j >= remaining {
+            do(cache_path_alias(current, tail + remaining, true));
+            if depth == 0 { return true; }
+            do(depth >> ch(depth - 1));
+            next;
+        }
+        do(mset(PATH_ALIAS_STACK, base + 3, j + 1));
+        num use = item(tail, j);
+        string alias = fs(item(l1(current), 0));
+        if not string_escapes(use, alias) { next; }
+        num child_rest = tail + j + 1;
+        num child_count = remaining - j - 1;
+        bool matches = path_alias_matches(use, alias);
+        num child_cached = -1;
+        if matches { do(child_cached >> ch(path_alias_cached(use, child_rest + child_count))); }
+        if not matches or child_cached == 0 {
+            for level in 0:depth {
+                num slot = level * 4;
+                num ancestor = PATH_ALIAS_STACK >> get(slot, -1);
+                num ancestor_rest = PATH_ALIAS_STACK >> get(slot + 1, 0);
+                num ancestor_count = PATH_ALIAS_STACK >> get(slot + 2, 0);
+                do(cache_path_alias(ancestor, ancestor_rest + ancestor_count, false));
+            }
+            return false;
+        }
+        if child_cached == 1 { next; }
+        do(depth >> ch(depth + 1));
+        do(push_path_alias(depth, use, child_rest, child_count));
+    }
+    return false;
 }
 
 fn own_local(num start, num count, num v, bool fresh, bool parameter) {

@@ -14,5 +14,20 @@ host {
     do(names >> add(escaped));
     do(shared >> ch("replaced"));
     if (names >> get(0)) != saved { print("container lost"); }
+
+    string chain = "chain-{term >> pid}";
+    dir chain_folder = chain;
+    file chain_file = chain_folder;
+    string chain_value = chain_file;
+    do(chain >> ch("changed"));
+    if chain_value != "chain-{term >> pid}" { print("chain lost"); }
+
+    string captured = "captured-{term >> pid}";
+    dir captured_folder = captured;
+    file captured_file = captured_folder;
+    mas stored = (string);
+    do(stored >> add(captured_file));
+    do(captured >> ch("changed"));
+    if (stored >> get(0)) != "captured-{term >> pid}" { print("captured chain lost"); }
     print("path aliases work");
 }

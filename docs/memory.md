@@ -3,10 +3,23 @@
 Reference counting is not fully integrated yet. This document distinguishes the agreed
 contract from behavior already available in ordinary programs.
 
-Fixed the leak for a single local `string` → `dir` or `file` alias, for example
+Fixed the leak for a local `string` → `dir` or `file` alias, for example
 `string p = "missing-{term >> pid}"; dir d = p;`. When the alias does not escape
 into shared storage, both variables retain and release their own references.
 Container and record field ownership remains conservative and may still leak.
+
+Local chains and branches also release their references if none escape into shared
+storage. Analysis uses a cache and an explicit traversal stack; the automated tests
+include a chain of 1,200 variables. In a synthetic assembly-generation measurement,
+that chain took 0.026 s on the previous compiler, which leaked references, and
+0.700 s after the fix: large chains still have overhead. Three macOS ARM64
+self-builds had medians of 7.021 s before and 6.712 s after; median peak
+`mem >> used` was 820,576,256 and 821,657,600 bytes. The machine was not isolated
+and sources differ, so this does not establish a sustained speedup.
+Full runs after this stage: macOS 273/273 with self-hosting; Arch Linux 145/145
+with self-hosting; Windows 74/74 executions and 55 expected build errors. The
+test also found and fixed large Windows frames skipping stack guard pages; the
+1,200-variable case is now part of the regular suite.
 
 Three macOS ARM64 self-builds had medians of 6.519 s before and 6.653 s after;
 median peak `mem >> used` was 820,183,040 and 820,576,256 bytes. That is roughly
