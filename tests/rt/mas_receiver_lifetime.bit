@@ -1,0 +1,44 @@
+mas shared = (num);
+mas empty = (num);
+fn publish(num n) {
+    mas value = (num);
+    do(value >> add(n));
+    do(shared >> ch(value));
+}
+fn replace() { do(publish(9)); return 7; }
+fn replace_index() { do(publish(9)); return 0; }
+fn replace_and_fail() { do(publish(9)); return "bad number" >> num; }
+fn key(num n) { do(publish(9)); return n; }
+fn verify() {
+    if (shared >> get(0, -1)) != 9 { print("bad receiver" >> num); }
+}
+host {
+    string marker = "marker-{term >> pid}";
+    for i in 0:99 {
+        do(publish(1));
+        num old = shared >> get(replace_index(), -1);
+        if old != 1 { print("bad get receiver" >> num); }
+        do(verify());
+        do(publish(1));
+        num nested = shared >> get(replace_index() + 0, -1);
+        if nested != 1 { print("bad nested get receiver" >> num); }
+        do(verify());
+        do(publish(1));
+        do(shared >> add(replace() + 1));
+        do(verify());
+        do(publish(1));
+        do(shared >> add(replace()));
+        do(verify());
+        do(publish(1));
+        do(shared >> add(replace()) >> add(8));
+        do(verify());
+        do(publish(1));
+        do(shared >> sort(key(it)));
+        do(verify());
+        do(publish(1));
+        recover { do(shared >> add(replace_and_fail())); } else { }
+        do(verify());
+        do(shared >> ch(empty));
+    }
+    if not (marker >> starts("marker-")) { print("bad marker" >> num); }
+}

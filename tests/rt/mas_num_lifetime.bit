@@ -1,0 +1,28 @@
+fn pass(mas a) { do(a >> add(9)); }
+fn make(num n) {
+    mas a = (num);
+    do(a >> add(n));
+    return a;
+}
+fn run(num n) {
+    mas a = make(n);
+    mas b = a;
+    do(pass(b));
+    if (a >> get(1, 0)) != 9 { print("bad alias" >> num); }
+    do(b >> ch(make(n + 1)));
+    if (a >> get(0, 0)) != n { print("bad assignment" >> num); }
+}
+fn fail(num n) {
+    mas a = (num);
+    do(a >> add(n));
+    print("bad number" >> num);
+}
+host {
+    for i in 0:99 {
+        do(run(i));
+        do(make(i));
+        do(pass(make(i)));
+        for value in make(i) { break; }
+        recover { do(fail(i)); } else { }
+    }
+}

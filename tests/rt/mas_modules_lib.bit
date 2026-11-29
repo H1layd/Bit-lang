@@ -1,0 +1,8 @@
+fn make(num n) {
+    mas result = (string);
+    do(result >> add("module-{n}"));
+    return result;
+}
+fn change(mas values, num n) {
+    do(values >> add("more-{n}"));
+}

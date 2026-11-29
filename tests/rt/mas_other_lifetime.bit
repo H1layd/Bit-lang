@@ -1,0 +1,14 @@
+fn make_bool() { mas a = (true, false); return a; }
+fn make_dec() { mas a = (1.5, 2.5); return a; }
+fn exercise(num n) {
+    string marker = "marker-{n}";
+    mas a = make_bool();
+    mas alias = a;
+    mas cut = alias >> get(0:0);
+    if not (cut >> get(0, false)) { print("bad bool slice" >> num); }
+    mas numbers = make_dec();
+    mas sorted = numbers >> sort;
+    if (sorted >> get(0, 0.0)) != 1.5 { print("bad decimal sort" >> num); }
+    if not (marker >> starts("marker-")) { print("bad marker" >> num); }
+}
+host { for i in 0:99 { do(exercise(i)); } }

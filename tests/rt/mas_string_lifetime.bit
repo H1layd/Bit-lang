@@ -10,6 +10,116 @@ fn exercise_array(num seed) {
     do(values >> remove(0));
     do(alias >> pop);
 }
+fn make_array(num seed) {
+    mas result = (string);
+    do(result >> add("returned-{seed}"));
+    return result;
+}
+fn make_element(num seed) {
+    mas result = (string);
+    do(result >> add("element-{seed}"));
+    return result >> get(0);
+}
+fn mutate_array(mas input, num seed) {
+    do(input >> add("parameter-{seed}"));
+}
+fn exercise_returned(num seed) {
+    mas array = make_array(seed);
+    mas alias = array;
+    do(mutate_array(alias, seed));
+    string saved = make_element(seed);
+    if array >> sz > 0 { do(array >> set(0, saved)); }
+    if (alias >> get(0, "")) != "element-{seed}" { print("bad return" >> num); }
+    if (alias >> get(1, "")) != "parameter-{seed}" { print("bad parameter" >> num); }
+}
+# The array must not destroy a string still held by a local variable.
+fn exercise_shared_string(num seed) {
+    string survivor = "survives-{seed}";
+    if true {
+        mas values = (string);
+        do(values >> add(survivor));
+    }
+    if survivor != "survives-{seed}" { print("lost string" >> num); }
+}
+fn exercise_literal(num seed) {
+    string value = "literal-{seed}";
+    mas items = (value);
+    if (items >> get(0, "")) != value { print("bad literal" >> num); }
+}
+fn exercise_temporary(num seed) {
+    string value = make_array(seed) >> get(0, "");
+    if value != "returned-{seed}" { print("bad temporary" >> num); }
+}
+fn make_slice(num seed) {
+    mas source = (string);
+    do(source >> add("slice-{seed}"));
+    return source >> get(0:0);
+}
+fn exercise_slice(num seed) {
+    mas copy = make_slice(seed);
+    if (copy >> get(0, "")) != "slice-{seed}" { print("bad slice" >> num); }
+    string temporary = make_array(seed) >> get(0:0) >> get(0, "");
+    if temporary != "returned-{seed}" { print("bad temporary slice" >> num); }
+}
+fn exercise_copies(num seed) {
+    mas input = (string);
+    do(input >> add("copy-{seed}"));
+    mas sorted = input >> sort;
+    mas kept = input >> keep(it >> starts("copy-"));
+    mas keyed = input >> sort(it >> sz);
+    mas keyed_string = input >> sort(it + "!");
+    do(input >> set(0, "changed-{seed}"));
+    if (sorted >> get(0, "")) != "copy-{seed}" { print("bad sort" >> num); }
+    if (kept >> get(0, "")) != "copy-{seed}" { print("bad keep" >> num); }
+    if (keyed >> get(0, "")) != "copy-{seed}" { print("bad keyed sort" >> num); }
+    if (keyed_string >> get(0, "")) != "copy-{seed}" { print("bad keyed string sort" >> num); }
+    recover { mas failing = input >> sort(it >> num); } else { }
+}
+fn exercise_each(num seed) {
+    mas input = (string);
+    do(input >> add("each-{seed}"));
+    mas copy = input >> each(it);
+    mas changed = input >> each(it + "!");
+    mas empty = (string);
+    mas empty_copy = empty >> each(it);
+    do(empty_copy >> add("late-{seed}"));
+    do(input >> set(0, "replaced-{seed}"));
+    if (copy >> get(0, "")) != "each-{seed}" { print("bad each" >> num); }
+    if (changed >> get(0, "")) != "each-{seed}!" { print("bad each new" >> num); }
+    if (empty_copy >> get(0, "")) != "late-{seed}" { print("bad each empty" >> num); }
+    mas numbers = ("65", "bad");
+    recover { mas failing = numbers >> each(it >> num >> char); } else { }
+}
+fn make_empty() { mas result = (string); return result; }
+fn exercise_temporary_methods(num seed) {
+    string first = make_array(seed) >> first("");
+    string last = make_array(seed) >> last("");
+    string fallback = make_empty() >> first("fallback-{seed}");
+    mas empty = (string);
+    string fallback_get = empty >> get(0, "fallback-{seed}");
+    string fallback_last = empty >> last("fallback-{seed}");
+    if fallback_get != fallback_last { print("bad fallback" >> num); }
+    string joined = make_array(seed) >> join(",");
+    num size = make_array(seed) >> sz;
+    if first != "returned-{seed}" or last != first { print("bad ends" >> num); }
+    if fallback != "fallback-{seed}" or joined != first or size != 1 { print("bad temporary method" >> num); }
+    if not (make_array(seed) >> has("returned-{seed}")) { print("bad has" >> num); }
+    if (make_array(seed) >> find("returned-{seed}")) != 0 { print("bad find" >> num); }
+}
+fn exercise_runtime_arrays(num seed) {
+    string text = "one-{seed}";
+    mas pieces = text >> split("-");
+    if (pieces >> get(0, "")) != "one" { print("bad split" >> num); }
+    string middle = (text >> split("-")) >> get(1, "");
+    if middle != "{seed}" { print("bad temporary split" >> num); }
+    mas data = text >> bytes;
+    if (data >> text(0, data >> sz)) != text { print("bad bytes" >> num); }
+    if (text >> bytes >> sz) < 3 { print("bad temporary bytes" >> num); }
+    mas lines = "first-{seed}\nsecond-{seed}" >> lines;
+    if (lines >> get(1, "")) != "second-{seed}" { print("bad lines" >> num); }
+    string retained = "single-{seed}" >> lines >> get(0, "");
+    if retained != "single-{seed}" { print("bad temporary lines" >> num); }
+}
 fn exercise_recover(num seed) {
     mas values = (string);
     do(values >> add("recover-{seed}"));
@@ -18,6 +128,15 @@ fn exercise_recover(num seed) {
 host {
     for i in 0:99 {
         do(exercise_array(i));
+        do(exercise_returned(i));
+        do(exercise_shared_string(i));
+        do(exercise_literal(i));
+        do(exercise_temporary(i));
+        do(exercise_slice(i));
+        do(exercise_copies(i));
+        do(exercise_each(i));
+        do(exercise_temporary_methods(i));
+        do(exercise_runtime_arrays(i));
         recover { do(exercise_recover(i)); } else { }
     }
 }

@@ -324,6 +324,10 @@ configuration. These details do not override the checkpoint before package-manag
   work offline. Record missing language features and discuss them with the author instead
   of replacing them with external implementations.
 
+- [ ] Windows: fix `bit.lock` discovery when importing a package from a nested project folder.
+  Reproduced with the native compiler on the original nibble `main`; Windows `run`
+  is also currently rejected explicitly by the compiler.
+
 ### A dedicated IDE for bit
 
 A separate product before the OS milestone. Agree on its name, interface, and graphics

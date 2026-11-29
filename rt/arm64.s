@@ -156,6 +156,20 @@ _bit_own_str:                       // x0 = stack record with string and previou
     ldp x29, x30, [sp], #16
     ret
 
+_bit_own_mas:                       // stack record tagged for array destruction
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    bl _bit_tstate
+    ldr x1, [x0, #8]
+    orr x1, x1, #1
+    str x1, [x19, #8]
+    str x19, [x0, #8]
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
 _bit_drop_owned:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
@@ -164,10 +178,13 @@ _bit_drop_owned:
     mov x1, x0
     ldr x0, [x1, #8]
     ldr x2, [x0, #8]
+    and x3, x2, #1
+    and x2, x2, #-2
     str x2, [x1, #8]
     ldr x0, [x0]
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
+    cbnz x3, _bit_mas_release
     b _bit_drop_str
 
 _bit_setjmp:                        // x0 = буфер → 0; сохраняет x19-x30, sp, d8-d15
@@ -2057,6 +2074,365 @@ _bit_str_sz:                        // x0 = строка → сколько си
     ret
 
 // массив: [0] данные, [8] длина, [16] ёмкость, [24] лимит (-1 = нет)
+// Array ownership registry; protected by the runtime lock. Nodes contain
+// array pointer, reference count, element kind (1 = string), and next node.
+_bit_mas_register:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    mov x19, x0
+    mov x20, x1
+    mov x0, #32
+    bl _bit_alloc
+    mov x21, x0
+    bl _bit_lock
+    adrp x22, Lrt_mas_registry@PAGE
+    add x22, x22, Lrt_mas_registry@PAGEOFF
+    lsr x2, x19, #4
+    eor x2, x2, x19, lsr #20
+    and x2, x2, #65535
+    ldr x3, [x22, x2, lsl #3]
+1:  cbz x3, 2f
+    ldr x4, [x3]
+    cmp x4, x19
+    b.eq 3f
+    ldr x3, [x3, #24]
+    b 1b
+2:  stp x19, x20, [x21, #0]
+    mov x1, #1
+    str x1, [x21, #16]
+    ldr x1, [x22, x2, lsl #3]
+    str x1, [x21, #24]
+    str x21, [x22, x2, lsl #3]
+    bl _bit_unlock
+    b 4f
+3:  bl _bit_unlock
+    mov x0, x21
+    bl _free
+4:  mov x0, x19
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+// Unregistered arrays are borrowed and remain unmanaged during migration.
+_bit_mas_retain:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    bl _bit_lock
+    adrp x1, Lrt_mas_registry@PAGE
+    add x1, x1, Lrt_mas_registry@PAGEOFF
+    lsr x2, x19, #4
+    eor x2, x2, x19, lsr #20
+    and x2, x2, #65535
+    ldr x1, [x1, x2, lsl #3]
+1:  cbz x1, 2f
+    ldr x2, [x1]
+    cmp x2, x19
+    b.eq 3f
+    ldr x1, [x1, #24]
+    b 1b
+3:  ldr x2, [x1, #16]
+    add x2, x2, #1
+    str x2, [x1, #16]
+2:  bl _bit_unlock
+    mov x0, x19
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+// Detach the last owner while locked; destroy elements after unlocking.
+_bit_mas_release:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    mov x19, x0
+    bl _bit_lock
+    adrp x1, Lrt_mas_registry@PAGE
+    add x1, x1, Lrt_mas_registry@PAGEOFF
+    lsr x2, x19, #4
+    eor x2, x2, x19, lsr #20
+    and x2, x2, #65535
+    add x20, x1, x2, lsl #3
+1:  ldr x21, [x20]
+    cbz x21, 2f
+    ldr x1, [x21]
+    cmp x1, x19
+    b.eq 3f
+    add x20, x21, #24
+    b 1b
+3:  ldr x1, [x21, #16]
+    subs x1, x1, #1
+    str x1, [x21, #16]
+    b.ne 2f
+    ldr x1, [x21, #24]
+    str x1, [x20]
+    ldr x22, [x21, #8]
+    bl _bit_unlock
+    mov x0, x21
+    bl _free
+    cmp x22, #1
+    b.ne 5f
+    mov x20, #0
+4:  ldr x1, [x19, #8]
+    cmp x20, x1
+    b.hs 5f
+    ldr x1, [x19]
+    ldr x0, [x1, x20, lsl #3]
+    bl _bit_str_release
+    add x20, x20, #1
+    b 4b
+5:  ldr x0, [x19]
+    bl _free
+    mov x0, x19
+    bl _free
+    b 6f
+2:  bl _bit_unlock
+6:  ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_has_strings:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    mov x20, #0
+    bl _bit_lock
+    adrp x1, Lrt_mas_registry@PAGE
+    add x1, x1, Lrt_mas_registry@PAGEOFF
+    lsr x2, x19, #4
+    eor x2, x2, x19, lsr #20
+    and x2, x2, #65535
+    ldr x1, [x1, x2, lsl #3]
+1:  cbz x1, 2f
+    ldr x2, [x1]
+    cmp x2, x19
+    b.eq 3f
+    ldr x1, [x1, #24]
+    b 1b
+3:  ldr x20, [x1, #8]
+2:  bl _bit_unlock
+    cmp x20, #1
+    cset x0, eq
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_add_str:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    bl _bit_mas_set_strings
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl _bit_mas_add
+    mov x0, x20
+    bl _bit_str_retain
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_insert_str:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x2
+    bl _bit_mas_insert
+    mov x0, x19
+    bl _bit_str_retain
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_set_str:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    mov x0, x21
+    bl _bit_str_retain
+    ldr x0, [x19]
+    ldr x22, [x0, x20, lsl #3]
+    str x21, [x0, x20, lsl #3]
+    mov x0, x19
+    bl _bit_mas_has_strings
+    cbz x0, 1f
+    mov x0, x22
+    bl _bit_str_release
+1:  ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_remove_str:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    mov x19, x0
+    mov x20, x1
+    ldr x2, [x19]
+    ldr x21, [x2, x20, lsl #3]
+    bl _bit_mas_remove
+    mov x0, x19
+    bl _bit_mas_has_strings
+    cbz x0, 1f
+    mov x0, x21
+    bl _bit_str_release
+1:  ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_pop_str:
+    ldr x1, [x0, #8]
+    cbz x1, 1f
+    sub x1, x1, #1
+    b _bit_mas_remove_str
+1:  ret
+
+// Register a fresh array of copied string pointers and retain every element.
+_bit_mas_register_string_copy:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    mov x1, #1
+    bl _bit_mas_register
+    mov x20, #0
+1:  ldr x1, [x19, #8]
+    cmp x20, x1
+    b.hs 2f
+    ldr x1, [x19]
+    ldr x0, [x1, x20, lsl #3]
+    bl _bit_str_retain
+    add x20, x20, #1
+    b 1b
+2:  mov x0, x19
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_set_strings:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    bl _bit_lock
+    adrp x1, Lrt_mas_registry@PAGE
+    add x1, x1, Lrt_mas_registry@PAGEOFF
+    lsr x2, x19, #4
+    eor x2, x2, x19, lsr #20
+    and x2, x2, #65535
+    ldr x1, [x1, x2, lsl #3]
+1:  cbz x1, 2f
+    ldr x2, [x1]
+    cmp x2, x19
+    b.eq 3f
+    ldr x1, [x1, #24]
+    b 1b
+3:  mov x2, #1
+    str x2, [x1, #8]
+2:  bl _bit_unlock
+    mov x0, x19
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+// Every element must be a distinct owned allocation (for example split).
+_bit_mas_register_adopt_strings:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    mov x20, #0
+1:  ldr x1, [x19, #8]
+    cmp x20, x1
+    b.hs 2f
+    ldr x1, [x19]
+    ldr x0, [x1, x20, lsl #3]
+    bl _bit_str_adopt
+    add x20, x20, #1
+    b 1b
+2:  mov x0, x19
+    mov x1, #1
+    bl _bit_mas_register
+    mov x0, x19
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+// Convert individually borrowed slices of one owned buffer into owned strings.
+_bit_mas_register_backed_strings:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    sub sp, sp, #32
+    mov x19, x0
+    mov x21, #0
+    ldr x1, [x19, #8]
+    cbz x1, 1f
+    ldr x1, [x19]
+    ldr x21, [x1]
+    mov x0, x21
+    bl _bit_str_adopt
+    str x21, [sp]
+    mov x0, sp
+    bl _bit_own_str
+1:  mov x0, x19
+    mov x1, #1
+    bl _bit_mas_register
+    cbz x21, 2f
+    mov x0, x21
+    bl _bit_str_retain
+2:  str x19, [sp, #16]
+    add x0, sp, #16
+    bl _bit_own_mas
+    mov x20, #0
+3:  ldr x1, [x19, #8]
+    cmp x20, x1
+    b.hs 4f
+    ldr x1, [x19]
+    ldr x0, [x1, x20, lsl #3]
+    adrp x1, Lrt_empty@PAGE
+    add x1, x1, Lrt_empty@PAGEOFF
+    bl _bit_cat
+    bl _bit_str_adopt
+    ldr x1, [x19]
+    str x0, [x1, x20, lsl #3]
+    cbnz x20, 5f
+    mov x0, x21
+    bl _bit_str_release
+5:  add x20, x20, #1
+    b 3b
+4:  mov x0, x19
+    bl _bit_mas_retain
+    bl _bit_drop_owned
+    cbz x21, 6f
+    bl _bit_drop_owned
+6:  mov x0, x19
+    add sp, sp, #32
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
 _bit_mas_new:                       // x0 = лимит, x1 = сколько элементов
     stp x29, x30, [sp, #-16]!
     mov x29, sp
@@ -2624,7 +3000,11 @@ _bit_file_lines:                    // x0 = путь, x1 = строка → mas 
     mov x1, x22
     mov x2, x20
     bl _bit_mas_add
-4:  mov x0, x21
+4:  ldr x0, [x21, #8]
+    cbnz x0, 5f
+    mov x0, x22
+    bl _free
+5:  mov x0, x21
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
@@ -3448,39 +3828,55 @@ _bit_file_mtime:                    // x0 = путь, x1 = строка → вр
     mov x2, x20
     bl _bit_errpath
 
-_bit_dir_walk:                      // x0 = путь, x1 = строка → mas путей ко всем файлам внутри
+_bit_dir_walk:                      // path, line -> owned array of file paths
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
     stp x21, x22, [sp, #-16]!
+    sub sp, sp, #16
     mov x19, x0
     mov x20, x1
     mov x0, #-1
     mov x1, #0
     bl _bit_mas_new
+    mov x1, #1
+    bl _bit_mas_register
     mov x21, x0
+    str x21, [sp]
+    mov x0, sp
+    bl _bit_own_mas
     mov x0, x19
     mov x1, x21
     mov x2, x20
     bl _bit_walk_into
     mov x0, x21
+    bl _bit_mas_retain
+    bl _bit_drop_owned
+    mov x0, x21
+    add sp, sp, #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
 
-_bit_walk_into:                     // x0 = путь, x1 = mas, x2 = строка
+_bit_walk_into:                     // path, result array, line
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
     stp x21, x22, [sp, #-16]!
     stp x23, x24, [sp, #-16]!
+    stp x25, x26, [sp, #-16]!
+    sub sp, sp, #32
     mov x19, x0
     mov x20, x1
     mov x21, x2
     mov x1, x21
     bl _bit_dir_list
+    bl _bit_mas_register_adopt_strings
     mov x22, x0
+    str x22, [sp]
+    mov x0, sp
+    bl _bit_own_mas
     mov x23, #0
 1:  ldr x9, [x22, #8]
     cmp x23, x9
@@ -3489,10 +3885,24 @@ _bit_walk_into:                     // x0 = путь, x1 = mas, x2 = строк�
     adrp x1, Lrt_slash@PAGE
     add x1, x1, Lrt_slash@PAGEOFF
     bl _bit_cat
+    bl _bit_str_adopt
+    mov x25, x0
+    str x25, [sp, #16]
+    add x0, sp, #16
+    bl _bit_own_str
+    mov x0, x25
     ldr x9, [x22]
     ldr x1, [x9, x23, lsl #3]
     bl _bit_cat
     mov x24, x0
+    bl _bit_drop_owned
+    mov x0, x24
+    bl _bit_str_adopt
+    mov x24, x0
+    str x24, [sp, #16]
+    add x0, sp, #16
+    bl _bit_own_str
+    mov x0, x24
     bl _bit_lkind
     cmp x0, #2
     b.ne 2f
@@ -3508,15 +3918,18 @@ _bit_walk_into:                     // x0 = путь, x1 = mas, x2 = строк�
     mov x0, x20
     mov x1, x24
     mov x2, x21
-    bl _bit_mas_add
-4:  add x23, x23, #1
+    bl _bit_mas_add_str
+4:  bl _bit_drop_owned
+    add x23, x23, #1
     b 1b
-5:  ldp x23, x24, [sp], #16
+5:  bl _bit_drop_owned
+    add sp, sp, #32
+    ldp x25, x26, [sp], #16
+    ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-
 
 _bit_path_info:                     // path, line -> path, size, modified, kind
     stp x29, x30, [sp, #-16]!
@@ -4497,17 +4910,31 @@ _bit_file_line:                     // path, index, source line -> independent c
     ldp x29, x30, [sp], #16
     ret
 
-_bit_file_slice:                    // x0 = путь, x1 = от, x2 = до, x3 = строка программы → mas строк
+_bit_file_slice:                    // path, from, to, line -> owned mas:string
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    sub sp, sp, #16
     mov x19, x1
     mov x20, x2
     mov x1, x3
     bl _bit_file_lines
+    bl _bit_mas_register_backed_strings
+    mov x21, x0
+    str x21, [sp]
+    mov x0, sp
+    bl _bit_own_mas
+    mov x0, x21
     mov x1, x19
     mov x2, x20
     bl _bit_mas_slice
+    bl _bit_mas_register_string_copy
+    mov x22, x0
+    bl _bit_drop_owned
+    mov x0, x22
+    add sp, sp, #16
+    ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
@@ -6855,6 +7282,7 @@ _bit_term_stderr:                   // → копия stderr последнег�
 
 .section __DATA,__data
 .p2align 3
+Lrt_mas_registry: .zero 524288
 Lrt_str_registry: .quad 0
 Lrt_str_low: .quad -1
 Lrt_str_high: .quad 0

@@ -1,0 +1,9 @@
+fn exercise(num n) {
+    mas strings = ();
+    do(strings >> add("value-{n}"));
+    if (strings >> get(0, "")) != "value-{n}" { print("bad inferred string" >> num); }
+    mas numbers = ();
+    do(numbers >> add(n));
+    if (numbers >> get(0, -1)) != n { print("bad inferred number" >> num); }
+}
+host { for i in 0:99 { do(exercise(i)); } }

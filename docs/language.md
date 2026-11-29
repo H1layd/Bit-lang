@@ -816,6 +816,16 @@ still applies. A known limitation of the chosen model is that shared-data cycles
 not reclaimed automatically; those links must be broken explicitly. `bytes` retains
 explicit `free`, and reference counts will not use atomic operations.
 
+Arrays retain references on assignment, calls and returns. A string element lives
+until its last array or standalone string owner releases it; array aliases share
+one data buffer. `recover` unwinds local references. Global arrays remain roots
+until process exit because workers may use them after `host` returns. String and
+array registries are process-wide, with counter changes protected by an internal
+lock. This permits release by a different thread; shared application data still
+requires the program's own `lock`. Map and record ownership remains incomplete:
+references stored there may retain memory until process exit.
+
+
 ### mem (computer memory)
 
 | Method | What it does |

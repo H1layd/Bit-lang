@@ -1,0 +1,9 @@
+use "mas_modules_lib.bit" as lib;
+fn exercise(num n) {
+    mas values = lib.make(n);
+    mas alias = values;
+    do(lib.change(alias, n));
+    if (values >> get(0, "")) != "module-{n}" { print("bad module value" >> num); }
+    if (values >> get(1, "")) != "more-{n}" { print("bad module alias" >> num); }
+}
+host { for i in 0:99 { do(exercise(i)); } }

@@ -1,0 +1,17 @@
+mas shared_values = (string);
+mas initial = ("initial-{term >> pid}");
+mas global_alias = initial;
+all inferred_alias = initial;
+fn make_global() { mas a = ("returned-{term >> pid}"); return a; }
+mas returned = make_global();
+fn exercise(num n) {
+    do(shared_values >> add("value-{n}"));
+    do(shared_values >> pop);
+    mas local = initial;
+    if (local >> get(0, "")) != "initial-{term >> pid}" { print("bad global" >> num); }
+}
+host {
+    for i in 0:99 { do(exercise(i)); }
+    if (global_alias >> get(0, "")) != (inferred_alias >> get(0, "")) { print("bad alias" >> num); }
+    if not ((returned >> get(0, "")) >> starts("returned-")) { print("bad return" >> num); }
+}

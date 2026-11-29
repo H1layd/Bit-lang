@@ -1,0 +1,15 @@
+fn exercise(dir folder) {
+    mas paths = folder >> walk;
+    if (paths >> sz) != 2 { print("bad walk" >> num); }
+}
+host {
+    dir folder = "bit-mas-walk-{term >> pid}";
+    dir sub = "{folder}/sub";
+    do(sub >> make);
+    file first = "{folder}/one";
+    file second = "{sub}/two";
+    do(first >> write("one"));
+    do(second >> write("two"));
+    for i in 0:19 { do(exercise(folder)); }
+    do(folder >> remove_all);
+}

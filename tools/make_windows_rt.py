@@ -13,7 +13,7 @@ def octal(s):
                          for b in s.encode()) + '"'
 
 # ── функции из System V «как есть» (оборачиваем только libc-вызовы) ──
-NEED = ["_bit_str_find", "_bit_str_retain", "_bit_str_adopt", "_bit_str_release", "_bit_to_str", "_bit_mas_new", "_bit_mas_add", "_bit_mas_insert",
+NEED = ["_bit_mas_register_backed_strings", "_bit_mas_register_adopt_strings", "_bit_mas_register_string_copy", "_bit_mas_add_str", "_bit_mas_insert_str", "_bit_mas_set_str", "_bit_mas_remove_str", "_bit_mas_pop_str", "_bit_mas_set_strings", "_bit_mas_has_strings", "_bit_mas_register", "_bit_mas_retain", "_bit_mas_release", "_bit_str_find", "_bit_str_retain", "_bit_str_adopt", "_bit_str_release", "_bit_to_str", "_bit_mas_new", "_bit_mas_add", "_bit_mas_insert",
         "_bit_mas_remove", "_bit_mas_str",
         "_bit_mas_slice", "_bit_mas_sum", "_bit_mas_sort",
         "_bit_bytes_new", "_bit_bytes_add", "_bit_bytes_slice", "_bit_bytes_text",
@@ -488,6 +488,23 @@ _bit_own_str:                        # rdi = запись со строкой и
     pop rbp
     ret
 
+_bit_own_mas:                        # rdi = запись со строкой и ссылкой на прежнюю
+    push rbp
+    mov rbp, rsp
+    push rbx
+    and rsp, -16
+    sub rsp, 32
+    mov rbx, rdi
+    call _bit_tstate
+    mov rcx, [rax + 8]
+    or rcx, 1
+    mov [rbx + 8], rcx
+    mov [rax + 8], rbx
+    lea rsp, [rbp - 8]
+    pop rbx
+    pop rbp
+    ret
+
 _bit_drop_owned:
     push rbp
     mov rbp, rsp
@@ -498,11 +515,15 @@ _bit_drop_owned:
     mov rbx, rax
     mov rax, [rbx + 8]
     mov rcx, [rax + 8]
+    mov rdx, rcx
+    and rcx, -2
     mov [rbx + 8], rcx
     mov rdi, [rax]
     lea rsp, [rbp - 8]
     pop rbx
     pop rbp
+    test rdx, 1
+    jnz _bit_mas_release
     jmp _bit_drop_str
 
 _bit_set_errcode:                    # rdi = код для этого потока
@@ -5186,6 +5207,7 @@ _bit_proc_scan:                     // rdi = pid, rsi = число, rdx = стр
 FOOT_HEAD = r"""
 .data
 .p2align 3
+Lrt_mas_registry: .zero 524288
 Lrt_str_registry: .quad 0
 Lrt_str_low: .quad -1
 Lrt_str_high: .quad 0

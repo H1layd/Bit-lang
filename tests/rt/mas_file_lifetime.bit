@@ -1,0 +1,16 @@
+host {
+    file sample = "bit-mas-lines-{term >> pid}.tmp";
+    do(sample >> write("first\nsecond\nthird"));
+    for i in 0:49 {
+        mas lines = sample >> lines;
+        string saved = lines >> get(1, "");
+        mas sub = sample >> get(1:2);
+        if saved != "second" or (sub >> get(0, "")) != "second" { print("bad file lines" >> num); }
+        string temporary = sample >> lines >> get(2, "");
+        if temporary != "third" { print("bad temporary file lines" >> num); }
+    }
+    do(sample >> write(""));
+    mas empty = sample >> lines;
+    if (empty >> sz) != 0 { print("bad empty file" >> num); }
+    do(sample >> remove);
+}

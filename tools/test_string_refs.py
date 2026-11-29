@@ -11,7 +11,7 @@ def run(args, **kwargs):
     return subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
-def write_unwind_probes(root, work, compiler, source=None):
+def write_unwind_probes(root, work, compiler, source=None, check_arrays=False, drop_global_arrays=()):
     # Observe the ownership invariant after an ordinary compiled program returns:
     # no live strings or stack cleanup records remain after successful calls or recover.
     arm_check = """    bl _bit_tstate
@@ -19,13 +19,14 @@ def write_unwind_probes(root, work, compiler, source=None):
     cbnz x1, Lprobe_unwind_bad
     adrp x1, Lrt_str_registry@PAGE
     ldr x1, [x1, Lrt_str_registry@PAGEOFF]
-    cbz x1, Lprobe_unwind_bad
+    cbz x1, Lprobe_strings_empty
     mov x2, #1048576
 Lprobe_unwind_scan:
     ldr x3, [x1], #8
     cbnz x3, Lprobe_unwind_bad
     subs x2, x2, #1
     b.ne Lprobe_unwind_scan
+Lprobe_strings_empty:
     mov x0, #0
     b Lprobe_unwind_end
 Lprobe_unwind_bad:
@@ -37,7 +38,7 @@ Lprobe_unwind_end:
     jne Lprobe_unwind_bad
     mov rdx, [rip + Lrt_str_registry]
     test rdx, rdx
-    jz Lprobe_unwind_bad
+    jz Lprobe_strings_empty
     mov ecx, 1048576
 Lprobe_unwind_scan:
     cmp qword ptr [rdx], 0
@@ -45,12 +46,34 @@ Lprobe_unwind_scan:
     add rdx, 8
     dec ecx
     jnz Lprobe_unwind_scan
+Lprobe_strings_empty:
     xor eax, eax
     jmp Lprobe_unwind_end
 Lprobe_unwind_bad:
     mov eax, 1
 Lprobe_unwind_end:
 """
+    if check_arrays:
+        arm_array_check = """    adrp x1, Lrt_mas_registry@PAGE
+    add x1, x1, Lrt_mas_registry@PAGEOFF
+    mov x2, #65536
+Lprobe_mas_scan:
+    ldr x3, [x1], #8
+    cbnz x3, Lprobe_unwind_bad
+    subs x2, x2, #1
+    b.ne Lprobe_mas_scan
+"""
+        x86_array_check = """    lea rdx, [rip + Lrt_mas_registry]
+    mov ecx, 65536
+Lprobe_mas_scan:
+    cmp qword ptr [rdx], 0
+    jne Lprobe_unwind_bad
+    add rdx, 8
+    dec ecx
+    jnz Lprobe_mas_scan
+"""
+        arm_check = arm_check.replace("    mov x0, #0\n    b Lprobe_unwind_end", arm_array_check + "    mov x0, #0\n    b Lprobe_unwind_end")
+        x86_check = x86_check.replace("    xor eax, eax\n    jmp Lprobe_unwind_end", x86_array_check + "    xor eax, eax\n    jmp Lprobe_unwind_end")
     for name, flags, check, zero in (
         ("arm64", ["--arch", "arm64"], arm_check, "    mov x0, #0\n"),
         ("x86_64", ["--arch", "x86_64"], x86_check, "    xor eax, eax\n"),
@@ -66,7 +89,20 @@ Lprobe_unwind_end:
         entry, marker, rest = asm.partition("_bit_ginit:")
         if not marker or entry.count(zero) != 1:
             raise RuntimeError(f"cannot locate {name} entry point result")
-        (work / f"unwind-{name}.s").write_text(entry.replace(zero, check) + marker + rest)
+        # Test-only teardown after the fixture has joined its threads. Production
+        # globals intentionally remain roots until exit, so teardown there could
+        # race a worker. Dropping each named root here lets registry scans prove
+        # that aliases and their string elements have exactly balanced references.
+        cleanup = ""
+        for glob in drop_global_arrays:
+            label = "_g_" + glob
+            if not re.search(r"^" + re.escape(label) + r":", asm, re.M):
+                raise RuntimeError(f"global array {glob!r} not found in {name}")
+            if name == "arm64":
+                cleanup += f"    adrp x0, {label}@PAGE\n    ldr x0, [x0, {label}@PAGEOFF]\n    bl _bit_mas_release\n"
+            else:
+                cleanup += f"    mov rdi, [rip + {label}]\n    call _bit_mas_release\n"
+        (work / f"unwind-{name}.s").write_text(entry.replace(zero, cleanup + check) + marker + rest)
 
 
 def main():
@@ -76,11 +112,16 @@ def main():
     parser.add_argument("--compiler", default="bitc")
     parser.add_argument("--lifetime-source", type=Path,
                         help="compile a different string lifetime fixture")
+    parser.add_argument("--check-arrays", action="store_true", help="also verify the array registry is empty")
+    parser.add_argument("--drop-global-array", action="append", default=[],
+                        help="test-only release of a global array after joined workers return")
     parser.add_argument("--only-unwind", action="store_true",
                         help="run only compiled-program lifetime probes")
     args = parser.parse_args()
     if args.windows_host and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.windows_host):
         parser.error("use an SSH hostname or config alias")
+    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in args.drop_global_array):
+        parser.error("use plain global array identifiers")
     root = Path(__file__).resolve().parent.parent
     work = root / "build/string-ref-probe"
     work.mkdir(parents=True, exist_ok=True)
@@ -97,7 +138,7 @@ def main():
         if name == "x86_64":
             driver = driver.replace(".text\n", ".section __TEXT,__text,regular,pure_instructions\n", 1)
         (work / f"{name}.s").write_text(driver + "\n" + (root / "rt" / runtime).read_text())
-    write_unwind_probes(root, work, (root / args.compiler).resolve(), args.lifetime_source)
+    write_unwind_probes(root, work, (root / args.compiler).resolve(), args.lifetime_source, args.check_arrays, args.drop_global_array)
     probes = [("unwind-", "compiled calls and recover leave no live string references")]
     if not args.only_unwind:
         probes.insert(0, ("", "reference counts and 1048577 entries with guaranteed collisions"))

@@ -26,9 +26,10 @@ else
     OSFLAG=""
 fi
 
-echo "2/3 bitc0: bitc.bit -> bitc"
-"$TMP/bitc0" build bitc.bit -o bitc >/dev/null
+echo "2/3 bitc0: bitc.bit -> промежуточный компилятор"
+"$TMP/bitc0" build bitc.bit -o "$TMP/bitc1" >/dev/null
+"$TMP/bitc1" build bitc.bit -o bitc >/dev/null
 echo "3/3 bitc собирает сам себя"
 ./bitc asm bitc.bit $OSFLAG > "$TMP/a.s"
-"$TMP/bitc0" asm bitc.bit $OSFLAG > "$TMP/b.s"
+"$TMP/bitc1" asm bitc.bit $OSFLAG > "$TMP/b.s"
 cmp -s "$TMP/a.s" "$TMP/b.s" && echo "готово: ./bitc (самосборка сошлась)"

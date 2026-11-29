@@ -54,6 +54,7 @@ T="${TMPDIR:-/tmp}"
 # Не делает Python зависимостью компилятора: при его отсутствии сообщает о пропуске.
 if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_string_refs.py; then pass; else fail "подсчёт ссылок строк"; fi
+    if python3 tools/test_mas_lifetime.py; then pass; else fail "владение массивами и вложенными строками"; fi
     if python3 tools/test_path_alias_depth.py; then pass; else fail "длинная цепочка псевдонимов"; fi
     if python3 tools/test_thread_lifecycle.py; then pass; else fail "ожидание потоков"; fi
     if python3 tools/test_x86_stack_audit.py; then pass; else fail "выравнивание стека x86"; fi

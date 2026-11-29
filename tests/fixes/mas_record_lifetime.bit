@@ -1,0 +1,20 @@
+record ArrayHolder:
+    mas(string) values;
+fn make_holder(num n) {
+    mas local = (string);
+    do(local >> add("held-{n}"));
+    return ArrayHolder(local);
+}
+fn make_values(num n) {
+    mas local = (string);
+    do(local >> add("new-{n}"));
+    return local;
+}
+host {
+    num id = term >> pid;
+    ArrayHolder value = make_holder(id);
+    ArrayHolder alias = value;
+    print((alias >> values >> get(0, "")) == "held-{id}");
+    do(alias >> values(make_values(id)));
+    print((value >> values >> get(0, "")) == "new-{id}");
+}

@@ -1,0 +1,23 @@
+mas shared = (string);
+mas empty = (string);
+lock guard;
+fn produce() {
+    mas local = (string);
+    do(local >> add("worker-{term >> pid}"));
+    do(guard >> enter);
+    do(shared >> ch(local));
+    do(guard >> leave);
+}
+fn consume() {
+    do(guard >> enter);
+    mas local = shared;
+    do(shared >> ch(empty));
+    do(guard >> leave);
+    if not ((local >> get(0, "")) >> starts("worker-")) { print("bad value" >> num); }
+}
+host {
+    thread a { do(produce()); }
+    do(a >> wait);
+    thread b { do(consume()); }
+    do(b >> wait);
+}
