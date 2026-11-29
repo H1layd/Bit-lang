@@ -1,0 +1,25 @@
+map shared_map = (string);
+map empty_map = (string);
+lock map_guard;
+fn map_produce() {
+    map local = (string);
+    do(local >> set("key", "worker-{term >> pid}"));
+    do(map_guard >> enter);
+    do(shared_map >> ch(local));
+    do(map_guard >> leave);
+}
+fn map_consume() {
+    do(map_guard >> enter);
+    map local = shared_map;
+    string value = local >> get("key");
+    do(shared_map >> ch(empty_map));
+    do(local >> remove("key"));
+    do(map_guard >> leave);
+    if not (value >> starts("worker-")) { print("bad thread value" >> num); }
+}
+host {
+    thread producer { do(map_produce()); }
+    do(producer >> wait);
+    thread consumer { do(map_consume()); }
+    do(consumer >> wait);
+}

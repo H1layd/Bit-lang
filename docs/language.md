@@ -822,8 +822,9 @@ one data buffer. `recover` unwinds local references. Global arrays remain roots
 until process exit because workers may use them after `host` returns. String and
 array registries are process-wide, with counter changes protected by an internal
 lock. This permits release by a different thread; shared application data still
-requires the program's own `lock`. Map and record ownership remains incomplete:
-references stored there may retain memory until process exit.
+requires the program's own `lock`. Maps also retain keys and values, release replaced values, and keep shared data
+alive until the last alias is released. Record ownership remains incomplete:
+references stored in records may retain memory until process exit.
 
 
 ### mem (computer memory)

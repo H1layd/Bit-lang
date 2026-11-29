@@ -6,3 +6,9 @@ fn make(num n) {
 fn change(mas values, num n) {
     do(values >> add("more-{n}"));
 }
+
+fn make_map(num n) {
+    map result = (string);
+    do(result >> set("key-{n}", "module-map-{n}"));
+    return result;
+}

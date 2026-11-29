@@ -1,0 +1,54 @@
+use "mas_modules_lib.bit" as lib;
+fn exercise_map(num seed) {
+    map values = (string);
+    string key = "key-{seed}";
+    string original = "original-{seed}";
+    do(values >> set(key, original));
+    map alias = values;
+    do(alias >> set(key, "replacement-{seed}"));
+    if (values >> get(key)) != "replacement-{seed}" { print("bad alias" >> num); }
+    do(values >> remove(key));
+}
+fn exercise_map_recover(num seed) {
+    map values = (string);
+    do(values >> set("key-{seed}", "recover-{seed}"));
+    print("bad integer" >> num);
+}
+host {
+    for i in 0:99 {
+        do(exercise_map(i));
+        do(exercise_map_return(i));
+        recover { do(exercise_map_recover(i)); } else { }
+    }
+}
+fn make_map(num n) {
+    map result = (string);
+    do(result >> set("key-{n}", "value-{n}"));
+    return result;
+}
+fn change_map(map values, num n) { do(values >> set("key-{n}", "changed-{n}")); }
+fn exercise_map_return(num n) {
+    string from_module = lib.make_map(n) >> get("key-{n}");
+    if from_module != "module-map-{n}" { print("bad module map" >> num); }
+    map a = make_map(n);
+    map b = a;
+    do(change_map(b, n));
+    string value = a >> get("key-{n}");
+    do(b >> set("key-{n}", value));
+    do(a >> remove("key-{n}"));
+    if value != "changed-{n}" { print("bad surviving string" >> num); }
+    do(b >> ch(make_map(n + 1)));
+    if (a >> sz) != 0 { print("bad detached alias" >> num); }
+    string temporary = make_map(n) >> get("key-{n}");
+    string fallback = make_map(n) >> get("missing", "fallback-{n}");
+    mas keys = make_map(n) >> keys;
+    mas vals = make_map(n) >> values;
+    if temporary != "value-{n}" or fallback != "fallback-{n}" { print("bad temporary" >> num); }
+    if (keys >> get(0, "")) != "key-{n}" or (vals >> get(0, "")) != temporary { print("bad view" >> num); }
+    if not (make_map(n) >> has("key-{n}")) { print("bad has" >> num); }
+    if (make_map(n) >> sz) != 1 { print("bad size" >> num); }
+    for key in make_map(n) { if key != "key-{n}" { print("bad iteration" >> num); } }
+    do(make_map(n));
+    do(make_map(n) >> remove("key-{n}"));
+    recover { string missing = make_map(n) >> get("absent"); } else { }
+}

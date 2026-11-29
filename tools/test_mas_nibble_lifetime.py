@@ -28,6 +28,11 @@ fn values(num n) {
     do(result >> add("pkg-{n}"));
     return result;
 }
+fn map_values(num n) {
+    map result = (string);
+    do(result >> set("key-{n}", "pkg-map-{n}"));
+    return result;
+}
 fn change(mas values, num n) {
     do(values >> add("more-{n}"));
 }
@@ -40,6 +45,8 @@ fn change(mas values, num n) {
         source = project / 'main.bit'
         source.write_text('''use greet;
 fn exercise(num n) {
+    string from_map = greet.map_values(n) >> get("key-{n}");
+    if from_map != "pkg-map-{n}" { print("bad package map" >> num); }
     mas values = greet.values(n);
     mas alias = values;
     do(greet.change(alias, n));

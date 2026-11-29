@@ -804,34 +804,84 @@ _bit_map_find:                      // map, key -> index or -1
     ldp x29, x30, [sp], #16
     ret
 
+_bit_value_retain:                   // value, kind: 0 scalar, 1 string, 2 managed object
+    cmp x1, #1
+    b.eq _bit_str_retain
+    cmp x1, #2
+    b.eq _bit_mas_retain
+    ret
+
+_bit_value_release:
+    cmp x1, #1
+    b.eq _bit_str_release
+    cmp x1, #2
+    b.eq _bit_mas_release
+    ret
+
+_bit_map_entry_release:              // registry kind, entry (outside registry lock)
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    mov x20, x1
+    ldr x0, [x20]
+    bl _bit_str_release
+    ldr x0, [x20, #8]
+    sub x1, x19, #2
+    bl _bit_value_release
+    mov x0, x20
+    bl _free
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
 _bit_map_set:                       // map, key, value, source line
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
     stp x21, x22, [sp, #-16]!
+    stp x23, x24, [sp, #-16]!
     mov x19, x0
     mov x20, x1
     mov x21, x2
     mov x22, x3
+    bl _bit_mas_kind
+    mov x23, x0
+    mov x0, x19
+    mov x1, x20
     bl _bit_map_find
     tbnz x0, #63, 1f
     ldr x1, [x19]
-    ldr x1, [x1, x0, lsl #3]
-    str x21, [x1, #8]
+    ldr x24, [x1, x0, lsl #3]
+    mov x0, x21
+    sub x1, x23, #2
+    bl _bit_value_retain
+    ldr x0, [x24, #8]
+    str x21, [x24, #8]
+    sub x1, x23, #2
+    bl _bit_value_release
     b 2f
 1:  mov x0, #16
     bl _bit_alloc
-    stp x20, x21, [x0]
-    mov x1, x0
+    mov x24, x0
+    stp x20, x21, [x24]
+    mov x0, x20
+    bl _bit_str_retain
+    mov x0, x21
+    sub x1, x23, #2
+    bl _bit_value_retain
+    mov x1, x24
     mov x0, x19
     mov x2, x22
     bl _bit_mas_add
-2:  ldp x21, x22, [sp], #16
+2:  mov x0, x19
+    ldp x23, x24, [sp], #16
+    ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
 
-_bit_map_remove:                    // map, key
+_bit_map_remove:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
@@ -845,9 +895,12 @@ _bit_map_remove:                    // map, key
     mov x0, x19
     mov x1, x20
     bl _bit_mas_remove
-    mov x0, x21
-    bl _free
-1:  ldp x21, x22, [sp], #16
+    mov x0, x19
+    bl _bit_mas_kind
+    mov x1, x21
+    bl _bit_map_entry_release
+1:  mov x0, x19
+    ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
@@ -2075,7 +2128,7 @@ _bit_str_sz:                        // x0 = строка → сколько си
 
 // массив: [0] данные, [8] длина, [16] ёмкость, [24] лимит (-1 = нет)
 // Array ownership registry; protected by the runtime lock. Nodes contain
-// array pointer, reference count, element kind (1 = string), and next node.
+// object pointer, element kind, reference count, and next node.
 _bit_mas_register:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
@@ -2175,6 +2228,22 @@ _bit_mas_release:
     bl _bit_unlock
     mov x0, x21
     bl _free
+    cmp x22, #2
+    b.lo Lmas_release_array
+    cmp x22, #4
+    b.hi Lmas_release_array
+    mov x20, #0
+Lmas_release_map_loop:
+    ldr x1, [x19, #8]
+    cmp x20, x1
+    b.hs 5f
+    ldr x1, [x19]
+    ldr x1, [x1, x20, lsl #3]
+    mov x0, x22
+    bl _bit_map_entry_release
+    add x20, x20, #1
+    b Lmas_release_map_loop
+Lmas_release_array:
     cmp x22, #1
     b.ne 5f
     mov x20, #0
@@ -2193,6 +2262,32 @@ _bit_mas_release:
     b 6f
 2:  bl _bit_unlock
 6:  ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_kind:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x0
+    mov x20, #0
+    bl _bit_lock
+    adrp x1, Lrt_mas_registry@PAGE
+    add x1, x1, Lrt_mas_registry@PAGEOFF
+    lsr x2, x19, #4
+    eor x2, x2, x19, lsr #20
+    and x2, x2, #65535
+    ldr x1, [x1, x2, lsl #3]
+1:  cbz x1, 2f
+    ldr x2, [x1]
+    cmp x2, x19
+    b.eq 3f
+    ldr x1, [x1, #24]
+    b 1b
+3:  ldr x20, [x1, #8]
+2:  bl _bit_unlock
+    mov x0, x20
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret

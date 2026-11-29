@@ -1,0 +1,22 @@
+map receiver = (string);
+map vacant = (string);
+fn publish_map(string value) {
+    map fresh = (string);
+    do(fresh >> set("key", value));
+    do(receiver >> ch(fresh));
+}
+fn replace_map() { do(publish_map("new")); return "key"; }
+fn replace_value() { do(publish_map("new")); return "inserted-{term >> pid}"; }
+fn fail_map() { do(publish_map("new")); return "bad" >> num >> char; }
+host {
+    for i in 0:99 {
+        do(publish_map("old-{i}"));
+        string snapshot = receiver >> get(replace_map());
+        if snapshot != "old-{i}" { print("bad snapshot" >> num); }
+        do(publish_map("old-{i}"));
+        do(receiver >> set("key", replace_value()));
+        if (receiver >> get("key")) != "new" { print("bad mutation receiver" >> num); }
+        recover { do(receiver >> set("key", fail_map())); } else { }
+        do(receiver >> ch(vacant));
+    }
+}

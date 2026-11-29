@@ -13,7 +13,7 @@ def octal(s):
                          for b in s.encode()) + '"'
 
 # ── функции из System V «как есть» (оборачиваем только libc-вызовы) ──
-NEED = ["_bit_mas_register_backed_strings", "_bit_mas_register_adopt_strings", "_bit_mas_register_string_copy", "_bit_mas_add_str", "_bit_mas_insert_str", "_bit_mas_set_str", "_bit_mas_remove_str", "_bit_mas_pop_str", "_bit_mas_set_strings", "_bit_mas_has_strings", "_bit_mas_register", "_bit_mas_retain", "_bit_mas_release", "_bit_str_find", "_bit_str_retain", "_bit_str_adopt", "_bit_str_release", "_bit_to_str", "_bit_mas_new", "_bit_mas_add", "_bit_mas_insert",
+NEED = ["_bit_value_retain", "_bit_value_release", "_bit_map_entry_release", "_bit_mas_kind", "_bit_mas_register_backed_strings", "_bit_mas_register_adopt_strings", "_bit_mas_register_string_copy", "_bit_mas_add_str", "_bit_mas_insert_str", "_bit_mas_set_str", "_bit_mas_remove_str", "_bit_mas_pop_str", "_bit_mas_set_strings", "_bit_mas_has_strings", "_bit_mas_register", "_bit_mas_retain", "_bit_mas_release", "_bit_str_find", "_bit_str_retain", "_bit_str_adopt", "_bit_str_release", "_bit_to_str", "_bit_mas_new", "_bit_mas_add", "_bit_mas_insert",
         "_bit_mas_remove", "_bit_mas_str",
         "_bit_mas_slice", "_bit_mas_sum", "_bit_mas_sort",
         "_bit_bytes_new", "_bit_bytes_add", "_bit_bytes_slice", "_bit_bytes_text",

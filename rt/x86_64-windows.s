@@ -4195,6 +4195,70 @@ _w_inet_ntop:
     ret
 
 
+_bit_value_retain:                   // value, kind: 0 scalar, 1 string, 2 managed object
+    cmp rsi, 1
+    je _bit_str_retain
+    cmp rsi, 2
+    je _bit_mas_retain
+    mov rax, rdi
+    ret
+
+_bit_value_release:
+    cmp rsi, 1
+    je _bit_str_release
+    cmp rsi, 2
+    je _bit_mas_release
+    ret
+
+_bit_map_entry_release:              // registry kind, entry (outside registry lock)
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov r12, rsi
+    mov rdi, [r12]
+    call _bit_str_release
+    mov rdi, [r12 + 8]
+    lea rsi, [rbx - 2]
+    call _bit_value_release
+    mov rdi, r12
+    call _w_free
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+_bit_mas_kind:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rdi
+    xor r12d, r12d
+    call _bit_lock
+    lea rcx, [rip + Lrt_mas_registry]
+    mov rax, rbx
+    shr rax, 4
+    mov rdx, rbx
+    shr rdx, 20
+    xor rax, rdx
+    and eax, 65535
+    mov rcx, [rcx + rax*8]
+1:  test rcx, rcx
+    jz 2f
+    cmp [rcx], rbx
+    je 3f
+    mov rcx, [rcx + 24]
+    jmp 1b
+3:  mov r12, [rcx + 8]
+2:  call _bit_unlock
+    mov rax, r12
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
 _bit_mas_register_backed_strings:
     push rbp
     mov rbp, rsp
@@ -4564,6 +4628,21 @@ _bit_mas_release:
     call _bit_unlock
     mov rdi, r13
     call _w_free
+    cmp r14, 2
+    jb Lmas_release_array
+    cmp r14, 4
+    ja Lmas_release_array
+    xor r12d, r12d
+Lmas_release_map_loop:
+    cmp r12, [rbx + 8]
+    jae 5f
+    mov rax, [rbx]
+    mov rsi, [rax + r12*8]
+    mov rdi, r14
+    call _bit_map_entry_release
+    inc r12
+    jmp Lmas_release_map_loop
+Lmas_release_array:
     cmp r14, 1
     jne 5f
     xor r12d, r12d
@@ -6170,33 +6249,56 @@ _bit_map_set:                       // map, key, value, source line
     push r12
     push r13
     push r14
+    push r15
+    sub rsp, 24
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
     mov r14, rcx
+    call _bit_mas_kind
+    mov r15, rax
+    mov rdi, rbx
+    mov rsi, r12
     call _bit_map_find
     test rax, rax
     js 1f
     mov rcx, [rbx]
     mov rcx, [rcx + rax*8]
+    mov [rsp], rcx
+    mov rdi, r13
+    lea rsi, [r15 - 2]
+    call _bit_value_retain
+    mov rcx, [rsp]
+    mov rdi, [rcx + 8]
     mov [rcx + 8], r13
+    lea rsi, [r15 - 2]
+    call _bit_value_release
     jmp 2f
 1:  mov edi, 16
     call _bit_alloc
+    mov [rsp], rax
     mov [rax], r12
     mov [rax + 8], r13
+    mov rdi, r12
+    call _bit_str_retain
+    mov rdi, r13
+    lea rsi, [r15 - 2]
+    call _bit_value_retain
     mov rdi, rbx
-    mov rsi, rax
+    mov rsi, [rsp]
     mov rdx, r14
     call _bit_mas_add
-2:  pop r14
+2:  mov rax, rbx
+    add rsp, 24
+    pop r15
+    pop r14
     pop r13
     pop r12
     pop rbx
     pop rbp
     ret
 
-_bit_map_remove:                    // map, key
+_bit_map_remove:
     push rbp
     mov rbp, rsp
     push rbx
@@ -6210,9 +6312,13 @@ _bit_map_remove:                    // map, key
     mov rdi, rbx
     mov rsi, rax
     call _bit_mas_remove
-    mov rdi, r12
-    call _w_free
-1:  pop r12
+    mov rdi, rbx
+    call _bit_mas_kind
+    mov rdi, rax
+    mov rsi, r12
+    call _bit_map_entry_release
+1:  mov rax, rbx
+    pop r12
     pop rbx
     pop rbp
     ret
