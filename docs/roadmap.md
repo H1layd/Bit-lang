@@ -138,6 +138,23 @@ wait.
   HTTP uses system libraries. Compiler helper commands and building without `as`/`ld`
   still need work.
 
+Author decision (2026-11-29): the goal is a toolchain that needs nothing besides bit itself.
+Order:
+
+1. [ ] **Linux first:** an x86-64 instruction encoder and an ELF writer inside `bitc`; a static
+   executable with direct system calls and no libraries. Full independence on Linux.
+2. [ ] **Windows:** a PE writer with `kernel32` imports, so `.exe` builds need no mingw.
+3. [ ] **macOS:** an arm64 encoder and a Mach-O writer that links `libSystem` dynamically and
+   adds the ad-hoc code signature arm64 requires, so no Command Line Tools are needed.
+   `libSystem` itself stays: Apple does not support direct system calls.
+4. [ ] **HTTP:** HTTP/1.1 over bit's own sockets. TLS is a separate later decision: a TLS 1.3
+   of our own (SHA-256, X25519, AES-GCM or ChaCha20-Poly1305, certificate checks, root
+   store) is large and security-critical; until then HTTPS keeps using WinHTTP on Windows,
+   the system library on macOS and `libcurl` on Linux.
+
+Each writer is tested against the current `as`/`ld` output: the same program must behave the
+same, and self-hosting must converge with the new path before the old one is dropped.
+
 ### Service capabilities and signals
 
 - [x] **`ping` without an external program**: system ICMP for IPv4 and IPv6,
