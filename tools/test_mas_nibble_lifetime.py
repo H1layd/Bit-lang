@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check array ownership across an offline nibble package boundary."""
+"""Check container ownership and a global root in an offline nibble package."""
 import argparse
 import os
 from pathlib import Path
@@ -23,6 +23,11 @@ def main():
         shutil.copytree(ROOT / 'tests/nibble', fixture)
         package = fixture / 'src/greet-1.1/lib.bit'
         package.write_text(package.read_text() + '''
+record PackageValue:
+    string text;
+PackageValue last = PackageValue("");
+fn record_value(num n) { do(last >> ch(PackageValue("pkg-record-{n}"))); return last; }
+fn record_map(num n) { map result = (PackageValue); do(result >> set("key", record_value(n))); return result; }
 fn values(num n) {
     mas result = (string);
     do(result >> add("pkg-{n}"));
@@ -45,6 +50,10 @@ fn change(mas values, num n) {
         source = project / 'main.bit'
         source.write_text('''use greet;
 fn exercise(num n) {
+    string from_record = greet.record_value(n) >> text;
+    if from_record != "pkg-record-{n}" { print("bad package record" >> num); }
+    mas record_values = greet.record_map(n) >> values;
+    for value in record_values { if (value >> text) != from_record { print("bad package record map" >> num); } }
     string from_map = greet.map_values(n) >> get("key-{n}");
     if from_map != "pkg-map-{n}" { print("bad package map" >> num); }
     mas values = greet.values(n);
@@ -56,7 +65,8 @@ fn exercise(num n) {
 host { for i in 0:99 { do(exercise(i)); } }
 ''')
         probe = [str(ROOT / 'tools/test_string_refs.py'), '--compiler', str(compiler),
-                 '--only-unwind', '--check-arrays', '--lifetime-source', str(source)]
+                 '--only-unwind', '--check-arrays', '--drop-global-reference', 'greet__last',
+                 '--lifetime-source', str(source)]
         if args.cross:
             probe.append('--cross')
         if args.windows_host:

@@ -12,3 +12,12 @@ fn make_map(num n) {
     do(result >> set("key-{n}", "module-map-{n}"));
     return result;
 }
+
+record LibraryValue:
+    string text;
+fn make_record(num n) { return LibraryValue("module-record-{n}"); }
+fn make_record_map(num n) {
+    map result = (LibraryValue);
+    do(result >> set("key", make_record(n)));
+    return result;
+}

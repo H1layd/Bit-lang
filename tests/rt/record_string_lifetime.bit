@@ -1,0 +1,127 @@
+use "mas_modules_lib.bit" as lib;
+record Holder:
+    string value;
+
+fn exercise_record(num seed) {
+    string original = "original-{seed}";
+    Holder value = Holder(original);
+    Holder alias = value;
+    do(alias >> value("replacement-{seed}"));
+    if (value >> value) != "replacement-{seed}" { print("bad alias" >> num); }
+}
+fn exercise_record_recover(num seed) {
+    Holder value = Holder("recover-{seed}");
+    print("bad integer" >> num);
+}
+host {
+    for i in 0:99 {
+        do(exercise_record(i));
+        do(exercise_record_containers(i));
+        recover { do(exercise_record_recover(i)); } else { }
+    }
+}
+record Pair:
+    string first;
+    num number;
+    string last;
+record Wrapped:
+    Holder child;
+    mas(string) words;
+    map(string) lookup;
+record RawHolder:
+    bytes data;
+fn make_holder(num n) { return Holder("held-{n}"); }
+fn make_pair(num n) { return Pair("left-{n}", n, "right-{n}"); }
+fn failed_number() { return "bad integer" >> num; }
+fn make_wrapped(num n) {
+    Holder child = make_holder(n);
+    mas words = ("word-{n}");
+    map lookup = (string);
+    do(lookup >> set("key", "lookup-{n}"));
+    return Wrapped(child, words, lookup);
+}
+fn change_holder(Holder h, num n) { do(h >> value("changed-{n}")); return h; }
+fn exercise_record_containers(num n) {
+    string module_text = lib.make_record(n) >> text;
+    mas module_records = lib.make_record_map(n) >> values;
+    if module_text != "module-record-{n}" { print("bad module record" >> num); }
+    for item in module_records { if (item >> text) != module_text { print("bad module map record" >> num); } }
+    Holder a = make_holder(n);
+    Holder b = a;
+    do(change_holder(b, n));
+    string text = a >> value;
+    do(b >> value(text));
+    do(a >> ch(make_holder(n + 1)));
+    if (b >> value) != "changed-{n}" or text != "changed-{n}" { print("bad record alias" >> num); }
+    string temporary = make_holder(n) >> value;
+    if temporary != "held-{n}" { print("bad temporary field" >> num); }
+    Holder nested = make_wrapped(n) >> child;
+    mas words = make_wrapped(n) >> words;
+    map lookup = make_wrapped(n) >> lookup;
+    if (nested >> value) != "held-{n}" or (words >> get(0, "")) != "word-{n}" or (lookup >> get("key")) != "lookup-{n}" { print("bad nested owner" >> num); }
+    mas records = (make_pair(n), make_pair(n + 1));
+    mas alias = records;
+    mas slice = records >> get(0:0);
+    mas sorted = records >> sort(it >> number);
+    mas kept = records >> keep(it >> number == n);
+    mas copied = records >> each(it);
+    mas mapped = records >> each(Holder(it >> first));
+    do(records >> set(0, make_pair(n + 2)));
+    do(records >> insert(0, make_pair(n + 3)));
+    do(records >> remove(0));
+    do(records >> pop);
+    if ((slice >> first(make_pair(-1)) >> first)) != "left-{n}" or ((kept >> first(make_pair(-1)) >> number)) != n { print("bad record view" >> num); }
+    if ((copied >> first(make_pair(-1)) >> number)) != n or ((mapped >> first(make_holder(-1)) >> value)) != "left-{n}" { print("bad record each" >> num); }
+    if (alias >> sz) != 1 or ((sorted >> first(make_pair(-1)) >> number)) != n { print("bad record sort" >> num); }
+    mas empty = (Pair);
+    mas empty_copy = empty >> each(Holder(it >> first));
+    do(empty_copy >> add(make_holder(n)));
+    if ((empty_copy >> first(make_holder(-1))) >> value) != "held-{n}" { print("bad empty record each" >> num); }
+    Pair fallback = empty >> get(0, make_pair(n));
+    Pair fallback_last = empty >> last(fallback);
+    if (fallback_last >> first) != "left-{n}" { print("bad record fallback" >> num); }
+    map by_name = (Holder);
+    do(by_name >> set("key", b));
+    Holder saved = by_name >> get("key");
+    mas values = by_name >> values;
+    do(by_name >> set("key", by_name >> get("key")));
+    do(by_name >> set("key", make_holder(n)));
+    do(by_name >> remove("key"));
+    if (saved >> value) != "changed-{n}" or ((values >> first(make_holder(-1)) >> value)) != "changed-{n}" { print("bad map record owner" >> num); }
+    recover { do(partial_nested(n)); } else { }
+    recover { Pair partial = Pair("partial-{n}", failed_number(), "unused-{n}"); } else { }
+    recover { Wrapped partial = make_wrapped(n); print("bad" >> num); } else { }
+    do(make_holder(n));
+    do(make_holder(n) >> value("discarded-{n}"));
+    Holder same = make_holder(n);
+    mas duplicates = (same, same);
+    mas bounded(1) = (Holder);
+    do(append_holder(bounded, n));
+    recover { do(append_holder(bounded, n + 1)); } else { }
+    recover { mas failed_sort = duplicates >> sort(failed_key(it)); } else { }
+    map temporary_map = holder_map(n);
+    Holder temporary_record = holder_map(n) >> get("key");
+    Holder absent = temporary_map >> get("absent", make_holder(n + 1));
+    if (temporary_record >> value) != "held-{n}" or (absent >> value) != "held-{n + 1}" { print("bad temporary map record" >> num); }
+
+    bytes raw = mem >> take(8);
+    do(raw >> set(0, 42));
+    do(RawHolder(raw));
+    if (raw >> get(0)) != 42 { print("bad explicit bytes" >> num); }
+    do(raw >> free);
+}
+
+fn append_holder(mas records, num n) { do(records >> add(make_holder(n))); }
+fn failed_key(Holder h) { return "bad integer" >> num; }
+fn holder_map(num n) { map records = (Holder); do(records >> set("key", make_holder(n))); return records; }
+
+record PartialNested:
+    map(string) entries;
+    Holder child;
+    num fail;
+    mas(string) words;
+fn string_map(num n) { map values = (string); do(values >> set("k", "v-{n}")); return values; }
+fn partial_nested(num n) {
+    mas words = ("never-{n}");
+    PartialNested partial = PartialNested(string_map(n), make_holder(n), failed_number(), words);
+}

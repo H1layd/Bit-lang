@@ -1,0 +1,7 @@
+record State:
+    string text;
+    mas(string) words;
+fn make(num n) { mas words = ("word-{n}"); return State("state-{n}", words); }
+State stored = make(-1);
+fn publish(num n) { do(stored >> ch(make(n))); }
+fn read() { return stored; }

@@ -805,27 +805,24 @@ print("byte 0: {b >> get(0)}");
 do(b >> free);                       # do not touch b after free
 ```
 
-Free a buffer once through any name that refers to it. All aliases and addresses into the buffer
-become invalid at that point. Keeping them valid up to the point of use is the program's responsibility.
-The compiler releases temporary strings and strings in local declarations when it can prove they
-stay within scope. Strings that may escape their scope can stay allocated for the life of the process.
+Free `bytes` once through any name referring to it. All aliases and addresses into
+that buffer become invalid; the program controls how long they remain usable.
 
-The chosen model is ordinary reference counting: strings first, then arrays, maps,
-and records. Compiler integration is not finished yet, so the current limitation above
-still applies. A known limitation of the chosen model is that shared-data cycles are
-not reclaimed automatically; those links must be broken explicitly. `bytes` retains
-explicit `free`, and reference counts will not use atomic operations.
+Strings, `mas`, `map`, and records use automatic reference counting. Assignment,
+arguments, returns, container elements, and record fields retain their values.
+Array, map, and record aliases share data: changes through one name are visible
+through the others. Removing an element or replacing a field releases the storage's
+reference; a separate variable holding the old value keeps it alive. Scope exit and
+`recover` release local references, including partially constructed records.
 
-Arrays retain references on assignment, calls and returns. A string element lives
-until its last array or standalone string owner releases it; array aliases share
-one data buffer. `recover` unwinds local references. Global arrays remain roots
-until process exit because workers may use them after `host` returns. String and
-array registries are process-wide, with counter changes protected by an internal
-lock. This permits release by a different thread; shared application data still
-requires the program's own `lock`. Maps also retain keys and values, release replaced values, and keep shared data
-alive until the last alias is released. Record ownership remains incomplete:
-references stored in records may retain memory until process exit.
+Globals remain roots until process exit because workers may use them after `host`
+returns. String and object registries are process-wide, with ordinary counters
+protected by an internal lock. The last owner may be a different thread. Shared
+application data still requires the program's own `lock`; registry locking does not
+synchronize application data.
 
+Known limitation: shared-data cycles are not reclaimed automatically; break those
+links explicitly. `bytes` retains explicit `free`.
 
 ### mem (computer memory)
 

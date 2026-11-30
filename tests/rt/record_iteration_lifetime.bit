@@ -1,0 +1,63 @@
+record Row:
+    string text;
+    num number;
+mas global_rows = (Row);
+mas global_words = (string);
+fn publish_rows(num n) {
+    mas rows = (Row("row-{n}", n));
+    do(global_rows >> ch(rows));
+}
+fn clear_rows() { do(global_rows >> pop); return 0; }
+fn clear_words() { do(global_words >> pop); return 0; }
+fn first_arg(Row row, num unused) { return row >> text; }
+fn second_arg(num unused, Row row) { return row >> text; }
+fn exercise_iteration(num n) {
+    mas rows = (Row("local-{n}", n));
+    for row in rows {
+        do(rows >> pop);
+        if (row >> text) != "local-{n}" { print("bad local iterator" >> num); }
+    }
+    mas words = ("word-{n}");
+    for word in words {
+        do(words >> pop);
+        if word != "word-{n}" { print("bad string iterator" >> num); }
+    }
+    do(publish_rows(n));
+    mas mapped = global_rows >> each(Row("{clear_rows()}{it >> text}", it >> number));
+    if ((mapped >> first(Row("", -1))) >> text) != "0row-{n}" { print("bad each iterator" >> num); }
+    do(publish_rows(n));
+    for row in global_rows {
+        string text = first_arg(row, clear_rows());
+        if text != "row-{n}" { print("bad first argument" >> num); }
+    }
+    do(publish_rows(n));
+    all callback = first_arg;
+    for row in global_rows {
+        string text = callback(row, clear_rows());
+        if text != "row-{n}" { print("bad indirect argument" >> num); }
+    }
+    do(publish_rows(n));
+    for row in global_rows {
+        string text = second_arg(clear_rows(), row);
+        if text != "row-{n}" { print("bad second argument" >> num); }
+        if (row >> number) != n { print("bad later use" >> num); }
+        break;
+    }
+    do(publish_rows(n));
+    for row in global_rows {
+        num round = 0;
+        while round < 2 {
+            if (row >> text) != "row-{n}" { print("bad nested loop" >> num); }
+            if round == 0 { do(clear_rows()); }
+            do(round >> ch(round + 1));
+        }
+        next;
+    }
+    mas source_words = ("source-{n}");
+    do(global_words >> ch(source_words));
+    mas copied_words = global_words >> each("{clear_words()}{it}");
+    if (copied_words >> get(0, "")) != "0source-{n}" { print("bad string each" >> num); }
+    do(publish_rows(n));
+    do(global_rows >> sort(clear_rows() + (it >> number)));
+}
+host { for i in 0:99 { do(exercise_iteration(i)); } }

@@ -1,0 +1,32 @@
+record SharedRecord:
+    string label;
+    mas(string) words;
+    map(string) entries;
+fn empty_shared() { mas words = (string); map entries = (string); return SharedRecord("", words, entries); }
+SharedRecord shared_record = empty_shared();
+SharedRecord vacant_record = empty_shared();
+lock record_guard;
+fn produce_record() {
+    mas words = ("word-{term >> pid}");
+    map entries = (string);
+    do(entries >> set("key", "entry-{term >> pid}"));
+    SharedRecord local = SharedRecord("thread-{term >> pid}", words, entries);
+    do(record_guard >> enter);
+    do(shared_record >> ch(local));
+    do(record_guard >> leave);
+}
+fn consume_record() {
+    do(record_guard >> enter);
+    SharedRecord local = shared_record;
+    string label = local >> label;
+    mas words = local >> words;
+    map entries = local >> entries;
+    do(shared_record >> ch(vacant_record));
+    do(local >> label("replaced-{term >> pid}"));
+    do(record_guard >> leave);
+    if not (label >> starts("thread-")) or not ((words >> get(0, "")) >> starts("word-")) or not ((entries >> get("key")) >> starts("entry-")) { print("bad record transfer" >> num); }
+}
+host {
+    thread a { do(produce_record()); } do(a >> wait);
+    thread b { do(consume_record()); } do(b >> wait);
+}

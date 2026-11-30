@@ -2401,6 +2401,8 @@ _bit_mas_release:
     call _bit_unlock
     mov rdi, r13
     call _free
+    cmp r14, 16
+    jae Lmas_release_record
     cmp r14, 2
     jb Lmas_release_array
     cmp r14, 4
@@ -2415,7 +2417,24 @@ Lmas_release_map_loop:
     call _bit_map_entry_release
     inc r12
     jmp Lmas_release_map_loop
+Lmas_release_record:
+    mov r13, [r14]
+    xor r12d, r12d
+Lmas_release_record_loop:
+    cmp r12, r13
+    jae Lmas_release_record_done
+    mov rsi, [r14 + r12*8 + 8]
+    mov rdi, [rbx + r12*8]
+    call _bit_value_release
+    inc r12
+    jmp Lmas_release_record_loop
+Lmas_release_record_done:
+    mov rdi, rbx
+    call _free
+    jmp 6f
 Lmas_release_array:
+    cmp r14, 5
+    je Lmas_release_ref_array
     cmp r14, 1
     jne 5f
     xor r12d, r12d
@@ -2426,6 +2445,16 @@ Lmas_release_array:
     call _bit_str_release
     inc r12
     jmp 4b
+Lmas_release_ref_array:
+    xor r12d, r12d
+Lmas_release_ref_loop:
+    cmp r12, [rbx + 8]
+    jae 5f
+    mov rax, [rbx]
+    mov rdi, [rax + r12*8]
+    call _bit_mas_release
+    inc r12
+    jmp Lmas_release_ref_loop
 5:  mov rdi, [rbx]
     call _free
     mov rdi, rbx
@@ -2725,6 +2754,190 @@ _bit_mas_register_backed_strings:
     add rsp, 32
     pop r14
     pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+_bit_mas_has_refs:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rdi
+    xor r12d, r12d
+    call _bit_lock
+    lea rcx, [rip + Lrt_mas_registry]
+    mov rax, rbx
+    shr rax, 4
+    mov rdx, rbx
+    shr rdx, 20
+    xor rax, rdx
+    and eax, 65535
+    mov rcx, [rcx + rax*8]
+1:  test rcx, rcx
+    jz 2f
+    cmp [rcx], rbx
+    je 3f
+    mov rcx, [rcx + 24]
+    jmp 1b
+3:  mov r12, [rcx + 8]
+2:  call _bit_unlock
+    xor eax, eax
+    cmp r12, 5
+    sete al
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+
+_bit_mas_set_refs:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 8
+    mov rbx, rdi
+    call _bit_lock
+    lea rcx, [rip + Lrt_mas_registry]
+    mov rax, rbx
+    shr rax, 4
+    mov rdx, rbx
+    shr rdx, 20
+    xor rax, rdx
+    and eax, 65535
+    mov rcx, [rcx + rax*8]
+1:  test rcx, rcx
+    jz 2f
+    cmp [rcx], rbx
+    je 3f
+    mov rcx, [rcx + 24]
+    jmp 1b
+3:  mov qword ptr [rcx + 8], 5
+2:  call _bit_unlock
+    mov rax, rbx
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
+
+
+_bit_mas_add_ref:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, rdi
+    mov r12, rsi
+    mov r13, rdx
+    call _bit_mas_set_refs
+    mov rdi, rbx
+    mov rsi, r12
+    mov rdx, r13
+    call _bit_mas_add
+    mov rdi, r12
+    call _bit_mas_retain
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+
+_bit_mas_insert_ref:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 8
+    mov rbx, rdx
+    call _bit_mas_insert
+    mov rdi, rbx
+    call _bit_mas_retain
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
+
+
+_bit_mas_set_ref:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, rdi
+    mov r12, rsi
+    mov r13, rdx
+    mov rdi, r13
+    call _bit_mas_retain
+    mov rax, [rbx]
+    mov r14, [rax + r12*8]
+    mov [rax + r12*8], r13
+    mov rdi, rbx
+    call _bit_mas_has_refs
+    test rax, rax
+    jz 1f
+    mov rdi, r14
+    call _bit_mas_release
+1:  pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+
+_bit_mas_remove_ref:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov rax, [rbx]
+    mov r12, [rax + rsi*8]
+    call _bit_mas_remove
+    mov rdi, rbx
+    call _bit_mas_has_refs
+    test rax, rax
+    jz 1f
+    mov rdi, r12
+    call _bit_mas_release
+1:  pop r12
+    pop rbx
+    pop rbp
+    ret
+
+
+_bit_mas_pop_ref:
+    mov rsi, [rdi + 8]
+    test rsi, rsi
+    jz 1f
+    dec rsi
+    jmp _bit_mas_remove_ref
+1:  ret
+
+
+_bit_mas_register_ref_copy:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov esi, 5
+    call _bit_mas_register
+    xor r12d, r12d
+1:  cmp r12, [rbx + 8]
+    jae 2f
+    mov rax, [rbx]
+    mov rdi, [rax + r12*8]
+    call _bit_mas_retain
+    inc r12
+    jmp 1b
+2:  mov rax, rbx
     pop r12
     pop rbx
     pop rbp
@@ -4408,6 +4621,65 @@ _bit_path_info:                     // path, line -> path, size, modified, kind
     mov rsi, rbx
     mov rdx, r12
     call _bit_errpath
+
+_bit_fileinfo_from_paths:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 40
+    mov rbx, rdi
+    mov r12, rsi
+    mov r13, rdx
+    mov rdi, -1
+    xor esi, esi
+    call _bit_mas_new
+    mov rdi, rax
+    mov esi, 5
+    call _bit_mas_register
+    mov r14, rax
+    mov [rsp], rax
+    mov rdi, rsp
+    call _bit_own_mas
+    xor r15d, r15d
+1:  cmp r15, [rbx + 8]
+    jae 3f
+    mov rax, [rbx]
+    mov rdi, [rax + r15*8]
+    mov rsi, r13
+    call _bit_path_info
+    test rax, rax
+    jz 2f
+    mov rdi, rax
+    mov rsi, r12
+    call _bit_mas_register
+    mov [rsp + 16], rax
+    mov rdi, [rax]
+    call _bit_str_retain
+    lea rdi, [rsp + 16]
+    call _bit_own_mas
+    mov rdi, r14
+    mov rsi, [rsp + 16]
+    mov rdx, r13
+    call _bit_mas_add_ref
+    call _bit_drop_owned
+2:  inc r15
+    jmp 1b
+3:  mov rdi, r14
+    call _bit_mas_retain
+    call _bit_drop_owned
+    mov rax, r14
+    add rsp, 40
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
 
 _bit_dir_walk_info:
     push rbp

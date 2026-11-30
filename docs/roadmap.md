@@ -221,16 +221,18 @@ Status of the milestones already started. Each change ends with checks and docum
 
 ## Next — a stable language and a flagship project
 
-**Author-requested checkpoint:** continue work up to the package manager.
-Before implementing the package manager, stop, report progress, and wait for the author.
-Do not start the package manager or subsequent milestones until instructed.
+**Packages:** nibble was implemented after the agreed checkpoint; package imports,
+lockfiles, and offline package checks are included in the test suite.
 
-**Current work:** remove implicit external utilities from the compiler and runtime;
-An in-project HTTP transport and building without `as`/`ld` are unfinished. Binary sockets
-still need testing on Windows. Memory work remains unfinished: strings first, followed by `mas`,
-`map`, and records. These are directions, not a strictly sequential order; the
-package-manager checkpoint still applies. The author chooses the license and new
-language decisions.
+**Memory:** ownership of `string`, `mas`, `map`, and records is complete, including
+aliases, nested values, `recover`, threads, modules, and packages. Further internal
+buffer auditing and long-running workloads remain; cycles are not collected and
+`bytes` retains explicit release.
+
+**Other directions:** an in-project HTTP transport and building without `as`/`ld`
+remain unfinished; individual networking features need their own checks. These
+are directions rather than a strict sequence. The author chooses the license
+and new language decisions.
 
 1. ~~**Finish the current work.**~~ HOME/USERPROFILE ancestor protection passed on
    Windows, macOS, Linux under QEMU and native Arch Linux and was committed.

@@ -13,7 +13,7 @@ def octal(s):
                          for b in s.encode()) + '"'
 
 # ── функции из System V «как есть» (оборачиваем только libc-вызовы) ──
-NEED = ["_bit_value_retain", "_bit_value_release", "_bit_map_entry_release", "_bit_mas_kind", "_bit_mas_register_backed_strings", "_bit_mas_register_adopt_strings", "_bit_mas_register_string_copy", "_bit_mas_add_str", "_bit_mas_insert_str", "_bit_mas_set_str", "_bit_mas_remove_str", "_bit_mas_pop_str", "_bit_mas_set_strings", "_bit_mas_has_strings", "_bit_mas_register", "_bit_mas_retain", "_bit_mas_release", "_bit_str_find", "_bit_str_retain", "_bit_str_adopt", "_bit_str_release", "_bit_to_str", "_bit_mas_new", "_bit_mas_add", "_bit_mas_insert",
+NEED = ["_bit_fileinfo_from_paths", '_bit_mas_has_refs', '_bit_mas_set_refs', '_bit_mas_add_ref', '_bit_mas_insert_ref', '_bit_mas_set_ref', '_bit_mas_remove_ref', '_bit_mas_pop_ref', '_bit_mas_register_ref_copy', "_bit_value_retain", "_bit_value_release", "_bit_map_entry_release", "_bit_mas_kind", "_bit_mas_register_backed_strings", "_bit_mas_register_adopt_strings", "_bit_mas_register_string_copy", "_bit_mas_add_str", "_bit_mas_insert_str", "_bit_mas_set_str", "_bit_mas_remove_str", "_bit_mas_pop_str", "_bit_mas_set_strings", "_bit_mas_has_strings", "_bit_mas_register", "_bit_mas_retain", "_bit_mas_release", "_bit_str_find", "_bit_str_retain", "_bit_str_adopt", "_bit_str_release", "_bit_to_str", "_bit_mas_new", "_bit_mas_add", "_bit_mas_insert",
         "_bit_mas_remove", "_bit_mas_str",
         "_bit_mas_slice", "_bit_mas_sum", "_bit_mas_sort",
         "_bit_bytes_new", "_bit_bytes_add", "_bit_bytes_slice", "_bit_bytes_text",
@@ -1366,6 +1366,40 @@ _bit_follow_file_info:              // FileInfo pointer -> pointer/0, only for r
     pop rbx
     pop rbp
     ret
+
+_bit_path_info:                     // path, source line -> unmanaged FileInfo
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    sub rsp, 32
+    mov rbx, rdi
+    mov r12, rsi
+    mov [rsp], rdi
+    mov qword ptr [rsp + 24], 1
+    mov rdi, rsp
+    call _bit_follow_file_info
+    test rax, rax
+    jz 9f
+    mov edi, 32
+    call _bit_alloc
+    mov rcx, [rsp]
+    mov [rax], rcx
+    mov rcx, [rsp + 8]
+    mov [rax + 8], rcx
+    mov rcx, [rsp + 16]
+    mov [rax + 16], rcx
+    mov rcx, [rsp + 24]
+    mov [rax + 24], rcx
+    add rsp, 32
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+9:  lea rdi, [rip + Lrt_eread]
+    mov rsi, rbx
+    mov rdx, r12
+    call _bit_errpath
 
 _bit_info_cmp:                     // qsort callback uses Win64 ABI
     mov rcx, [rcx]

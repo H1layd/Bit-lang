@@ -1,0 +1,32 @@
+record Receiver:
+    string text;
+Receiver record_receiver = Receiver("");
+Receiver record_vacant = Receiver("");
+string global_text = "";
+string global_text_alias = global_text;
+fn publish_record(string text) { do(record_receiver >> ch(Receiver(text))); }
+fn replace_record() { do(publish_record("new")); return "setter-{term >> pid}"; }
+fn replace_record_fail() { do(publish_record("new")); return "bad" >> num >> char; }
+fn change_globals(num n) {
+    string local = "global-{n}";
+    do(global_text >> ch(local));
+    do(global_text_alias >> ch(global_text));
+}
+host {
+    for i in 0:99 {
+        do(publish_record("unaliased-{i}"));
+        do(record_receiver >> text(replace_record()));
+        if (record_receiver >> text) != "new" { print("bad unaliased receiver" >> num); }
+        do(publish_record("old-{i}"));
+        Receiver saved = record_receiver;
+        do(record_receiver >> text(replace_record()));
+        if (record_receiver >> text) != "new" or not ((saved >> text) >> starts("setter-")) { print("bad receiver" >> num); }
+        recover { do(record_receiver >> text(replace_record_fail())); } else { }
+        do(record_receiver >> ch(record_vacant));
+        do(change_globals(i));
+        if global_text_alias != "global-{i}" { print("bad global string" >> num); }
+        do(global_text >> ch(""));
+        if global_text_alias != "global-{i}" { print("bad surviving global string" >> num); }
+        do(global_text_alias >> ch(""));
+    }
+}

@@ -54,13 +54,6 @@ mas LST = (num);
 mas FNS = (num);
 mas GLOBS = (num);
 mas RECORDS = (num);
-mas PATH_ALIAS_CACHE = (num);     # declaration -> encoded block end and safety
-mas PATH_ALIAS_STACK = (num);     # reusable explicit traversal stack
-bytes USE_BUCKETS = mem >> take(0);
-bytes USE_LINKS = mem >> take(0);
-num USE_CAP = 0;
-num USE_NEXT = 0;
-num USE_END = -1;
 mas FN_VALUE_ARGS = (string);
 mas FN_VALUE_RET = (string);
 
@@ -71,6 +64,7 @@ mas VLINE = (num);
 mas VLIM = (num);
 mas VLOOP = (num);
 mas VSLOT = (num);
+map ITERATOR_OWNERS = (num);      # AST loop node -> syntactic ownership decision
 mas VOWN = (num);                  # stack cleanup record for an owned string, or -1
 mas VGLOB = (num);
 mas VLAB = (string);
@@ -2893,128 +2887,6 @@ fn finish(string label) {
 
 # ═══════════════════════ команды ═══════════════════════
 
-fn any_record_field(string name) {
-    for r in RECORDS {
-        for i in 0:c1(r) - 1 {
-            if fs(item(l1(r), i)) == name { return true; }
-        }
-    }
-    return false;
-}
-
-# Only claim ownership when uses do not capture the string in shared storage.
-# The AST walk treats uses in arguments, container values and closures as escapes.
-fn string_escapes(num n, string name) {
-    if n < 0 {
-        return false;
-    }
-    string k = kind(n);
-    if k == "var" {
-        return fs(n) == name;
-    }
-    num a = fa(n);
-    # Array literals retain direct string values when they store them.
-    if k == "decl" {
-        for j in 0:c1(n) - 1 {
-            num declaration = item(l1(n), j);
-            num value = fa(declaration);
-            if fm(declaration) == "mas" and kind(value) == "maslit" {
-                for q in 0:c1(value) - 1 {
-                    num part = item(l1(value), q);
-                    if not (kind(part) == "var" and fs(part) == name) and string_escapes(part, name) { return true; }
-                }
-            } else if string_escapes(declaration, name) { return true; }
-        }
-        return false;
-    }
-    if k == "return" and kind(a) == "var" and fs(a) == name {
-        return false;
-    }
-    if k == "do" and kind(a) == "pipe" and (fs(a) == "ch" or fs(a) == "input") {
-        num receiver = fa(a);
-        if kind(receiver) == "var" and fs(receiver) == name {
-            for j in 0:c1(a) - 1 {
-                num value = arg(a, j);
-                if kind(value) != "var" and string_escapes(value, name) {
-                    return true;
-                }
-            }
-            return false;
-        }
-    }
-    # Map operations hold input strings and return owned references. A direct
-    # key/value argument therefore does not force its caller to leak the string.
-    if k == "pipe" and kind(a) == "var" {
-        num receiver_var = find(fs(a));
-        bool map_receiver = receiver_var >= 0 and is_map(vty(receiver_var));
-        if receiver_var < 0 and not any_record_field(fs(n)) { do(map_receiver >> ch(true)); }
-        if map_receiver and
-                (fs(n) == "set" or fs(n) == "remove" or fs(n) == "get" or fs(n) == "has") {
-            for j in 0:c1(n) - 1 {
-                num value = arg(n, j);
-                if kind(value) != "var" and string_escapes(value, name) { return true; }
-            }
-            return false;
-        }
-    }
-    # A managed string array retains a direct value; other captures remain escapes.
-    if k == "do" and kind(a) == "pipe" and (fs(a) == "add" or fs(a) == "insert" or fs(a) == "set") {
-        num receiver = fa(a);
-        if kind(receiver) == "var" {
-            num target = find(fs(receiver));
-            bool safe_array = target >= 0 and (vty(target) == "mas:string" or
-                (is_map(vty(target)) and fs(a) == "set"));
-            # The only other possible `add` with a string is a record field
-            # named add; if none exists, a later declaration must be an array.
-            if target < 0 and fs(a) == "add" and not any_record_field("add") { do(safe_array >> ch(true)); }
-            if safe_array {
-                for j in 0:c1(a) - 1 {
-                    num value = arg(a, j);
-                    if not (kind(value) == "var" and fs(value) == name) and string_escapes(value, name) { return true; }
-                }
-                return false;
-            }
-        }
-    }
-    bool copying = k == "bin" and (fs(n) == "+" or is_cmp(fs(n)));
-    # Calls hold arguments, and returned strings own a reference. Record constructors
-    # still store raw field pointers until container ownership is integrated.
-    bool held_call = k == "call" and record_by_name(fs(n)) < 0;
-    # These string methods copy their results or only compare; their receiver is
-    # never stored beyond the call. Arguments are still analysed separately.
-    bool safe_receiver = false;
-    if k == "pipe" and kind(a) == "var" and fs(a) == name {
-        string method = fs(n);
-        do(safe_receiver >> ch(method == "sz" or method == "starts" or
-            method == "ends" or method == "trim" or method == "replace" or
-            method == "upper" or method == "lower" or method == "get" or
-            method == "repeat" or method == "pad" or method == "pad_left" or
-            method == "split" or method == "bytes" or method == "lines" or method == "contains" or method == "find" or method == "code" or
-            method == "num" or method == "exists" or method == "remove" or
-            method == "make" or method == "delete" or method == "write" or method == "walk" or method == "list" or method == "remove_all"));
-    }
-    bool read_only = safe_receiver or k == "print" or copying;
-    if not (read_only and kind(a) == "var") and string_escapes(a, name) {
-        return true;
-    }
-    if not (copying and kind(fb(n)) == "var") and string_escapes(fb(n), name) {
-        return true;
-    }
-    for j in 0:c1(n) - 1 {
-        num part = item(l1(n), j);
-        bool copied_part = (k == "str" and c1(n) > 1) or held_call;
-        if not (copied_part and kind(part) == "var") and string_escapes(part, name) {
-            return true;
-        }
-    }
-    for j in 0:c2(n) - 1 {
-        if string_escapes(item(l2(n), j), name) {
-            return true;
-        }
-    }
-    return false;
-}
-
 fn string_changes(num n, string name) {
     if n < 0 {
         return false;
@@ -3041,171 +2913,10 @@ fn string_changes(num n, string name) {
     return false;
 }
 
-# Index variable references per statement in large blocks. The index deliberately
-# over-approximates uses; string_escapes remains the authority on ownership.
-fn use_count(num n) {
-    if n < 0 { return 0; }
-    num total = 0;
-    if kind(n) == "var" { do(total >> ch(1)); }
-    do(total >> ch(total + use_count(fa(n)) + use_count(fb(n))));
-    for j in 0:c1(n) - 1 { do(total >> ch(total + use_count(item(l1(n), j)))); }
-    for j in 0:c2(n) - 1 { do(total >> ch(total + use_count(item(l2(n), j)))); }
-    return total;
-}
-
-fn use_slot(string name) {
-    num hash = 0;
-    for i in 0:(name >> sz) - 1 {
-        num b = name >> get(i) >> code;
-        do(hash >> ch((hash * 31 + b) % USE_CAP));
-    }
-    num slot = hash;
-    while true {
-        num key = USE_BUCKETS >> read(slot * 24);
-        if key == 0 or fs(key - 1) == name { return slot; }
-        do(slot >> ch((slot + 1) % USE_CAP));
-    }
-    return 0;
-}
-
-fn use_add(num n, num pos) {
-    if n < 0 { return; }
-    if kind(n) == "var" {
-        num slot = use_slot(fs(n));
-        num offset = slot * 24;
-        num last = USE_BUCKETS >> read(offset + 16);
-        if last != pos + 1 {
-            num head = USE_BUCKETS >> read(offset + 8);
-            do(USE_LINKS >> write(USE_NEXT * 16, pos));
-            do(USE_LINKS >> write(USE_NEXT * 16 + 8, head));
-            do(USE_BUCKETS >> write(offset, n + 1));
-            do(USE_BUCKETS >> write(offset + 8, USE_NEXT + 1));
-            do(USE_BUCKETS >> write(offset + 16, pos + 1));
-            do(USE_NEXT >> ch(USE_NEXT + 1));
-        }
-    }
-    do(use_add(fa(n), pos));
-    do(use_add(fb(n), pos));
-    for j in 0:c1(n) - 1 { do(use_add(item(l1(n), j), pos)); }
-    for j in 0:c2(n) - 1 { do(use_add(item(l2(n), j), pos)); }
-}
-
-# Returns an absolute LST position; -1 means no further possible use.
-fn next_use(string name, num start, num end) {
-    if USE_CAP == 0 or end != USE_END { return start; }
-    num slot = use_slot(name);
-    num link = USE_BUCKETS >> read(slot * 24 + 8);
-    while link > 0 {
-        num pos = USE_LINKS >> read((link - 1) * 16);
-        if pos >= start and pos < end { return pos; }
-        do(link >> ch(USE_LINKS >> read((link - 1) * 16 + 8)));
-    }
-    return -1;
-}
-
-# Local path aliases own their references when the entire chain stays local.
-# Cache by declaration and enclosing block end: analysis is purely syntactic,
-# and nested aliases otherwise make long chains disproportionately expensive.
-fn cache_path_alias(num n, num end, bool safe) {
-    while PATH_ALIAS_CACHE >> sz <= n { do(PATH_ALIAS_CACHE >> add(0)); }
-    num value = (end + 1) * 2;
-    if safe { do(value >> ch(value + 1)); }
-    do(mset(PATH_ALIAS_CACHE, n, value));
-}
-
-fn path_alias_matches(num n, string source) {
-    if kind(n) != "decl" or c1(n) != 1 { return false; }
-    num it = item(l1(n), 0);
-    if not is_path(ft(it)) or fm(it) != "value" { return false; }
-    num value = fa(it);
-    string alias = fs(it);
-    if alias == source or kind(value) != "var" or fs(value) != source { return false; }
-    return true;
-}
-
-fn path_alias_cached(num n, num end) {
-    num cached = PATH_ALIAS_CACHE >> get(n, 0);
-    if cached > 0 and cached / 2 - 1 == end { return cached % 2; }
-    return -1;
-}
-
-fn push_path_alias(num depth, num n, num rest, num count) {
-    num base = depth * 4;
-    do(sput(PATH_ALIAS_STACK, base, n));
-    do(sput(PATH_ALIAS_STACK, base + 1, rest));
-    do(sput(PATH_ALIAS_STACK, base + 2, count));
-    do(sput(PATH_ALIAS_STACK, base + 3, 0));
-}
-
-fn safe_path_alias(num n, string source, num rest, num count) {
-    if not path_alias_matches(n, source) { return false; }
-    num cached = path_alias_cached(n, rest + count);
-    if cached >= 0 { return cached == 1; }
-    num depth = 0;
-    do(push_path_alias(depth, n, rest, count));
-    while depth >= 0 {
-        num base = depth * 4;
-        num current = PATH_ALIAS_STACK >> get(base, -1);
-        num tail = PATH_ALIAS_STACK >> get(base + 1, 0);
-        num remaining = PATH_ALIAS_STACK >> get(base + 2, 0);
-        num j = PATH_ALIAS_STACK >> get(base + 3, 0);
-        string alias = fs(item(l1(current), 0));
-        if j < remaining {
-            num pos = next_use(alias, tail + j, tail + remaining);
-            if pos < 0 { do(j >> ch(remaining)); }
-            else { do(j >> ch(pos - tail)); }
-        }
-        if j >= remaining {
-            do(cache_path_alias(current, tail + remaining, true));
-            if depth == 0 { return true; }
-            do(depth >> ch(depth - 1));
-            next;
-        }
-        do(mset(PATH_ALIAS_STACK, base + 3, j + 1));
-        num use = item(tail, j);
-        if not string_escapes(use, alias) { next; }
-        num child_rest = tail + j + 1;
-        num child_count = remaining - j - 1;
-        bool matches = path_alias_matches(use, alias);
-        num child_cached = -1;
-        if matches { do(child_cached >> ch(path_alias_cached(use, child_rest + child_count))); }
-        if not matches or child_cached == 0 {
-            for level in 0:depth {
-                num slot = level * 4;
-                num ancestor = PATH_ALIAS_STACK >> get(slot, -1);
-                num ancestor_rest = PATH_ALIAS_STACK >> get(slot + 1, 0);
-                num ancestor_count = PATH_ALIAS_STACK >> get(slot + 2, 0);
-                do(cache_path_alias(ancestor, ancestor_rest + ancestor_count, false));
-            }
-            return false;
-        }
-        if child_cached == 1 { next; }
-        do(depth >> ch(depth + 1));
-        do(push_path_alias(depth, use, child_rest, child_count));
-    }
-    return false;
-}
-
+# Every language-level string storage now retains its value. Locals can own
+# their reference directly instead of conservatively leaking captured strings.
 fn own_local(num start, num count, num v, bool fresh, bool parameter) {
     string name = VN >> get(v, "");
-    num j = 0;
-    while j < count {
-        num pos = next_use(name, start + j, start + count);
-        if pos < 0 { break; }
-        do(j >> ch(pos - start));
-        num use = item(start, j);
-        if string_escapes(use, name) {
-            if j > 0 and safe_path_alias(use, name, start + j + 1, count - j - 1) {
-                do(j >> ch(j + 1));
-                next;
-            }
-            if parameter {
-                do(op_rt1("_bit_str_retain"));
-            }
-            return;
-        }
-        do(j >> ch(j + 1));
-    }
     if parameter {
         bool changed = false;
         for q in 0:count - 1 {
@@ -3231,15 +2942,40 @@ fn own_local(num start, num count, num v, bool fresh, bool parameter) {
     do(mset(VOWN, v, frame));
 }
 
-# Container ownership includes every known element type; nested records are handled separately.
-fn managed_ref(string t) { return (t != "mas:?" and is_mas(t)) or is_map(t); }
+# All managed objects share a registry; record kinds point to static field descriptors.
+fn managed_ref(string t) { return (t != "mas:?" and is_mas(t)) or is_map(t) or record_by_name(t) >= 0; }
 fn reference_kind(string t) {
     if is_map(t) {
         if is_path(elem(t)) { return 3; }
+        if managed_ref(elem(t)) { return 4; }
         return 2;
     }
     if t == "mas:string" { return 1; }
+    if is_mas(t) and managed_ref(elem(t)) { return 5; }
     return 0;
+}
+
+fn value_kind(string t) {
+    if is_path(t) { return 1; }
+    if managed_ref(t) { return 2; }
+    return 0;
+}
+fn retain_value(string t) {
+    if is_path(t) { do(op_rt1("_bit_str_retain")); }
+    else if managed_ref(t) { do(op_rt1("_bit_mas_retain")); }
+}
+fn release_value(string t) {
+    if is_path(t) { do(op_rt1("_bit_drop_str")); }
+    else if managed_ref(t) { do(op_rt1("_bit_mas_release")); }
+}
+fn register_array_copy(string t) {
+    if is_path(elem(t)) { do(op_rt1("_bit_mas_register_string_copy")); }
+    else if managed_ref(elem(t)) { do(op_rt1("_bit_mas_register_ref_copy")); }
+    else { do(op_acc_to(0)); do(op_imm(pr(1), 0)); do(op_call("_bit_mas_register")); }
+}
+fn element_suffix(string t) {
+    if is_path(t) { return "_str"; }
+    return "_ref";
 }
 
 fn own_num_mas(num v, bool fresh, bool created) {
@@ -3273,6 +3009,64 @@ fn own_decl_mas(num v, bool fresh, bool created, num count) {
     }
 }
 
+# Summary bits: 1 may mutate element storage, 2 reads this iterator, 4 needs
+# its own reference. Calls hold arguments before executing the callee; a read
+# after an earlier mutation needs a longer-lived reference across that mutation.
+fn iterator_join(num a, num b) {
+    num result = 0;
+    if a % 2 == 1 or b % 2 == 1 { do(result >> ch(result + 1)); }
+    if a % 4 >= 2 or b % 4 >= 2 { do(result >> ch(result + 2)); }
+    if a >= 4 or b >= 4 or (a % 2 == 1 and b % 4 >= 2) { do(result >> ch(result + 4)); }
+    return result;
+}
+fn iterator_summary(num n, string name) {
+    if n < 0 { return 0; }
+    string k = kind(n);
+    if k == "var" { if fs(n) == name { return 2; } return 0; }
+    num result = iterator_join(iterator_summary(fa(n), name), iterator_summary(fb(n), name));
+    for i in 0:c1(n) - 1 { do(result >> ch(iterator_join(result, iterator_summary(item(l1(n), i), name)))); }
+    for i in 0:c2(n) - 1 { do(result >> ch(iterator_join(result, iterator_summary(item(l2(n), i), name)))); }
+    if k == "call" or k == "spawn" or
+            (k == "pipe" and (fs(n) == "set" or fs(n) == "remove" or fs(n) == "pop" or fs(n) == "leave" or fs(n) == "wait")) {
+        do(result >> ch(iterator_join(result, 1)));
+    }
+    if (k == "for" or k == "while") and result % 2 == 1 and result % 4 >= 2 and result < 4 {
+        do(result >> ch(result + 4));
+    }
+    return result;
+}
+fn iterator_body_summary(num start, num count, string name) {
+    num result = 0;
+    for i in 0:count - 1 { do(result >> ch(iterator_join(result, iterator_summary(item(start, i), name)))); }
+    return result;
+}
+
+fn iterator_requires_owner(num node, string t, string name) {
+    if not (is_path(t) or managed_ref(t)) { return false; }
+    string key = "{node}";
+    num cached = ITERATOR_OWNERS >> get(key, -1);
+    if cached >= 0 { return cached == 1; }
+    num summary = 0;
+    if kind(node) == "for" { do(summary >> ch(iterator_body_summary(l1(node), c1(node), name))); }
+    else { do(summary >> ch(iterator_summary(arg(node, 0), name))); }
+    num needed = 0;
+    if summary >= 4 { do(needed >> ch(1)); }
+    do(ITERATOR_OWNERS >> set(key, needed));
+    return needed == 1;
+}
+
+fn own_iterator(num v, string t, bool needed) {
+    if not needed or not (is_path(t) or managed_ref(t)) { return; }
+    do(op_imm(acc(), 0)); do(op_st(acc(), vslot(v)));
+    if is_path(t) { do(own_local(0, 0, v, true, false)); }
+    else { do(own_num_mas(v, true, false)); }
+}
+fn store_iterator(num v, string t) {
+    if is_path(t) { do(store_string(v, false)); }
+    else if managed_ref(t) { do(store_num_mas(v, false)); }
+    else { do(op_st(acc(), vslot(v))); }
+}
+
 fn store_num_mas(num v, bool fresh) {
     num frame = VOWN >> get(v, -1);
     bool glob = VGLOB >> get(v, 0) == 1;
@@ -3288,7 +3082,7 @@ fn store_num_mas(num v, bool fresh) {
 
 fn store_string(num v, bool fresh) {
     num frame = VOWN >> get(v, -1);
-    if frame < 0 {
+    if frame < 0 and VGLOB >> get(v, 0) == 0 {
         do(store_var(acc(), v));
         return;
     }
@@ -3301,7 +3095,7 @@ fn store_string(num v, bool fresh) {
     do(op_call("_bit_drop_str"));
     do(pop(acc()));
     do(store_var(acc(), v));
-    do(op_st(acc(), frame));
+    if frame >= 0 { do(op_st(acc(), frame)); }
 }
 
 fn drop_locals(num keep) {
@@ -3311,26 +3105,6 @@ fn drop_locals(num keep) {
 }
 
 fn block(num start, num cnt, bool newscope) {
-    bytes saved_buckets = USE_BUCKETS;
-    bytes saved_links = USE_LINKS;
-    num saved_cap = USE_CAP;
-    num saved_next = USE_NEXT;
-    num saved_end = USE_END;
-    do(USE_CAP >> ch(0));
-    do(USE_END >> ch(-1));
-    if cnt >= 64 {
-        num uses = 0;
-        for j in 0:cnt - 1 { do(uses >> ch(uses + use_count(item(start, j)))); }
-        do(USE_CAP >> ch(uses * 2 + 1));
-        do(USE_NEXT >> ch(0));
-        do(USE_END >> ch(start + cnt));
-        do(USE_BUCKETS >> ch(mem >> take(USE_CAP * 24)));
-        do(USE_LINKS >> ch(mem >> take(uses * 16)));
-        for j in 0:cnt - 1 {
-            num pos = start + cnt - j - 1;
-            do(use_add(item(pos, 0), pos));
-        }
-    }
     if newscope {
         do(sc_push());
     }
@@ -3350,15 +3124,6 @@ fn block(num start, num cnt, bool newscope) {
     if newscope {
         do(sc_pop());
     }
-    if USE_CAP > 0 {
-        do(USE_BUCKETS >> free);
-        do(USE_LINKS >> free);
-    }
-    do(USE_BUCKETS >> ch(saved_buckets));
-    do(USE_LINKS >> ch(saved_links));
-    do(USE_CAP >> ch(saved_cap));
-    do(USE_NEXT >> ch(saved_next));
-    do(USE_END >> ch(saved_end));
     return ended;
 }
 
@@ -3487,6 +3252,8 @@ fn decl_item(num it, num rest, num count) {
             do(own_local(rest, count, v, fresh, false));
         } else if managed_ref(vt) {
             do(own_decl_mas(v, fresh, false, count));
+        } else if is_path(vt) and count == 0 and not fresh {
+            do(op_rt1("_bit_str_retain"));
         }
         do(assigned(v, lk, l, hk, h));
         if is_seq(vt) {
@@ -3630,7 +3397,7 @@ fn decl_mas(num it, num count) {
         }
     }
     do(mset(VT, v, "mas:" + el));
-    if el == "string" {
+    if is_path(el) or managed_ref(el) {
         do(load_var(cr("x1"), v));
         do(op_field(cr("x1"), cr("x1"), 0));
         for k in 0:ec - 1 {
@@ -3646,7 +3413,7 @@ fn decl_mas(num it, num count) {
         num e = item(es, k);
         do(expr(e));
         do(coerce(RT, el, ln(e), "элемент массива"));
-        if el == "string" and not RFRESH { do(op_rt1("_bit_str_retain")); }
+        if not RFRESH { do(retain_value(el)); }
         do(op_ld(cr("x1"), vslot(v)));
         do(op_field(cr("x1"), cr("x1"), 0));
         if IS_ARM {
@@ -4002,11 +3769,11 @@ fn add_item(string ot, num ov, num e, num line) {
     }
     mas held = (num);
     bool string_value = t == "string" or ot == "mas:string";
-    if string_value { do(hold_call_string(arg(e, 0), "string", held)); }
+    if string_value or managed_ref(t) { do(hold_call_string(arg(e, 0), t, held)); }
     do(op_acc_to(1));
     do(pop(pr(0)));
     do(op_imm(pr(2), source_line(line)));
-    if string_value { do(op_call("_bit_mas_add_str")); }
+    if string_value or managed_ref(t) { do(op_call("_bit_mas_add" + element_suffix(t))); }
     else { do(op_call("_bit_mas_add")); }
     do(drop_call_strings(held));
     if ov >= 0 {
@@ -4415,6 +4182,7 @@ fn s_for(num s) {
         do(op_st(cr("x1"), sl));
         do(op_stz(si));
         num v = declare(vname, el, line, -1, 1);
+        do(own_iterator(v, el, iterator_requires_owner(s, el, vname)));
         do(emlab(lt));
         do(op_ld(acc(), si));
         do(op_ld(cr("x1"), sl));
@@ -4434,7 +4202,7 @@ fn s_for(num s) {
         } else {
             do(em("mov rax, [rdx + rax*8]"));
         }
-        do(op_st(acc(), vslot(v)));
+        do(store_iterator(v, el));
         mas body = scopy(entry);
         do(sset(body, v, 0, 1));
         if aty == "bytes" {
@@ -5666,57 +5434,62 @@ fn record_store(num offset) {
 
 fn record_new(num r, num n) {
     num count = c1(r);
-    if c1(n) != count {
-        do(fail("{fs(r)} ждёт {count} значений по порядку полей, а дали {c1(n)}", ln(n)));
-    }
+    if c1(n) != count { do(fail("{fs(r)} ждёт {count} значений по порядку полей, а дали {c1(n)}", ln(n))); }
     num saved = slot();
-    do(op_imm(pr(0), count * 8));
-    do(op_call("_bit_alloc"));
-    do(op_st(acc(), saved));
+    num size = count * 8;
+    if size == 0 { do(size >> ch(8)); }
+    do(op_imm(pr(0), size)); do(op_call("_bit_alloc"));
+    do(op_st(acc(), saved)); do(op_mov(cr("x1"), acc()));
+    do(op_imm(acc(), 0));
+    for i in 0:count - 1 { do(record_store(i * 8)); }
+    do(op_ld(acc(), saved)); do(op_acc_to(0));
+    do(op_addr(pr(1), "Lrecord_{mangle(fs(r))}"));
+    do(op_call("_bit_mas_register"));
+    do(res(fs(r))); do(RFRESH >> ch(true));
+    mas building = (num);
+    do(hold_call_string(n, fs(r), building));
     for i in 0:count - 1 {
         num field = item(l1(r), i);
-        do(expr(arg(n, i)));
-        do(coerce(RT, ft(field), ln(n), "поле {fs(field)}"));
-        # Until records gain ownership, retain stored numeric arrays conservatively.
-        if managed_ref(ft(field)) and not RFRESH { do(op_rt1("_bit_mas_retain")); }
-        do(op_ld(cr("x1"), saved));
-        do(record_store(i * 8));
+        do(expr(arg(n, i))); do(coerce(RT, ft(field), ln(n), "поле {fs(field)}"));
+        if not RFRESH { do(retain_value(ft(field))); }
+        do(op_ld(cr("x1"), saved)); do(record_store(i * 8));
     }
-    do(op_ld(acc(), saved));
-    do(res(fs(r)));
+    do(op_ld(acc(), saved)); do(op_rt1("_bit_mas_retain"));
+    do(drop_call_strings(building));
+    do(res(fs(r))); do(RFRESH >> ch(true));
 }
 
 fn record_pipe(num r, num ov, num e, bool writing) {
     string field = fs(e);
-    num i = 0;
-    while i < c1(r) {
+    for i in 0:c1(r) - 1 {
         num f = item(l1(r), i);
         if fs(f) == field {
             num offset = i * 8;
+            mas owner = (num);
+            bool held = RFRESH or (writing and receiver_args_may_call(e));
+            if held { do(hold_call_string(fa(e), fs(r), owner)); }
             if c1(e) == 0 and not writing {
-                if IS_ARM and offset > 32760 {
-                    do(op_imm("x16", offset));
-                    do(em("ldr x0, [x0, x16]"));
-                } else {
-                    do(op_field(acc(), acc(), offset));
-                }
-                do(res(ft(f)));
+                if IS_ARM and offset > 32760 { do(op_imm("x16", offset)); do(em("ldr x0, [x0, x16]")); }
+                else { do(op_field(acc(), acc(), offset)); }
+                do(retain_value(ft(f))); do(drop_call_strings(owner));
+                do(res(ft(f))); do(RFRESH >> ch(is_path(RT) or managed_ref(RT)));
                 return;
             }
-            if not writing or c1(e) != 1 {
-                do(fail("прочитать поле: p >> {field}; изменить: do(p >> {field}(значение));", ln(e)));
-            }
-            do(push());
-            do(expr(arg(e, 0)));
-            do(coerce(RT, ft(f), ln(e), "поле {field}"));
-            if managed_ref(ft(f)) and not RFRESH { do(op_rt1("_bit_mas_retain")); }
-            do(pop(cr("x1")));
-            do(record_store(offset));
-            do(op_mov(acc(), cr("x1")));
-            do(resv(fs(r), ov));
+            if not writing or c1(e) != 1 { do(fail("прочитать поле: p >> {field}; изменить: do(p >> {field}(значение));", ln(e))); }
+            num object = slot(); num new_value = slot();
+            do(op_st(acc(), object));
+            do(expr(arg(e, 0))); do(coerce(RT, ft(f), ln(e), "поле {field}"));
+            if not RFRESH { do(retain_value(ft(f))); }
+            do(op_st(acc(), new_value)); do(op_ld(acc(), object));
+            if IS_ARM and offset > 32760 { do(op_imm("x16", offset)); do(em("ldr x0, [x0, x16]")); }
+            else { do(op_field(acc(), acc(), offset)); }
+            do(release_value(ft(f)));
+            do(op_ld(acc(), new_value)); do(op_ld(cr("x1"), object)); do(record_store(offset));
+            do(op_ld(acc(), object));
+            if held { do(op_rt1("_bit_mas_retain")); }
+            do(drop_call_strings(owner)); do(resv(fs(r), ov)); do(RFRESH >> ch(held));
             return;
         }
-        do(i >> ch(i + 1));
     }
     do(fail("в структуре {fs(r)} нет поля {field}", ln(e)));
 }
@@ -6449,9 +6222,9 @@ fn mas_mut(string ot, num ov, num known, num e, string mn, num line) {
         if c1(e) > 0 {
             do(fail("pop пишется без скобок: do(a >> pop)", line));
         }
-        if el == "string" {
+        if (el == "string" or managed_ref(el)) {
             do(op_acc_to(0));
-            do(op_call("_bit_mas_pop_str"));
+            do(op_call("_bit_mas_pop" + element_suffix(el)));
             if ov >= 0 and msz_of(ov) > 0 { do(sset(ST, ov, 5, msz_of(ov) - 1)); }
             return;
         }
@@ -6489,7 +6262,7 @@ fn mas_mut(string ot, num ov, num known, num e, string mn, num line) {
         do(op_acc_to(1));
         do(pop(pr(0)));
         do(seq_check(pr(0), pr(1), line));
-        if el == "string" { do(op_call("_bit_mas_remove_str")); }
+        if (el == "string" or managed_ref(el)) { do(op_call("_bit_mas_remove" + element_suffix(el))); }
         else { do(op_call("_bit_mas_remove")); }
         if ov >= 0 and msz_of(ov) > 0 {
             do(sset(ST, ov, 5, msz_of(ov) - 1));
@@ -6511,13 +6284,13 @@ fn mas_mut(string ot, num ov, num known, num e, string mn, num line) {
     do(expr(arg(e, 1)));
     do(coerce(RT, el, line, "значение в insert"));
     mas held = (num);
-    if el == "string" { do(hold_call_string(arg(e, 1), "string", held)); }
+    if (el == "string" or managed_ref(el)) { do(hold_call_string(arg(e, 1), el, held)); }
     do(op_acc_to(2));
     do(pop(pr(1)));
     do(pop(pr(0)));
     do(seq_check(pr(0), pr(1), line));
     do(op_imm(pr(3), source_line(line)));
-    if el == "string" { do(op_call("_bit_mas_insert_str")); }
+    if (el == "string" or managed_ref(el)) { do(op_call("_bit_mas_insert" + element_suffix(el))); }
     else { do(op_call("_bit_mas_insert")); }
     do(drop_call_strings(held));
     if ov >= 0 {
@@ -6561,9 +6334,9 @@ fn mas_end(string ot, num ov, num known, num n, string mn, num line, bool tempor
                 do(em("mov rax, [rax + rcx*8]"));
             }
         }
-        if temporary_array and is_path(el) { do(op_rt1("_bit_str_retain")); }
+        if temporary_array { do(retain_value(el)); }
         do(res(el));
-        if temporary_array and is_path(el) { do(RFRESH >> ch(true)); }
+        if temporary_array and (is_path(el) or managed_ref(el)) { do(RFRESH >> ch(true)); }
         return;
     }
     if c1(n) != 1 or kind(arg(n, 0)) == "range" {
@@ -6599,7 +6372,7 @@ fn mas_end(string ot, num ov, num known, num n, string mn, num line, bool tempor
         do(em("mov rdx, [rax]"));
         do(em("mov rax, [rdx + rcx*8]"));
     }
-    if is_path(el) { do(op_rt1("_bit_str_retain")); }
+    do(retain_value(el));
     do(op_jmp(le));
     do(emlab(ld));
     all before = ST;
@@ -6607,12 +6380,12 @@ fn mas_end(string ot, num ov, num known, num n, string mn, num line, bool tempor
     do(ST >> ch(alt));
     do(expr(arg(n, 0)));
     do(coerce(RT, el, line, "запас в {mn}"));
-    if is_path(el) and not RFRESH { do(op_rt1("_bit_str_retain")); }
+    if not RFRESH { do(retain_value(el)); }
     all after = ST;
     do(ST >> ch(merge2(before, after)));
     do(emlab(le));
     do(res(el));
-    if is_path(el) { do(RFRESH >> ch(true)); }
+    if is_path(el) or managed_ref(el) { do(RFRESH >> ch(true)); }
 }
 
 fn prove_nonempty(num ov, num known, string mn, num line) {
@@ -6638,10 +6411,7 @@ fn sort_by(num e, string ot, bool in_do, num line, bool down) {
         do(op_imm(pr(1), 0));
         do(op_imm(pr(2), MAXV));
         do(op_call("_bit_mas_slice"));
-        if ot == "mas:string" { do(op_rt1("_bit_mas_register_string_copy")); }
-        else if managed_ref(ot) {
-            do(op_acc_to(0)); do(op_imm(pr(1), 0)); do(op_call("_bit_mas_register"));
-        }
+        do(register_array_copy(ot));
         if own_copy {
             do(res(ot)); do(RFRESH >> ch(true));
             do(hold_call_string(e, ot, sort_result_refs));
@@ -6663,7 +6433,9 @@ fn sort_by(num e, string ot, bool in_do, num line, bool down) {
     all entry = ST;
     do(sc_push());
     string el = elem(ot);
+    num iterator_depth = OWNDEP;
     num itv = declare("it", el, line, -1, 1);
+    do(own_iterator(itv, el, iterator_requires_owner(e, el, "it")));
     string lt = newlab("sk");
     string le = newlab("skend");
     do(emlab(lt));
@@ -6680,7 +6452,7 @@ fn sort_by(num e, string ot, bool in_do, num line, bool down) {
     }
     mas body = scopy(entry);
     do(ST >> ch(body));
-    do(op_st(acc(), vslot(itv)));
+    do(store_iterator(itv, el));
     do(sset(ST, itv, 0, 1));
     do(expr(keyexpr));
     string kt = RT;
@@ -6703,6 +6475,7 @@ fn sort_by(num e, string ot, bool in_do, num line, bool down) {
     do(op_st(acc(), si));
     do(op_jmp(lt));
     do(emlab(le));
+    do(drop_locals(iterator_depth)); do(OWNDEP >> ch(iterator_depth));
     all fin = ST;
     do(sc_pop());
     do(ST >> ch(merge2(entry, fin)));
@@ -6764,10 +6537,7 @@ fn sort_pipe(string ot, num ov, num e, bool in_do) {
         do(op_imm(pr(1), 0));
         do(op_imm(pr(2), MAXV));
         do(op_call("_bit_mas_slice"));
-        if ot == "mas:string" { do(op_rt1("_bit_mas_register_string_copy")); }
-        else if managed_ref(ot) {
-            do(op_acc_to(0)); do(op_imm(pr(1), 0)); do(op_call("_bit_mas_register"));
-        }
+        do(register_array_copy(ot));
         do(drop_call_strings(sort_source));
         do(ov >> ch(-1));
     }
@@ -6828,6 +6598,7 @@ fn act_on(num e, string ot, num ov, bool top) {
         num record_id = record_by_name(ot);
         if record_id >= 0 {
             do(record_pipe(record_id, ov, e, true));
+            if RFRESH { do(op_rt1("_bit_mas_release")); }
             return true;
         }
     }
@@ -6968,7 +6739,7 @@ fn it_loop(num n, string ot, string mn) {
         if own_keep {
             do(op_acc_to(0));
             num keep_kind = 0;
-            if mn == "keep" and el == "string" { do(keep_kind >> ch(1)); }
+            if mn == "keep" { do(keep_kind >> ch(reference_kind(ot))); }
             do(op_imm(pr(1), keep_kind));
             do(op_call("_bit_mas_register"));
             do(res(ot));
@@ -6991,9 +6762,11 @@ fn it_loop(num n, string ot, string mn) {
     }
     all entry = ST;
     do(sc_push());
+    num iterator_depth = OWNDEP;
     num itv = -1;
     if withit {
         do(itv >> ch(declare("it", el, line, -1, 1)));
+        do(own_iterator(itv, el, iterator_requires_owner(n, el, "it")));
     }
     string lt = newlab("it");
     string le = newlab("itend");
@@ -7014,16 +6787,17 @@ fn it_loop(num n, string ot, string mn) {
     do(ST >> ch(body));
     string rtype = ot;
     if withit {
-        do(op_st(acc(), vslot(itv)));
+        do(store_iterator(itv, el));
         do(sset(ST, itv, 0, 1));
         do(expr(a0));
         string t = RT;
         mas each_value_refs = (num);
-        if mn == "each" and t == "string" {
-            do(hold_call_string(a0, "string", each_value_refs));
+        if mn == "each" and (t == "string" or managed_ref(t)) {
+            do(hold_call_string(a0, t, each_value_refs));
             do(push());
             do(op_ld(pr(0), sr));
-            do(op_call("_bit_mas_set_strings"));
+            if t == "string" { do(op_call("_bit_mas_set_strings")); }
+            else { do(op_call("_bit_mas_set_refs")); }
             do(pop(acc()));
         }
         if mn == "keep" {
@@ -7045,6 +6819,8 @@ fn it_loop(num n, string ot, string mn) {
         do(op_imm(pr(2), source_line(line)));
         if own_keep and ((mn == "keep" and el == "string") or (mn == "each" and t == "string")) {
             do(op_call("_bit_mas_add_str"));
+        } else if own_keep and ((mn == "keep" and managed_ref(el)) or (mn == "each" and managed_ref(t))) {
+            do(op_call("_bit_mas_add_ref"));
         } else { do(op_call("_bit_mas_add")); }
         do(drop_call_strings(each_value_refs));
     } else {
@@ -7082,18 +6858,16 @@ fn it_loop(num n, string ot, string mn) {
     do(op_st(acc(), si));
     do(op_jmp(lt));
     do(emlab(le));
+    do(drop_locals(iterator_depth)); do(OWNDEP >> ch(iterator_depth));
     all fin = ST;
     do(sc_pop());
     do(ST >> ch(merge2(entry, fin)));
     do(op_ld(acc(), sr));
     if own_keep {
         if mn == "each" and rtype == "mas:string" { do(op_rt1("_bit_mas_set_strings")); }
+        else if mn == "each" and managed_ref(elem(rtype)) { do(op_rt1("_bit_mas_set_refs")); }
         do(op_rt1("_bit_mas_retain"));
         do(drop_call_strings(keep_result_refs));
-        # Records do not yet retain fields: keep the source conservatively alive.
-        if mn == "each" and record_by_name(elem(rtype)) >= 0 and own_source {
-            do(push()); do(op_ld(acc(), sm)); do(op_rt1("_bit_mas_retain")); do(pop(acc()));
-        }
     }
     do(drop_call_strings(search_value_refs));
     do(drop_call_strings(keep_source_refs));
@@ -8019,10 +7793,7 @@ fn e_pipe(num n, bool in_do) {
             do(op_imm(pr(1), kind_of(vt)));
             do(op_imm(pr(2), source_line(line)));
             do(op_call("_bit_map_values"));
-            if vt == "string" { do(op_rt1("_bit_mas_register_string_copy")); }
-            else if managed_ref("mas:" + vt) {
-                do(op_acc_to(0)); do(op_imm(pr(1), 0)); do(op_call("_bit_mas_register"));
-            }
+            do(register_array_copy("mas:" + vt));
             do(res("mas:{vt}"));
             if managed_ref("mas:" + vt) { do(RFRESH >> ch(true)); }
         }
@@ -8050,8 +7821,15 @@ fn e_pipe(num n, bool in_do) {
         }
         do(op_acc_to(0));
         do(op_imm(pr(1), source_line(line)));
-        do(op_call("_bit_dir_walk_info"));
-        do(res("mas:FileInfo"));
+        do(op_call("_bit_dir_walk"));
+        do(res("mas:string")); do(RFRESH >> ch(true));
+        mas paths_owner = (num);
+        do(hold_call_string(obj, "mas:string", paths_owner));
+        do(op_acc_to(0)); do(op_addr(pr(1), "Lrecord_FileInfo"));
+        do(op_imm(pr(2), source_line(line)));
+        do(op_call("_bit_fileinfo_from_paths"));
+        do(drop_call_strings(paths_owner));
+        do(res("mas:FileInfo")); do(RFRESH >> ch(true));
         return;
     }
 
@@ -8170,7 +7948,7 @@ fn e_pipe(num n, bool in_do) {
         string r = MR;
         bool lf = MLF;
         mas receiver_refs = (num);
-        if ((is_path(ot) and RFRESH) or (managed_ref(ot) and (RFRESH or receiver_args_may_call(n)))) and f != "" and f != "join" {
+        if ((is_path(ot) and (RFRESH or receiver_args_may_call(n))) or (managed_ref(ot) and (RFRESH or receiver_args_may_call(n)))) and f != "" and f != "join" {
             do(hold_call_string(obj, ot, receiver_refs));
         }
         if f == "" {
@@ -8318,12 +8096,7 @@ fn e_pipe(num n, bool in_do) {
             mas held_slice_source = (num);
             if managed_ref(ot) { do(hold_call_string(obj, ot, held_slice_source)); }
             do(range_call("_bit_mas_slice", n, false));
-            if ot == "mas:string" { do(op_rt1("_bit_mas_register_string_copy")); }
-            else if ot == "mas:num" {
-                do(op_acc_to(0));
-                do(op_imm(pr(1), 0));
-                do(op_call("_bit_mas_register"));
-            }
+            do(register_array_copy(ot));
             do(drop_call_strings(held_slice_source));
             do(res(ot));
             if managed_ref(ot) { do(RFRESH >> ch(true)); }
@@ -8376,10 +8149,10 @@ fn e_pipe(num n, bool in_do) {
             do(em("mov rax, [rax]"));
             do(em("mov rax, [rax + rcx*8]"));
         }
-        if temporary_array and is_path(elem(ot)) { do(op_rt1("_bit_str_retain")); }
+        if temporary_array { do(retain_value(elem(ot))); }
         do(drop_call_strings(array_receiver_refs));
         do(res(elem(ot)));
-        if temporary_array and is_path(elem(ot)) { do(RFRESH >> ch(true)); }
+        if temporary_array and (is_path(elem(ot)) or managed_ref(elem(ot))) { do(RFRESH >> ch(true)); }
         return;
     }
     do(fail("не знаю действие {mn}. Есть: get, add, set, ch, sz, input, keep, each, find, has, sum, sort", line));
@@ -8419,7 +8192,7 @@ fn get_or(string ot, num m, num line, bool temporary_array) {
             do(em("mov rax, [rdx + rcx*8]"));
         }
     }
-    if is_path(el) { do(op_rt1("_bit_str_retain")); }
+    do(retain_value(el));
     do(op_jmp(le));
     do(emlab(ld));
     all before = ST;
@@ -8427,12 +8200,12 @@ fn get_or(string ot, num m, num line, bool temporary_array) {
     do(ST >> ch(alt));
     do(expr(arg(m, 1)));
     do(coerce(RT, el, line, "запасное значение в get"));
-    if is_path(el) and not RFRESH { do(op_rt1("_bit_str_retain")); }
+    if not RFRESH { do(retain_value(el)); }
     all after = ST;
     do(ST >> ch(merge2(before, after)));
     do(emlab(le));
     do(res(el));
-    if is_path(el) { do(RFRESH >> ch(true)); }
+    if is_path(el) or managed_ref(el) { do(RFRESH >> ch(true)); }
 }
 
 fn set_item(string ot, num ov, num known, num m, num line) {
@@ -8454,14 +8227,14 @@ fn set_item(string ot, num ov, num known, num m, num line) {
     do(push());
     do(expr(arg(m, 1)));
     do(coerce(RT, el, line, "значение в set"));
-    if el == "string" {
+    if el == "string" or managed_ref(el) {
         mas held = (num);
-        do(hold_call_string(arg(m, 1), "string", held));
+        do(hold_call_string(arg(m, 1), el, held));
         do(op_acc_to(2));
         do(pop(pr(1)));
         do(pop(pr(0)));
         do(seq_check(pr(0), pr(1), line));
-        do(op_call("_bit_mas_set_str"));
+        do(op_call("_bit_mas_set" + element_suffix(el)));
         do(drop_call_strings(held));
         return;
     }
@@ -8889,6 +8662,10 @@ fn assemble() {
     do(out >> add(".p2align 3"));
     for g in GLIST {
         do(out >> add("{VLAB >> get(g, '')}: .quad 0"));
+    }
+    for r in RECORDS {
+        do(out >> add("Lrecord_{mangle(fs(r))}: .quad {c1(r)}"));
+        for i in 0:c1(r) - 1 { num field = item(l1(r), i); do(out >> add("    .quad {value_kind(ft(field))}")); }
     }
     num di = 0;
     for d in DECS {
@@ -12081,6 +11858,8 @@ fn rt_arm(mas o) {
     do(o >> add("    bl _bit_unlock"));
     do(o >> add("    mov x0, x21"));
     do(o >> add("    bl _free"));
+    do(o >> add("    cmp x22, #16"));
+    do(o >> add("    b.hs Lmas_release_record"));
     do(o >> add("    cmp x22, #2"));
     do(o >> add("    b.lo Lmas_release_array"));
     do(o >> add("    cmp x22, #4"));
@@ -12096,7 +11875,25 @@ fn rt_arm(mas o) {
     do(o >> add("    bl _bit_map_entry_release"));
     do(o >> add("    add x20, x20, #1"));
     do(o >> add("    b Lmas_release_map_loop"));
+    do(o >> add("Lmas_release_record:"));
+    do(o >> add("    ldr x21, [x22]"));
+    do(o >> add("    mov x20, #0"));
+    do(o >> add("Lmas_release_record_loop:"));
+    do(o >> add("    cmp x20, x21"));
+    do(o >> add("    b.hs Lmas_release_record_done"));
+    do(o >> add("    add x1, x22, #8"));
+    do(o >> add("    ldr x1, [x1, x20, lsl #3]"));
+    do(o >> add("    ldr x0, [x19, x20, lsl #3]"));
+    do(o >> add("    bl _bit_value_release"));
+    do(o >> add("    add x20, x20, #1"));
+    do(o >> add("    b Lmas_release_record_loop"));
+    do(o >> add("Lmas_release_record_done:"));
+    do(o >> add("    mov x0, x19"));
+    do(o >> add("    bl _free"));
+    do(o >> add("    b 6f"));
     do(o >> add("Lmas_release_array:"));
+    do(o >> add("    cmp x22, #5"));
+    do(o >> add("    b.eq Lmas_release_ref_array"));
     do(o >> add("    cmp x22, #1"));
     do(o >> add("    b.ne 5f"));
     do(o >> add("    mov x20, #0"));
@@ -12108,6 +11905,17 @@ fn rt_arm(mas o) {
     do(o >> add("    bl _bit_str_release"));
     do(o >> add("    add x20, x20, #1"));
     do(o >> add("    b 4b"));
+    do(o >> add("Lmas_release_ref_array:"));
+    do(o >> add("    mov x20, #0"));
+    do(o >> add("Lmas_release_ref_loop:"));
+    do(o >> add("    ldr x1, [x19, #8]"));
+    do(o >> add("    cmp x20, x1"));
+    do(o >> add("    b.hs 5f"));
+    do(o >> add("    ldr x1, [x19]"));
+    do(o >> add("    ldr x0, [x1, x20, lsl #3]"));
+    do(o >> add("    bl _bit_mas_release"));
+    do(o >> add("    add x20, x20, #1"));
+    do(o >> add("    b Lmas_release_ref_loop"));
     do(o >> add("5:  ldr x0, [x19]"));
     do(o >> add("    bl _free"));
     do(o >> add("    mov x0, x19"));
@@ -12377,6 +12185,171 @@ fn rt_arm(mas o) {
     do(o >> add("6:  mov x0, x19"));
     do(o >> add("    add sp, sp, #32"));
     do(o >> add("    ldp x21, x22, [sp], #16"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_has_refs:"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    mov x19, x0"));
+    do(o >> add("    mov x20, #0"));
+    do(o >> add("    bl _bit_lock"));
+    do(o >> add("    adrp x1, Lrt_mas_registry@PAGE"));
+    do(o >> add("    add x1, x1, Lrt_mas_registry@PAGEOFF"));
+    do(o >> add("    lsr x2, x19, #4"));
+    do(o >> add("    eor x2, x2, x19, lsr #20"));
+    do(o >> add("    and x2, x2, #65535"));
+    do(o >> add("    ldr x1, [x1, x2, lsl #3]"));
+    do(o >> add("1:  cbz x1, 2f"));
+    do(o >> add("    ldr x2, [x1]"));
+    do(o >> add("    cmp x2, x19"));
+    do(o >> add("    b.eq 3f"));
+    do(o >> add("    ldr x1, [x1, #24]"));
+    do(o >> add("    b 1b"));
+    do(o >> add("3:  ldr x20, [x1, #8]"));
+    do(o >> add("2:  bl _bit_unlock"));
+    do(o >> add("    cmp x20, #5"));
+    do(o >> add("    cset x0, eq"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_refs:"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    mov x19, x0"));
+    do(o >> add("    bl _bit_lock"));
+    do(o >> add("    adrp x1, Lrt_mas_registry@PAGE"));
+    do(o >> add("    add x1, x1, Lrt_mas_registry@PAGEOFF"));
+    do(o >> add("    lsr x2, x19, #4"));
+    do(o >> add("    eor x2, x2, x19, lsr #20"));
+    do(o >> add("    and x2, x2, #65535"));
+    do(o >> add("    ldr x1, [x1, x2, lsl #3]"));
+    do(o >> add("1:  cbz x1, 2f"));
+    do(o >> add("    ldr x2, [x1]"));
+    do(o >> add("    cmp x2, x19"));
+    do(o >> add("    b.eq 3f"));
+    do(o >> add("    ldr x1, [x1, #24]"));
+    do(o >> add("    b 1b"));
+    do(o >> add("3:  mov x2, #5"));
+    do(o >> add("    str x2, [x1, #8]"));
+    do(o >> add("2:  bl _bit_unlock"));
+    do(o >> add("    mov x0, x19"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("// Every element must be a distinct owned allocation (for example split)."));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_add_ref:"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    stp x21, x22, [sp, #-16]!"));
+    do(o >> add("    mov x19, x0"));
+    do(o >> add("    mov x20, x1"));
+    do(o >> add("    mov x21, x2"));
+    do(o >> add("    bl _bit_mas_set_refs"));
+    do(o >> add("    mov x0, x19"));
+    do(o >> add("    mov x1, x20"));
+    do(o >> add("    mov x2, x21"));
+    do(o >> add("    bl _bit_mas_add"));
+    do(o >> add("    mov x0, x20"));
+    do(o >> add("    bl _bit_mas_retain"));
+    do(o >> add("    ldp x21, x22, [sp], #16"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_insert_ref:"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    mov x19, x2"));
+    do(o >> add("    bl _bit_mas_insert"));
+    do(o >> add("    mov x0, x19"));
+    do(o >> add("    bl _bit_mas_retain"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_ref:"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    stp x21, x22, [sp, #-16]!"));
+    do(o >> add("    mov x19, x0"));
+    do(o >> add("    mov x20, x1"));
+    do(o >> add("    mov x21, x2"));
+    do(o >> add("    mov x0, x21"));
+    do(o >> add("    bl _bit_mas_retain"));
+    do(o >> add("    ldr x0, [x19]"));
+    do(o >> add("    ldr x22, [x0, x20, lsl #3]"));
+    do(o >> add("    str x21, [x0, x20, lsl #3]"));
+    do(o >> add("    mov x0, x19"));
+    do(o >> add("    bl _bit_mas_has_refs"));
+    do(o >> add("    cbz x0, 1f"));
+    do(o >> add("    mov x0, x22"));
+    do(o >> add("    bl _bit_mas_release"));
+    do(o >> add("1:  ldp x21, x22, [sp], #16"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_remove_ref:"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    stp x21, x22, [sp, #-16]!"));
+    do(o >> add("    mov x19, x0"));
+    do(o >> add("    mov x20, x1"));
+    do(o >> add("    ldr x2, [x19]"));
+    do(o >> add("    ldr x21, [x2, x20, lsl #3]"));
+    do(o >> add("    bl _bit_mas_remove"));
+    do(o >> add("    mov x0, x19"));
+    do(o >> add("    bl _bit_mas_has_refs"));
+    do(o >> add("    cbz x0, 1f"));
+    do(o >> add("    mov x0, x21"));
+    do(o >> add("    bl _bit_mas_release"));
+    do(o >> add("1:  ldp x21, x22, [sp], #16"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_pop_ref:"));
+    do(o >> add("    ldr x1, [x0, #8]"));
+    do(o >> add("    cbz x1, 1f"));
+    do(o >> add("    sub x1, x1, #1"));
+    do(o >> add("    b _bit_mas_remove_ref"));
+    do(o >> add("1:  ret"));
+    do(o >> add(""));
+    do(o >> add("// Register a fresh array of copied string pointers and retain every element."));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_register_ref_copy:"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    mov x19, x0"));
+    do(o >> add("    mov x1, #5"));
+    do(o >> add("    bl _bit_mas_register"));
+    do(o >> add("    mov x20, #0"));
+    do(o >> add("1:  ldr x1, [x19, #8]"));
+    do(o >> add("    cmp x20, x1"));
+    do(o >> add("    b.hs 2f"));
+    do(o >> add("    ldr x1, [x19]"));
+    do(o >> add("    ldr x0, [x1, x20, lsl #3]"));
+    do(o >> add("    bl _bit_mas_retain"));
+    do(o >> add("    add x20, x20, #1"));
+    do(o >> add("    b 1b"));
+    do(o >> add("2:  mov x0, x19"));
     do(o >> add("    ldp x19, x20, [sp], #16"));
     do(o >> add("    ldp x29, x30, [sp], #16"));
     do(o >> add("    ret"));
@@ -13928,6 +13901,60 @@ fn rt_arm(mas o) {
     do(o >> add("    mov x1, x19"));
     do(o >> add("    mov x2, x20"));
     do(o >> add("    bl _bit_errpath"));
+    do(o >> add(""));
+    do(o >> add("_bit_fileinfo_from_paths:            // owned path array (borrowed), descriptor, source line"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    stp x19, x20, [sp, #-16]!"));
+    do(o >> add("    stp x21, x22, [sp, #-16]!"));
+    do(o >> add("    stp x23, x24, [sp, #-16]!"));
+    do(o >> add("    sub sp, sp, #32"));
+    do(o >> add("    mov x19, x0"));
+    do(o >> add("    mov x20, x1"));
+    do(o >> add("    mov x21, x2"));
+    do(o >> add("    mov x0, #-1"));
+    do(o >> add("    mov x1, #0"));
+    do(o >> add("    bl _bit_mas_new"));
+    do(o >> add("    mov x1, #5"));
+    do(o >> add("    bl _bit_mas_register"));
+    do(o >> add("    mov x22, x0"));
+    do(o >> add("    str x0, [sp]"));
+    do(o >> add("    mov x0, sp"));
+    do(o >> add("    bl _bit_own_mas"));
+    do(o >> add("    mov x23, #0"));
+    do(o >> add("1:  ldr x1, [x19, #8]"));
+    do(o >> add("    cmp x23, x1"));
+    do(o >> add("    b.hs 3f"));
+    do(o >> add("    ldr x0, [x19]"));
+    do(o >> add("    ldr x0, [x0, x23, lsl #3]"));
+    do(o >> add("    mov x1, x21"));
+    do(o >> add("    bl _bit_path_info"));
+    do(o >> add("    cbz x0, 2f"));
+    do(o >> add("    mov x1, x20"));
+    do(o >> add("    bl _bit_mas_register"));
+    do(o >> add("    mov x24, x0"));
+    do(o >> add("    ldr x0, [x24]"));
+    do(o >> add("    bl _bit_str_retain"));
+    do(o >> add("    str x24, [sp, #16]"));
+    do(o >> add("    add x0, sp, #16"));
+    do(o >> add("    bl _bit_own_mas"));
+    do(o >> add("    mov x0, x22"));
+    do(o >> add("    mov x1, x24"));
+    do(o >> add("    mov x2, x21"));
+    do(o >> add("    bl _bit_mas_add_ref"));
+    do(o >> add("    bl _bit_drop_owned"));
+    do(o >> add("2:  add x23, x23, #1"));
+    do(o >> add("    b 1b"));
+    do(o >> add("3:  mov x0, x22"));
+    do(o >> add("    bl _bit_mas_retain"));
+    do(o >> add("    bl _bit_drop_owned"));
+    do(o >> add("    mov x0, x22"));
+    do(o >> add("    add sp, sp, #32"));
+    do(o >> add("    ldp x23, x24, [sp], #16"));
+    do(o >> add("    ldp x21, x22, [sp], #16"));
+    do(o >> add("    ldp x19, x20, [sp], #16"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_dir_walk_info:"));
     do(o >> add("    stp x29, x30, [sp, #-16]!"));
@@ -20824,6 +20851,8 @@ fn rt_x86(mas o) {
     do(o >> add("    call _bit_unlock"));
     do(o >> add("    mov rdi, r13"));
     do(o >> add("    call _free"));
+    do(o >> add("    cmp r14, 16"));
+    do(o >> add("    jae Lmas_release_record"));
     do(o >> add("    cmp r14, 2"));
     do(o >> add("    jb Lmas_release_array"));
     do(o >> add("    cmp r14, 4"));
@@ -20838,7 +20867,24 @@ fn rt_x86(mas o) {
     do(o >> add("    call _bit_map_entry_release"));
     do(o >> add("    inc r12"));
     do(o >> add("    jmp Lmas_release_map_loop"));
+    do(o >> add("Lmas_release_record:"));
+    do(o >> add("    mov r13, [r14]"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("Lmas_release_record_loop:"));
+    do(o >> add("    cmp r12, r13"));
+    do(o >> add("    jae Lmas_release_record_done"));
+    do(o >> add("    mov rsi, [r14 + r12*8 + 8]"));
+    do(o >> add("    mov rdi, [rbx + r12*8]"));
+    do(o >> add("    call _bit_value_release"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp Lmas_release_record_loop"));
+    do(o >> add("Lmas_release_record_done:"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _free"));
+    do(o >> add("    jmp 6f"));
     do(o >> add("Lmas_release_array:"));
+    do(o >> add("    cmp r14, 5"));
+    do(o >> add("    je Lmas_release_ref_array"));
     do(o >> add("    cmp r14, 1"));
     do(o >> add("    jne 5f"));
     do(o >> add("    xor r12d, r12d"));
@@ -20849,6 +20895,16 @@ fn rt_x86(mas o) {
     do(o >> add("    call _bit_str_release"));
     do(o >> add("    inc r12"));
     do(o >> add("    jmp 4b"));
+    do(o >> add("Lmas_release_ref_array:"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("Lmas_release_ref_loop:"));
+    do(o >> add("    cmp r12, [rbx + 8]"));
+    do(o >> add("    jae 5f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r12*8]"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp Lmas_release_ref_loop"));
     do(o >> add("5:  mov rdi, [rbx]"));
     do(o >> add("    call _free"));
     do(o >> add("    mov rdi, rbx"));
@@ -21148,6 +21204,190 @@ fn rt_x86(mas o) {
     do(o >> add("    add rsp, 32"));
     do(o >> add("    pop r14"));
     do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_has_refs:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("    call _bit_lock"));
+    do(o >> add("    lea rcx, [rip + Lrt_mas_registry]"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    shr rax, 4"));
+    do(o >> add("    mov rdx, rbx"));
+    do(o >> add("    shr rdx, 20"));
+    do(o >> add("    xor rax, rdx"));
+    do(o >> add("    and eax, 65535"));
+    do(o >> add("    mov rcx, [rcx + rax*8]"));
+    do(o >> add("1:  test rcx, rcx"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    cmp [rcx], rbx"));
+    do(o >> add("    je 3f"));
+    do(o >> add("    mov rcx, [rcx + 24]"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov r12, [rcx + 8]"));
+    do(o >> add("2:  call _bit_unlock"));
+    do(o >> add("    xor eax, eax"));
+    do(o >> add("    cmp r12, 5"));
+    do(o >> add("    sete al"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_refs:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    sub rsp, 8"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    call _bit_lock"));
+    do(o >> add("    lea rcx, [rip + Lrt_mas_registry]"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    shr rax, 4"));
+    do(o >> add("    mov rdx, rbx"));
+    do(o >> add("    shr rdx, 20"));
+    do(o >> add("    xor rax, rdx"));
+    do(o >> add("    and eax, 65535"));
+    do(o >> add("    mov rcx, [rcx + rax*8]"));
+    do(o >> add("1:  test rcx, rcx"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    cmp [rcx], rbx"));
+    do(o >> add("    je 3f"));
+    do(o >> add("    mov rcx, [rcx + 24]"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov qword ptr [rcx + 8], 5"));
+    do(o >> add("2:  call _bit_unlock"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    add rsp, 8"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_add_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    call _bit_mas_set_refs"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    mov rsi, r12"));
+    do(o >> add("    mov rdx, r13"));
+    do(o >> add("    call _bit_mas_add"));
+    do(o >> add("    mov rdi, r12"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_insert_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    sub rsp, 8"));
+    do(o >> add("    mov rbx, rdx"));
+    do(o >> add("    call _bit_mas_insert"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    add rsp, 8"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    mov rdi, r13"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov r14, [rax + r12*8]"));
+    do(o >> add("    mov [rax + r12*8], r13"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_has_refs"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    mov rdi, r14"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("1:  pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_remove_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov r12, [rax + rsi*8]"));
+    do(o >> add("    call _bit_mas_remove"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_has_refs"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    mov rdi, r12"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("1:  pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_pop_ref:"));
+    do(o >> add("    mov rsi, [rdi + 8]"));
+    do(o >> add("    test rsi, rsi"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    dec rsi"));
+    do(o >> add("    jmp _bit_mas_remove_ref"));
+    do(o >> add("1:  ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_register_ref_copy:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov esi, 5"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("1:  cmp r12, [rbx + 8]"));
+    do(o >> add("    jae 2f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r12*8]"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("2:  mov rax, rbx"));
     do(o >> add("    pop r12"));
     do(o >> add("    pop rbx"));
     do(o >> add("    pop rbp"));
@@ -22831,6 +23071,65 @@ fn rt_x86(mas o) {
     do(o >> add("    mov rsi, rbx"));
     do(o >> add("    mov rdx, r12"));
     do(o >> add("    call _bit_errpath"));
+    do(o >> add(""));
+    do(o >> add("_bit_fileinfo_from_paths:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    push r15"));
+    do(o >> add("    sub rsp, 40"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    mov rdi, -1"));
+    do(o >> add("    xor esi, esi"));
+    do(o >> add("    call _bit_mas_new"));
+    do(o >> add("    mov rdi, rax"));
+    do(o >> add("    mov esi, 5"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    mov r14, rax"));
+    do(o >> add("    mov [rsp], rax"));
+    do(o >> add("    mov rdi, rsp"));
+    do(o >> add("    call _bit_own_mas"));
+    do(o >> add("    xor r15d, r15d"));
+    do(o >> add("1:  cmp r15, [rbx + 8]"));
+    do(o >> add("    jae 3f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r15*8]"));
+    do(o >> add("    mov rsi, r13"));
+    do(o >> add("    call _bit_path_info"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    mov rdi, rax"));
+    do(o >> add("    mov rsi, r12"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    mov [rsp + 16], rax"));
+    do(o >> add("    mov rdi, [rax]"));
+    do(o >> add("    call _bit_str_retain"));
+    do(o >> add("    lea rdi, [rsp + 16]"));
+    do(o >> add("    call _bit_own_mas"));
+    do(o >> add("    mov rdi, r14"));
+    do(o >> add("    mov rsi, [rsp + 16]"));
+    do(o >> add("    mov rdx, r13"));
+    do(o >> add("    call _bit_mas_add_ref"));
+    do(o >> add("    call _bit_drop_owned"));
+    do(o >> add("2:  inc r15"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov rdi, r14"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    call _bit_drop_owned"));
+    do(o >> add("    mov rax, r14"));
+    do(o >> add("    add rsp, 40"));
+    do(o >> add("    pop r15"));
+    do(o >> add("    pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_dir_walk_info:"));
     do(o >> add("    push rbp"));
@@ -29883,6 +30182,8 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    call _bit_unlock"));
     do(o >> add("    mov rdi, r13"));
     do(o >> add("    call free@PLT"));
+    do(o >> add("    cmp r14, 16"));
+    do(o >> add("    jae Lmas_release_record"));
     do(o >> add("    cmp r14, 2"));
     do(o >> add("    jb Lmas_release_array"));
     do(o >> add("    cmp r14, 4"));
@@ -29897,7 +30198,24 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    call _bit_map_entry_release"));
     do(o >> add("    inc r12"));
     do(o >> add("    jmp Lmas_release_map_loop"));
+    do(o >> add("Lmas_release_record:"));
+    do(o >> add("    mov r13, [r14]"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("Lmas_release_record_loop:"));
+    do(o >> add("    cmp r12, r13"));
+    do(o >> add("    jae Lmas_release_record_done"));
+    do(o >> add("    mov rsi, [r14 + r12*8 + 8]"));
+    do(o >> add("    mov rdi, [rbx + r12*8]"));
+    do(o >> add("    call _bit_value_release"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp Lmas_release_record_loop"));
+    do(o >> add("Lmas_release_record_done:"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call free@PLT"));
+    do(o >> add("    jmp 6f"));
     do(o >> add("Lmas_release_array:"));
+    do(o >> add("    cmp r14, 5"));
+    do(o >> add("    je Lmas_release_ref_array"));
     do(o >> add("    cmp r14, 1"));
     do(o >> add("    jne 5f"));
     do(o >> add("    xor r12d, r12d"));
@@ -29908,6 +30226,16 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    call _bit_str_release"));
     do(o >> add("    inc r12"));
     do(o >> add("    jmp 4b"));
+    do(o >> add("Lmas_release_ref_array:"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("Lmas_release_ref_loop:"));
+    do(o >> add("    cmp r12, [rbx + 8]"));
+    do(o >> add("    jae 5f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r12*8]"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp Lmas_release_ref_loop"));
     do(o >> add("5:  mov rdi, [rbx]"));
     do(o >> add("    call free@PLT"));
     do(o >> add("    mov rdi, rbx"));
@@ -30207,6 +30535,190 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    add rsp, 32"));
     do(o >> add("    pop r14"));
     do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_has_refs:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("    call _bit_lock"));
+    do(o >> add("    lea rcx, [rip + Lrt_mas_registry]"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    shr rax, 4"));
+    do(o >> add("    mov rdx, rbx"));
+    do(o >> add("    shr rdx, 20"));
+    do(o >> add("    xor rax, rdx"));
+    do(o >> add("    and eax, 65535"));
+    do(o >> add("    mov rcx, [rcx + rax*8]"));
+    do(o >> add("1:  test rcx, rcx"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    cmp [rcx], rbx"));
+    do(o >> add("    je 3f"));
+    do(o >> add("    mov rcx, [rcx + 24]"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov r12, [rcx + 8]"));
+    do(o >> add("2:  call _bit_unlock"));
+    do(o >> add("    xor eax, eax"));
+    do(o >> add("    cmp r12, 5"));
+    do(o >> add("    sete al"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_refs:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    sub rsp, 8"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    call _bit_lock"));
+    do(o >> add("    lea rcx, [rip + Lrt_mas_registry]"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    shr rax, 4"));
+    do(o >> add("    mov rdx, rbx"));
+    do(o >> add("    shr rdx, 20"));
+    do(o >> add("    xor rax, rdx"));
+    do(o >> add("    and eax, 65535"));
+    do(o >> add("    mov rcx, [rcx + rax*8]"));
+    do(o >> add("1:  test rcx, rcx"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    cmp [rcx], rbx"));
+    do(o >> add("    je 3f"));
+    do(o >> add("    mov rcx, [rcx + 24]"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov qword ptr [rcx + 8], 5"));
+    do(o >> add("2:  call _bit_unlock"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    add rsp, 8"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_add_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    call _bit_mas_set_refs"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    mov rsi, r12"));
+    do(o >> add("    mov rdx, r13"));
+    do(o >> add("    call _bit_mas_add"));
+    do(o >> add("    mov rdi, r12"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_insert_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    sub rsp, 8"));
+    do(o >> add("    mov rbx, rdx"));
+    do(o >> add("    call _bit_mas_insert"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    add rsp, 8"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    mov rdi, r13"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov r14, [rax + r12*8]"));
+    do(o >> add("    mov [rax + r12*8], r13"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_has_refs"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    mov rdi, r14"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("1:  pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_remove_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov r12, [rax + rsi*8]"));
+    do(o >> add("    call _bit_mas_remove"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_has_refs"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    mov rdi, r12"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("1:  pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_pop_ref:"));
+    do(o >> add("    mov rsi, [rdi + 8]"));
+    do(o >> add("    test rsi, rsi"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    dec rsi"));
+    do(o >> add("    jmp _bit_mas_remove_ref"));
+    do(o >> add("1:  ret"));
+    do(o >> add(""));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_register_ref_copy:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov esi, 5"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("1:  cmp r12, [rbx + 8]"));
+    do(o >> add("    jae 2f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r12*8]"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("2:  mov rax, rbx"));
     do(o >> add("    pop r12"));
     do(o >> add("    pop rbx"));
     do(o >> add("    pop rbp"));
@@ -31890,6 +32402,65 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    mov rsi, rbx"));
     do(o >> add("    mov rdx, r12"));
     do(o >> add("    call _bit_errpath"));
+    do(o >> add(""));
+    do(o >> add("_bit_fileinfo_from_paths:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    push r15"));
+    do(o >> add("    sub rsp, 40"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    mov rdi, -1"));
+    do(o >> add("    xor esi, esi"));
+    do(o >> add("    call _bit_mas_new"));
+    do(o >> add("    mov rdi, rax"));
+    do(o >> add("    mov esi, 5"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    mov r14, rax"));
+    do(o >> add("    mov [rsp], rax"));
+    do(o >> add("    mov rdi, rsp"));
+    do(o >> add("    call _bit_own_mas"));
+    do(o >> add("    xor r15d, r15d"));
+    do(o >> add("1:  cmp r15, [rbx + 8]"));
+    do(o >> add("    jae 3f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r15*8]"));
+    do(o >> add("    mov rsi, r13"));
+    do(o >> add("    call _bit_path_info"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    mov rdi, rax"));
+    do(o >> add("    mov rsi, r12"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    mov [rsp + 16], rax"));
+    do(o >> add("    mov rdi, [rax]"));
+    do(o >> add("    call _bit_str_retain"));
+    do(o >> add("    lea rdi, [rsp + 16]"));
+    do(o >> add("    call _bit_own_mas"));
+    do(o >> add("    mov rdi, r14"));
+    do(o >> add("    mov rsi, [rsp + 16]"));
+    do(o >> add("    mov rdx, r13"));
+    do(o >> add("    call _bit_mas_add_ref"));
+    do(o >> add("    call _bit_drop_owned"));
+    do(o >> add("2:  inc r15"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov rdi, r14"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    call _bit_drop_owned"));
+    do(o >> add("    mov rax, r14"));
+    do(o >> add("    add rsp, 40"));
+    do(o >> add("    pop r15"));
+    do(o >> add("    pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_dir_walk_info:"));
     do(o >> add("    push rbp"));
@@ -38243,6 +38814,40 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    pop rbp"));
     do(o >> add("    ret"));
     do(o >> add(""));
+    do(o >> add("_bit_path_info:                     // path, source line -> unmanaged FileInfo"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    sub rsp, 32"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov [rsp], rdi"));
+    do(o >> add("    mov qword ptr [rsp + 24], 1"));
+    do(o >> add("    mov rdi, rsp"));
+    do(o >> add("    call _bit_follow_file_info"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 9f"));
+    do(o >> add("    mov edi, 32"));
+    do(o >> add("    call _bit_alloc"));
+    do(o >> add("    mov rcx, [rsp]"));
+    do(o >> add("    mov [rax], rcx"));
+    do(o >> add("    mov rcx, [rsp + 8]"));
+    do(o >> add("    mov [rax + 8], rcx"));
+    do(o >> add("    mov rcx, [rsp + 16]"));
+    do(o >> add("    mov [rax + 16], rcx"));
+    do(o >> add("    mov rcx, [rsp + 24]"));
+    do(o >> add("    mov [rax + 24], rcx"));
+    do(o >> add("    add rsp, 32"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add("9:  lea rdi, [rip + Lrt_eread]"));
+    do(o >> add("    mov rsi, rbx"));
+    do(o >> add("    mov rdx, r12"));
+    do(o >> add("    call _bit_errpath"));
+    do(o >> add(""));
     do(o >> add("_bit_info_cmp:                     // qsort callback uses Win64 ABI"));
     do(o >> add("    mov rcx, [rcx]"));
     do(o >> add("    mov rdx, [rdx]"));
@@ -41096,6 +41701,242 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add(""));
+    do(o >> add("_bit_fileinfo_from_paths:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    push r15"));
+    do(o >> add("    sub rsp, 40"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    mov rdi, -1"));
+    do(o >> add("    xor esi, esi"));
+    do(o >> add("    call _bit_mas_new"));
+    do(o >> add("    mov rdi, rax"));
+    do(o >> add("    mov esi, 5"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    mov r14, rax"));
+    do(o >> add("    mov [rsp], rax"));
+    do(o >> add("    mov rdi, rsp"));
+    do(o >> add("    call _bit_own_mas"));
+    do(o >> add("    xor r15d, r15d"));
+    do(o >> add("1:  cmp r15, [rbx + 8]"));
+    do(o >> add("    jae 3f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r15*8]"));
+    do(o >> add("    mov rsi, r13"));
+    do(o >> add("    call _bit_path_info"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    mov rdi, rax"));
+    do(o >> add("    mov rsi, r12"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    mov [rsp + 16], rax"));
+    do(o >> add("    mov rdi, [rax]"));
+    do(o >> add("    call _bit_str_retain"));
+    do(o >> add("    lea rdi, [rsp + 16]"));
+    do(o >> add("    call _bit_own_mas"));
+    do(o >> add("    mov rdi, r14"));
+    do(o >> add("    mov rsi, [rsp + 16]"));
+    do(o >> add("    mov rdx, r13"));
+    do(o >> add("    call _bit_mas_add_ref"));
+    do(o >> add("    call _bit_drop_owned"));
+    do(o >> add("2:  inc r15"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov rdi, r14"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    call _bit_drop_owned"));
+    do(o >> add("    mov rax, r14"));
+    do(o >> add("    add rsp, 40"));
+    do(o >> add("    pop r15"));
+    do(o >> add("    pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_has_refs:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("    call _bit_lock"));
+    do(o >> add("    lea rcx, [rip + Lrt_mas_registry]"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    shr rax, 4"));
+    do(o >> add("    mov rdx, rbx"));
+    do(o >> add("    shr rdx, 20"));
+    do(o >> add("    xor rax, rdx"));
+    do(o >> add("    and eax, 65535"));
+    do(o >> add("    mov rcx, [rcx + rax*8]"));
+    do(o >> add("1:  test rcx, rcx"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    cmp [rcx], rbx"));
+    do(o >> add("    je 3f"));
+    do(o >> add("    mov rcx, [rcx + 24]"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov r12, [rcx + 8]"));
+    do(o >> add("2:  call _bit_unlock"));
+    do(o >> add("    xor eax, eax"));
+    do(o >> add("    cmp r12, 5"));
+    do(o >> add("    sete al"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_refs:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    sub rsp, 8"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    call _bit_lock"));
+    do(o >> add("    lea rcx, [rip + Lrt_mas_registry]"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    shr rax, 4"));
+    do(o >> add("    mov rdx, rbx"));
+    do(o >> add("    shr rdx, 20"));
+    do(o >> add("    xor rax, rdx"));
+    do(o >> add("    and eax, 65535"));
+    do(o >> add("    mov rcx, [rcx + rax*8]"));
+    do(o >> add("1:  test rcx, rcx"));
+    do(o >> add("    jz 2f"));
+    do(o >> add("    cmp [rcx], rbx"));
+    do(o >> add("    je 3f"));
+    do(o >> add("    mov rcx, [rcx + 24]"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("3:  mov qword ptr [rcx + 8], 5"));
+    do(o >> add("2:  call _bit_unlock"));
+    do(o >> add("    mov rax, rbx"));
+    do(o >> add("    add rsp, 8"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_add_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    call _bit_mas_set_refs"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    mov rsi, r12"));
+    do(o >> add("    mov rdx, r13"));
+    do(o >> add("    call _bit_mas_add"));
+    do(o >> add("    mov rdi, r12"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_insert_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    sub rsp, 8"));
+    do(o >> add("    mov rbx, rdx"));
+    do(o >> add("    call _bit_mas_insert"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    add rsp, 8"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_set_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    push r13"));
+    do(o >> add("    push r14"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov r12, rsi"));
+    do(o >> add("    mov r13, rdx"));
+    do(o >> add("    mov rdi, r13"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov r14, [rax + r12*8]"));
+    do(o >> add("    mov [rax + r12*8], r13"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_has_refs"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    mov rdi, r14"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("1:  pop r14"));
+    do(o >> add("    pop r13"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_remove_ref:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov r12, [rax + rsi*8]"));
+    do(o >> add("    call _bit_mas_remove"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _bit_mas_has_refs"));
+    do(o >> add("    test rax, rax"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    mov rdi, r12"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("1:  pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_pop_ref:"));
+    do(o >> add("    mov rsi, [rdi + 8]"));
+    do(o >> add("    test rsi, rsi"));
+    do(o >> add("    jz 1f"));
+    do(o >> add("    dec rsi"));
+    do(o >> add("    jmp _bit_mas_remove_ref"));
+    do(o >> add("1:  ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_mas_register_ref_copy:"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    push rbx"));
+    do(o >> add("    push r12"));
+    do(o >> add("    mov rbx, rdi"));
+    do(o >> add("    mov esi, 5"));
+    do(o >> add("    call _bit_mas_register"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("1:  cmp r12, [rbx + 8]"));
+    do(o >> add("    jae 2f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r12*8]"));
+    do(o >> add("    call _bit_mas_retain"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp 1b"));
+    do(o >> add("2:  mov rax, rbx"));
+    do(o >> add("    pop r12"));
+    do(o >> add("    pop rbx"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
     do(o >> add("_bit_value_retain:                   // value, kind: 0 scalar, 1 string, 2 managed object"));
     do(o >> add("    cmp rsi, 1"));
     do(o >> add("    je _bit_str_retain"));
@@ -41529,6 +42370,8 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    call _bit_unlock"));
     do(o >> add("    mov rdi, r13"));
     do(o >> add("    call _w_free"));
+    do(o >> add("    cmp r14, 16"));
+    do(o >> add("    jae Lmas_release_record"));
     do(o >> add("    cmp r14, 2"));
     do(o >> add("    jb Lmas_release_array"));
     do(o >> add("    cmp r14, 4"));
@@ -41543,7 +42386,24 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    call _bit_map_entry_release"));
     do(o >> add("    inc r12"));
     do(o >> add("    jmp Lmas_release_map_loop"));
+    do(o >> add("Lmas_release_record:"));
+    do(o >> add("    mov r13, [r14]"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("Lmas_release_record_loop:"));
+    do(o >> add("    cmp r12, r13"));
+    do(o >> add("    jae Lmas_release_record_done"));
+    do(o >> add("    mov rsi, [r14 + r12*8 + 8]"));
+    do(o >> add("    mov rdi, [rbx + r12*8]"));
+    do(o >> add("    call _bit_value_release"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp Lmas_release_record_loop"));
+    do(o >> add("Lmas_release_record_done:"));
+    do(o >> add("    mov rdi, rbx"));
+    do(o >> add("    call _w_free"));
+    do(o >> add("    jmp 6f"));
     do(o >> add("Lmas_release_array:"));
+    do(o >> add("    cmp r14, 5"));
+    do(o >> add("    je Lmas_release_ref_array"));
     do(o >> add("    cmp r14, 1"));
     do(o >> add("    jne 5f"));
     do(o >> add("    xor r12d, r12d"));
@@ -41554,6 +42414,16 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    call _bit_str_release"));
     do(o >> add("    inc r12"));
     do(o >> add("    jmp 4b"));
+    do(o >> add("Lmas_release_ref_array:"));
+    do(o >> add("    xor r12d, r12d"));
+    do(o >> add("Lmas_release_ref_loop:"));
+    do(o >> add("    cmp r12, [rbx + 8]"));
+    do(o >> add("    jae 5f"));
+    do(o >> add("    mov rax, [rbx]"));
+    do(o >> add("    mov rdi, [rax + r12*8]"));
+    do(o >> add("    call _bit_mas_release"));
+    do(o >> add("    inc r12"));
+    do(o >> add("    jmp Lmas_release_ref_loop"));
     do(o >> add("5:  mov rdi, [rbx]"));
     do(o >> add("    call _w_free"));
     do(o >> add("    mov rdi, rbx"));

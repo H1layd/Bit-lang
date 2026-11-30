@@ -1,0 +1,10 @@
+use "record_modules_lib.bit" as store;
+fn exercise_module(num n) {
+    do(store.publish(n));
+    store.State value = store.read();
+    mas words = value >> words;
+    do(store.publish(n + 1));
+    if (value >> text) != "state-{n}" or (words >> get(0, "")) != "word-{n}" { print("bad module state" >> num); }
+    if (store.stored >> text) != "state-{n + 1}" { print("bad module global" >> num); }
+}
+host { for i in 0:99 { do(exercise_module(i)); } }

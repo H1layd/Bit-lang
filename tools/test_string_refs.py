@@ -112,9 +112,9 @@ def main():
     parser.add_argument("--compiler", default="bitc")
     parser.add_argument("--lifetime-source", type=Path,
                         help="compile a different string lifetime fixture")
-    parser.add_argument("--check-arrays", action="store_true", help="also verify the array registry is empty")
-    parser.add_argument("--drop-global-array", action="append", default=[],
-                        help="test-only release of a global array after joined workers return")
+    parser.add_argument("--check-arrays", action="store_true", help="also verify the managed object registry is empty")
+    parser.add_argument("--drop-global-array", "--drop-global-reference", action="append", default=[],
+                        help="test-only release of a global managed reference after joined workers return")
     parser.add_argument("--only-unwind", action="store_true",
                         help="run only compiled-program lifetime probes")
     args = parser.parse_args()
