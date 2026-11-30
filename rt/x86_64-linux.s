@@ -631,6 +631,36 @@ _bit_die:                           # rdi = сообщение, rsi = строк
     mov edi, 1
     call exit@PLT
 
+_bit_fail:                          # rdi = текст ошибки (строка bit), rsi = строка программы; копия живёт до конца программы
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, rdi
+    mov r12, rsi
+    call strlen@PLT
+    lea r13, [rax + 1]
+    mov rdi, r13
+    call malloc@PLT
+    test rax, rax
+    jz 1f
+    mov r14, rax
+    mov rdi, rax
+    mov rsi, rbx
+    mov rdx, r13
+    call memcpy@PLT
+    mov rbx, r14
+1:  mov rdi, rbx
+    mov rsi, r12
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    jmp _bit_die
+
 _bit_oom:
     and rsp, -16
     lea rdi, [rip + Lrt_oom]
@@ -5220,6 +5250,70 @@ _bit_mas_text:                      # rdi = mas байтов, rsi = от, rdx = 
     jmp 1b
 2:  mov byte ptr [r14 + r13], 0
     mov rax, r14
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+_bit_mas_join_num:
+    xor edx, edx
+    jmp _bit_mas_join_values
+
+_bit_mas_join_dec:
+    mov edx, 1
+    jmp _bit_mas_join_values
+
+_bit_mas_join_values:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 40
+    mov rbx, rdi
+    mov r12, rsi
+    mov r13, rdx
+    mov rdi, -1
+    xor esi, esi
+    call _bit_mas_new
+    mov rdi, rax
+    mov esi, 1
+    call _bit_mas_register
+    mov r14, rax
+    mov [rsp], rax
+    mov rdi, rsp
+    call _bit_own_mas
+    xor r15d, r15d
+1:  cmp r15, [rbx + 8]
+    jae 2f
+    mov rax, [rbx]
+    mov rdi, [rax + r15*8]
+    mov rsi, r13
+    call _bit_to_str
+    mov rdi, rax
+    call _bit_str_adopt
+    mov [rsp + 16], rax
+    lea rdi, [rsp + 16]
+    call _bit_own_str
+    mov rdi, r14
+    mov rsi, [rsp + 16]
+    xor edx, edx
+    call _bit_mas_add_str
+    call _bit_drop_owned
+    inc r15
+    jmp 1b
+2:  mov rdi, r14
+    mov rsi, r12
+    call _bit_mas_join
+    mov [rsp + 32], rax
+    call _bit_drop_owned
+    mov rax, [rsp + 32]
+    add rsp, 40
+    pop r15
     pop r14
     pop r13
     pop r12

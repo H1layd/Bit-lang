@@ -1,0 +1,12 @@
+fn echo(string s) { return s; }
+host {
+    print("x: {echo("a")}");
+    print("nested: {echo("a {echo("b")}")}");
+    print("braces: {echo("{{x}}")}");
+    print("close: {echo("}}")}");
+    print("quote: {echo("a\"b")}");
+    print("slash: {echo("a\\b")}");
+    print('single: {echo('c')}');
+    print("hash: {echo("#")}");
+    print("escaped {{brace}} {echo("ok")}");
+}

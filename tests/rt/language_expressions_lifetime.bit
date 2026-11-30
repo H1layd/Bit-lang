@@ -1,0 +1,16 @@
+fn first(mas values) { return values >> get(0, ""); }
+fn echo(string s) { return s; }
+fn broken() { do(term >> fail("literal failure")); return ""; }
+fn bad_separator() { do(term >> fail("separator failure")); return ""; }
+host {
+    for i in 0:99 {
+        string value = first(("value-{i}", "second-{i}"));
+        if value != "value-{i}" { do(term >> fail("literal lifetime")); }
+        mas parts = ("a {echo("b")}") >> split(" ");
+        if (parts >> get(1, "")) != "b" { do(term >> fail("quoted lifetime")); }
+        string joined = (i, -1, 0) >> join(".");
+        if joined != "{i}.-1.0" { do(term >> fail("join lifetime")); }
+        recover { string partial = first(("partial-{i}", broken())); } else { }
+        recover { string partial = (i, i + 1) >> join(bad_separator()); } else { }
+    }
+}

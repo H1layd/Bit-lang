@@ -1,0 +1,4 @@
+Ошибка в tests/fixes/interpolation_newline.bit, строка 2:
+  2 | print("x: {"a
+  строка не закрыта — перевод строки внутри кавычек
+1 

@@ -1,0 +1,9 @@
+host {
+    print((10, 0, 0, 1) >> join("."));
+    print((-1, 0, -9223372036854775808, 9223372036854775807) >> join("|"));
+    print((1.25, 2.5, 3) >> join(","));
+    print("empty: '{(num) >> join(".")}'");
+    print((5,) >> join("unused"));
+    print((1, 2) >> join("→"));
+    print(("a", "b") >> join("/"));
+}

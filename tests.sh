@@ -57,6 +57,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_mas_lifetime.py; then pass; else fail "владение массивами и вложенными строками"; fi
     if python3 tools/test_map_lifetime.py; then pass; else fail "владение словарями и вложенными строками"; fi
     if python3 tools/test_record_lifetime.py; then pass; else fail "владение записями и вложенными контейнерами"; fi
+    if python3 tools/test_string_refs.py --only-unwind --check-arrays --lifetime-source tests/rt/language_expressions_lifetime.bit; then pass; else fail "владение литералами и цепочками выражений"; fi
     if python3 tools/test_path_alias_depth.py; then pass; else fail "длинная цепочка псевдонимов"; fi
     if python3 tools/test_thread_lifecycle.py; then pass; else fail "ожидание потоков"; fi
     if python3 tools/test_x86_stack_audit.py; then pass; else fail "выравнивание стека x86"; fi
@@ -79,6 +80,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_compiler_no_helpers.py; then pass; else fail "сборка без служебных утилит"; fi
     if python3 tools/test_compiler_macos_sdk.py; then pass; else fail "поиск macOS SDK"; fi
     if python3 tools/test_mkdtemp_native.py; then pass; else fail "создание временной папки"; fi
+    if python3 tools/test_nibble_fields.py; then pass; else fail "поля nibble с пробелами"; fi
     if python3 tools/test_nibble.py; then pass; else fail "пакеты nibble"; fi
 else
     echo "дополнительные проверки рантайма и компилятора пропущены: нужен python3"

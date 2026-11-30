@@ -1,0 +1,4 @@
+host {
+    do(term >> fail("unhandled-{42}"));
+    print("unreachable");
+}

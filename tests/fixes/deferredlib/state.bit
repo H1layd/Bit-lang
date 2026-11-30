@@ -1,0 +1,9 @@
+server listener;
+num listener_ready = 99;
+conn peer;
+proc worker;
+fn initial() { return 7; }
+num initial_value = initial();
+proc later;
+fn open(num port) { do(listener >> ch(net >> listen(port, "127.0.0.1"))); }
+fn accept() { do(peer >> ch(listener >> accept)); }

@@ -1,0 +1,5 @@
+fn bad(string text) { do(term >> fail(text)); }
+host {
+    recover { do(bad("custom-{42}")); } else { print(term >> error); }
+    print("continued");
+}

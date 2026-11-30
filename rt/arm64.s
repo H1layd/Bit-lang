@@ -614,6 +614,30 @@ _bit_die:                           // x0 = сообщение, x1 = строк�
     mov x0, #1
     bl _exit
 
+_bit_fail:                          // x0 = текст ошибки (строка bit), x1 = строка программы; копия живёт до конца программы
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    mov x19, x0
+    mov x20, x1
+    bl _strlen
+    add x21, x0, #1
+    mov x0, x21
+    bl _malloc
+    cbz x0, 1f
+    mov x22, x0
+    mov x1, x19
+    mov x2, x21
+    bl _memcpy
+    mov x19, x22
+1:  mov x0, x19
+    mov x1, x20
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    b _bit_die
+
 _bit_oom:
     adrp x0, Lrt_oom@PAGE
     add x0, x0, Lrt_oom@PAGEOFF
@@ -5035,6 +5059,65 @@ _bit_mas_text:                      // x0 = mas байтов, x1 = от, x2 = д
     b 1b
 2:  strb wzr, [x22, x21]
     mov x0, x22
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_mas_join_num:
+    mov x2, #0
+    b _bit_mas_join_values
+
+_bit_mas_join_dec:
+    mov x2, #1
+    b _bit_mas_join_values
+
+_bit_mas_join_values:                // array, separator, scalar kind -> raw string
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    stp x23, x24, [sp, #-16]!
+    sub sp, sp, #32
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    mov x0, #-1
+    mov x1, #0
+    bl _bit_mas_new
+    mov x1, #1
+    bl _bit_mas_register
+    mov x22, x0
+    str x0, [sp]
+    mov x0, sp
+    bl _bit_own_mas
+    mov x23, #0
+1:  ldr x1, [x19, #8]
+    cmp x23, x1
+    b.hs 2f
+    ldr x0, [x19]
+    ldr x0, [x0, x23, lsl #3]
+    mov x1, x21
+    bl _bit_to_str
+    bl _bit_str_adopt
+    str x0, [sp, #16]
+    add x0, sp, #16
+    bl _bit_own_str
+    mov x0, x22
+    ldr x1, [sp, #16]
+    mov x2, #0
+    bl _bit_mas_add_str
+    bl _bit_drop_owned
+    add x23, x23, #1
+    b 1b
+2:  mov x0, x22
+    mov x1, x20
+    bl _bit_mas_join
+    mov x24, x0
+    bl _bit_drop_owned
+    mov x0, x24
+    add sp, sp, #32
+    ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16

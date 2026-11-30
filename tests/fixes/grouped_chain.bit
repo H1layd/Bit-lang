@@ -1,0 +1,11 @@
+fn words(mas lines) { return (lines >> get(0, "")) >> split(" "); }
+host {
+    mas lines = ("GET / HTTP/1.1",);
+    mas fields = (lines >> get(0, "")) >> split(" ");
+    print(fields >> join("|"));
+    print(((lines >> get(0, "")) >> split(" ")) >> sz);
+    print(words(lines) >> join("-"));
+    mas transformed = (1, 2, 3) >> each(it + 1);
+    print(transformed >> sum);
+    print(((60 + 5)) >> char);
+}

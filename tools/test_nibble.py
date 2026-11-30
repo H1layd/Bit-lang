@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check nibble packages against the offline index in tests/nibble."""
 import argparse
+import json
+import shlex
 import os
 from pathlib import Path
 import shutil
@@ -89,6 +91,32 @@ def main():
         (stale / '.ok').unlink()
         (stale / 'lib.bit').write_text('сломано')
         expect('(greet 1.0)' in bit('run', 'src/one.bit'), 'half-written cache is downloaded again')
+
+        # Both index sources and package subdirectories may contain spaces.
+        # Existing unquoted records are covered above and must stay byte-for-byte stable.
+        spaced_source = work / ('источник с пробелом' if os.name == 'nt' else 'источник "quoted" \\ folder')
+        shutil.copytree(ROOT / 'tests/nibble/src', spaced_source)
+        shutil.copytree(spaced_source / 'greet-1.0', spaced_source / 'package with space')
+        spaced_index = work / 'index with spaces'
+        spaced_index.mkdir()
+        quote = lambda value: json.dumps(str(value), ensure_ascii=False)
+        (spaced_index / 'greet').write_text(
+            '1.0.0 ' + quote(spaced_source) + ' ' + '1' * 40 + ' ' + quote('package with space') + '\n')
+        env['BIT_NIBBLE_INDEX'] = str(spaced_index)
+        spaced_project = work / 'quoted-lock-project'
+        spaced_project.mkdir()
+        bit('add', 'greet', '1.0', cwd=spaced_project)
+        encoded_lock = (spaced_project / 'bit.lock').read_text()
+        fields = shlex.split(encoded_lock)
+        expect(fields == ['greet', '1.0.0', str(spaced_source), '1' * 40, 'package with space'], encoded_lock)
+        (spaced_project / 'main.bit').write_text('use greet;\nhost { print(greet.hello("spaces")); }\n')
+        shutil.rmtree(work / 'home')
+        expect('greet 1.0' in bit('run', 'main.bit', cwd=spaced_project), 'quoted lock restores cache')
+        bit('update', cwd=spaced_project)
+        expect((spaced_project / 'bit.lock').read_text() == encoded_lock, 'quoted lock is reproducible')
+        (spaced_index / 'greet').write_text('1.0.0 "unterminated source\n')
+        expect('кавычки' in bit('update', cwd=spaced_project, ok=False), 'reject unterminated field')
+        env['BIT_NIBBLE_INDEX'] = str(ROOT / 'tests/nibble/index')
 
         bad_index = work / 'index'
         shutil.copytree(ROOT / 'tests/nibble/index', bad_index)

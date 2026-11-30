@@ -1,0 +1,8 @@
+host {
+    recover {
+        thread worker {
+            do(term >> fail("worker-unhandled-{42}"));
+        }
+        do(worker >> wait);
+    } else { print("wrong handler"); }
+}

@@ -1,0 +1,10 @@
+x: a
+nested: a b
+braces: {x}
+close: }
+quote: a"b
+slash: a\b
+single: c
+hash: #
+escaped {brace} ok
+0 

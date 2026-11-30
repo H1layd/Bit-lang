@@ -65,6 +65,7 @@ are there on purpose: they are a signature under every change, not noise.
 - **Strings** use double `"..."` or single `'...'` quotes.
 - **Interpolation**: `{expression}` inside a string inserts a value. A literal brace is `{{` or `}}`.
 - **Escapes**: `\n` (line feed), `\r` (carriage return), `\t` (tab), `\\`, `\"` and `\'`. Escapes also work in string expressions inside interpolation.
+- Quotes inside `{...}` belong to the nested expression and may match the outer quotes: `"x: {f("a")}"`. Nested strings may contain their own interpolations; their ordinary escapes are decoded once.
 - **Numbers**: `152`, `-7`, hex `0xFF`, fractions `1.5`.
 - **Statements** end with `;`.
 - **Blocks** for functions, `if`, `else if`, `else`, `for`, `while` and `recover` can open
@@ -144,6 +145,13 @@ do(e >> ch(x * 2));       # now it can be read
 ```
 
 Declarations outside functions are **global** and visible in every function.
+
+Global `server`, `conn`, and `proc` variables may omit an initializer: `server listener;`,
+`conn peer;`, `proc worker;` (the `worker()` form also works). Declaration performs no
+socket or process operation. Initialize explicitly with `ch`, including from a module
+function. Reading before initialization raises a failure for `recover`; uninitialized
+local reads remain build errors. A separate readiness flag preserves explicitly
+assigned descriptor `0` and PID `-1`. Resources still require explicit closing.
 
 ---
 
@@ -424,6 +432,19 @@ Two packages that need incompatible versions of one package are an error naming 
 The index is `https://raw.githubusercontent.com/H1layd/nibble/main/index`; `BIT_NIBBLE_INDEX`
 points to another index, including a local folder.
 
+Index and `bit.lock` fields containing spaces may be double-quoted:
+
+```
+greet 1.0.0 "/Volumes/T7 Shield/nibble/src" 1111111111111111111111111111111111111111 "package space"
+```
+
+Index records have the same fields without the package name. Quoted fields recognize
+`\"`, `\\`, `\n`, `\r`, and `\t`; write Windows path backslashes as `\\`.
+Absolute Windows source paths (drive paths or UNC) are not prefixed with the index folder.
+Ordinary unquoted fields and old lockfiles remain readable; an unquoted backslash
+stays literal. Lockfile writing escapes fields automatically. The same field syntax
+also applies to `bit.pkg` and `bit.deps`.
+
 A package is a folder with `bit.pkg`:
 
 ```
@@ -564,6 +585,18 @@ string bar = "=" >> repeat(10);              # "=========="
 
 ### mas (array)
 
+Array literals work in arguments, returns and chains: `do(send(c, (5, 1, 0)));`,
+`return (1, 2);`, `(10, 0, 0, 1) >> join(".")`. A single-element literal outside a
+`mas` declaration needs a comma: `(5,)`; `(5)` groups an expression. An empty literal
+outside a declaration needs a type: `(num)` or `(string)`. Existing declarations
+`mas a = (5);` and `mas empty = ();` keep their meaning. Temporary arrays retain their
+elements until the last owner releases them, including cleanup through `recover`.
+
+Parentheses do not stop a chain: `mas words = (lines >> get(0, "")) >> split(" ");`.
+`join` accepts `string`, `num`, and `dec` arrays and formats numbers as printing does:
+`(10, 0, 0, 1) >> join(".")` produces `10.0.0.1`. An empty array produces an empty
+string; separators may contain Unicode. Mixed `num`/`dec` elements become `dec`.
+
 | Method | What it does |
 |---|---|
 | `a >> sz` | number of elements |
@@ -587,7 +620,7 @@ string bar = "=" >> repeat(10);              # "=========="
 | `do(a >> sort)` | sort the original array in place |
 | `a >> sort(it >> f)` | sorted copy by the expression `f`; `num` and `string` keys |
 | `a >> sort(it >> f, "down")` | the same, descending |
-| `a >> join(sep)` | join strings with a separator |
+| `a >> join(sep)` | join strings or numbers with a separator |
 | `a >> text(from, to)` | decode a slice of bytes as a string |
 
 `insert`, `remove`, `pop`, `add` and `set` are actions and go inside `do(...)`. Indexes for `get`,
@@ -875,9 +908,14 @@ across systems and differs from the previous `tasklist` output.
 | `term >> clear` | clear the screen |
 | `term >> wait(ms)` | pause for milliseconds |
 | `term >> exit(code)` | exit with a code |
+| `term >> fail(text)` | raise a failure with a message, catchable with `recover` |
 | `term >> go(path)` | change the current directory; accepts `string` or `dir` |
 | `term >> raw(true)` / `raw(false)` | turn the immediate keyboard mode on or off |
 | `term >> env("NAME", "value")` | set an environment variable in the current program |
+
+`fail` copies its message and keeps that copy until the program exits (about the
+message length per call). A thread can catch its own failure with `recover`;
+without a handler in that thread, the program prints the error and exits with code 1.
 
 When a program uses `term >> signalled`, SIGINT or SIGTERM on macOS and Linux makes
 the value `true` until the program exits. On Windows, Ctrl+C, Ctrl+Break, and console close

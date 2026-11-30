@@ -1,0 +1,23 @@
+use "deferredlib/state.bit" as state;
+host {
+    if state.listener_ready != 99 { do(term >> fail("ready label collision")); }
+    recover { do(state.listener >> close); } else { print("empty server"); }
+    recover { do(state.peer >> close); } else { print("empty connection"); }
+    recover { print(state.worker >> pid); } else { print("empty process"); }
+    recover { print(state.later >> pid); } else { print("empty after initializer"); }
+    string input >> input;
+    print("stdin: {input}");
+    do(state.worker >> ch((-1) >> proc));
+    print("missing: {state.worker >> pid}, {state.worker >> alive}");
+    do(state.worker >> ch(0 >> proc));
+    print("assigned zero: {state.worker >> pid}");
+    num port = 20000 + (term >> pid % 20000);
+    do(state.open(port));
+    conn client = "127.0.0.1:{port}" >> connect(1000);
+    do(state.accept());
+    do(client >> send("hello"));
+    print(state.peer >> recv);
+    do(state.peer >> close);
+    do(client >> close);
+    do(state.listener >> close);
+}

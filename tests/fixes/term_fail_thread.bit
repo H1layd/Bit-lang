@@ -1,0 +1,8 @@
+host {
+    thread worker {
+        recover { do(term >> fail("thread-{42}")); }
+        else { print(term >> error); }
+    }
+    do(worker >> wait);
+    print("continued");
+}
