@@ -61,6 +61,9 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_path_alias_depth.py; then pass; else fail "длинная цепочка псевдонимов"; fi
     if python3 tools/test_thread_lifecycle.py; then pass; else fail "ожидание потоков"; fi
     if python3 tools/test_x86_stack_audit.py; then pass; else fail "выравнивание стека x86"; fi
+    if [ "$(uname -s)" = Linux ]; then
+        if python3 tools/test_own_x86.py; then pass; else fail "собственные кодировки x86 против GNU as"; fi
+    fi
     if python3 tools/test_posix_signals.py; then pass; else fail "сигналы POSIX"; fi
     if python3 tools/test_ping_native.py; then pass; else fail "ping без внешней программы"; fi
     if python3 tools/test_socket_bytes.py; then pass; else fail "двоичные сокеты"; fi

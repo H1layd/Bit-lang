@@ -1,0 +1,24 @@
+use "../../backend/x86_encode.bit" as x86;
+host {
+    mas commands = ("ret", "cqo", "syscall", "mov rax, 1", "mov rax, -1",
+        "mov rax, 0x8000000000000000", "mov rax, 0xffffffff", "movabs rax, 1",
+        "mov eax, 0xffffffff", "mov ah, bl", "mov spl, al", "mov r15b, r8b",
+        "mov r8, [r12 + r13*4 - 128]", "mov [r13], r8", "mov rax, [1234]",
+        "sub rsp, 128", "add rax, 128", "cmp byte ptr [rsp], 255",
+        "add ax, 128", "xor r12d, r12d", "push r15", "pop r12w", "push -129");
+    for command in commands {
+        mas code = x86.encode(command);
+        mas hex = code >> each(it >> hex(2));
+        print(hex >> join(""));
+    }
+    mas invalid = ("mov ah, r8b", "mov rax, eax", "mov [rax], [rcx]",
+        "mov [rax], 1", "mov rax, [eax]", "mov rax, [rax*3]",
+        "mov rax, [rax + rsp*2]", "add rax, 2147483648", "mov al, 256",
+        "push eax", "movabs eax, 1", "unknown rax, rbx");
+    num rejected = 0;
+    for command in invalid {
+        recover { do(x86.encode(command)); }
+        else { do(rejected >> ch(rejected + 1)); }
+    }
+    print("rejected: {rejected}");
+}

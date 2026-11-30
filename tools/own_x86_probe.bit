@@ -1,0 +1,14 @@
+use "../backend/x86_encode.bit" as x86;
+host {
+    num count >> input();
+    num i = 0;
+    while i < count {
+        string source >> input;
+        recover {
+            mas code = x86.encode(source);
+            mas hex = code >> each(it >> hex(2));
+            print(hex >> join(""));
+        } else { print("ERROR: {term >> error}"); }
+        do(i >> ch(i + 1));
+    }
+}
