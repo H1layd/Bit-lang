@@ -314,6 +314,11 @@ fn unary(mas out, string op, Operand a) {
         num group = 2; if op == "jmp" { do(group >> ch(4)); }
         do(rex(out, 0, 0, a, 0)); do(emit(out, 255, 1)); do(modrm(out, group, a)); return;
     }
+    if op == "bswap" {
+        if a >> kind != 1 or (a >> width != 32 and a >> width != 64) { do(bad("bswap needs r32/r64")); }
+        do(rex(out, a >> width, 0, a, 0));
+        do(emit(out, 15, 1)); do(emit(out, 200 + a >> reg % 8, 1)); return;
+    }
     if op >> starts("set") {
         num cc = condition(op >> get(3:op >> sz));
         if cc < 0 or (a >> width != 0 and a >> width != 8) { do(bad("invalid setcc")); }
@@ -359,10 +364,37 @@ fn sse(mas out, string op, Operand a, Operand b) {
     if op == "movq" or op == "movsd" or op == "ucomisd" or op == "addsd" or op == "subsd" or op == "mulsd" or op == "divsd" {
         do(memory_width >> ch(64));
     }
+    if op == "cvttsd2si" or op == "cvtsd2si" { do(memory_width >> ch(64)); }
+    if op == "cvtss2sd" or op == "movd" { do(memory_width >> ch(32)); }
+    if op == "cvtsd2ss" or op == "minsd" or op == "maxsd" { do(memory_width >> ch(64)); }
+    if op == "cvtsi2sd" {
+        do(memory_width >> ch(b >> width));
+        if memory_width == 0 { do(memory_width >> ch(32)); }
+    }
     if a >> kind == 2 and a >> width != 0 and a >> width != memory_width { do(bad("invalid SSE memory width")); }
     if b >> kind == 2 and b >> width != 0 and b >> width != memory_width { do(bad("invalid SSE memory width")); }
     Operand rg = a; Operand rm = b;
-    if op == "movq" {
+    if op == "movd" {
+        do(pre >> ch(102));
+        if a >> kind == 3 and (b >> kind == 1 or b >> kind == 2) {
+            if b >> kind == 1 and b >> width != 32 { do(bad("movd needs r/m32")); }
+            do(code >> ch(110));
+        } else if b >> kind == 3 and (a >> kind == 1 or a >> kind == 2) {
+            if a >> kind == 1 and a >> width != 32 { do(bad("movd needs r/m32")); }
+            do(code >> ch(126)); do(rg >> ch(b)); do(rm >> ch(a));
+        } else { do(bad("invalid movd operands")); }
+    } else if op == "cvtsi2sd" {
+        if a >> kind != 3 or (b >> kind != 1 and b >> kind != 2) or (memory_width != 32 and memory_width != 64) {
+            do(bad("cvtsi2sd needs xmm, r/m32 or r/m64"));
+        }
+        do(pre >> ch(242)); do(code >> ch(42)); do(w >> ch(memory_width));
+    } else if op == "cvttsd2si" or op == "cvtsd2si" {
+        if a >> kind != 1 or (a >> width != 32 and a >> width != 64) or (b >> kind != 3 and b >> kind != 2) {
+            do(bad("double conversion needs r32/r64, xmm/m64"));
+        }
+        do(pre >> ch(242)); do(code >> ch(44)); do(w >> ch(a >> width));
+        if op == "cvtsd2si" { do(code >> ch(45)); }
+    } else if op == "movq" {
         if a >> kind == 3 and b >> kind == 1 {
             if b >> width != 64 { do(bad("movq needs r64")); }
             do(pre >> ch(102)); do(code >> ch(110)); do(w >> ch(64));
@@ -379,9 +411,10 @@ fn sse(mas out, string op, Operand a, Operand b) {
         do(code >> ch(80));
     } else {
         mas ops = ("movsd", "movaps", "movups", "movdqa", "movdqu", "pxor", "xorpd", "xorps",
-            "andps", "pcmpeqd", "punpcklqdq", "ucomisd", "addsd", "subsd", "mulsd", "divsd");
-        mas prefixes = (242, 0, 0, 102, 243, 102, 102, 0, 0, 102, 102, 102, 242, 242, 242, 242);
-        mas codes = (16, 40, 16, 111, 111, 239, 87, 87, 84, 118, 108, 46, 88, 92, 89, 94);
+            "andps", "pcmpeqd", "punpcklqdq", "ucomisd", "addsd", "subsd", "mulsd", "divsd",
+            "minsd", "maxsd", "cvtss2sd", "cvtsd2ss");
+        mas prefixes = (242, 0, 0, 102, 243, 102, 102, 0, 0, 102, 102, 102, 242, 242, 242, 242, 242, 242, 243, 242);
+        mas codes = (16, 40, 16, 111, 111, 239, 87, 87, 84, 118, 108, 46, 88, 92, 89, 94, 93, 95, 90, 90);
         num ix = ops >> find(op);
         if ix < 0 { do(bad("unsupported SSE operation {op}")); }
         do(pre >> ch(prefixes >> get(ix, 0))); do(code >> ch(codes >> get(ix, 0)));
@@ -398,7 +431,7 @@ fn sse(mas out, string op, Operand a, Operand b) {
     do(emit(out, 15, 1)); do(emit(out, code, 1)); do(modrm(out, rg >> reg, rm));
 }
 fn pair(mas out, string op, Operand a, Operand b) {
-    if a >> kind == 3 or b >> kind == 3 { do(sse(out, op, a, b)); return; }
+    if a >> kind == 3 or b >> kind == 3 or op == "cvttsd2si" or op == "cvtsd2si" { do(sse(out, op, a, b)); return; }
     if op == "lea" {
         if a >> kind != 1 or (a >> width != 32 and a >> width != 64) or b >> kind != 2 { do(bad("invalid lea")); }
         do(rex(out, a >> width, a >> reg, b, 0)); do(emit(out, 141, 1)); do(modrm(out, a >> reg, b)); return;
@@ -441,13 +474,15 @@ fn pair(mas out, string op, Operand a, Operand b) {
         do(prefix(out, w)); do(rex(out, w, 0, a, 0)); do(emit(out, code, 1)); do(modrm(out, shift, a));
         if code == 193 or code == 192 { do(emit(out, b >> value, 1)); } return;
     }
-    if op == "bt" {
+    if op == "bt" or op == "btc" {
         num w = a >> width;
         if w == 8 or w == 0 or (a >> kind != 1 and a >> kind != 2) { do(bad("invalid bt operand")); }
         num reg = 4; num code = 186;
+        if op == "btc" { do(reg >> ch(7)); }
         if b >> kind == 1 {
             if b >> width != w { do(bad("bt widths differ")); }
             do(reg >> ch(b >> reg)); do(code >> ch(163));
+            if op == "btc" { do(code >> ch(187)); }
         } else if b >> kind != 0 or b >> value < 0 or b >> value > 255 { do(bad("bt index needs register or u8")); }
         do(prefix(out, w)); do(rex(out, w, reg, a, 0)); do(emit(out, 15, 1)); do(emit(out, code, 1)); do(modrm(out, reg, a));
         if code == 186 { do(emit(out, b >> value, 1)); } return;

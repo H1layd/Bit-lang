@@ -1,0 +1,16 @@
+use "../../backend/x86_encode.bit" as x86;
+host {
+    mas commands = ("cvtsi2sd xmm0, rax", "cvtsi2sd xmm13, r8d", "cvtsi2sd xmm8, qword ptr [r13]", "cvttsd2si rax, xmm0", "cvttsd2si r8d, qword ptr [r13]", "cvtsd2si r12, xmm15", "movd eax, xmm0", "movd xmm0, eax", "movd xmm15, r12d", "movd [r13], xmm8", "cvtss2sd xmm15, dword ptr [r13]", "cvtsd2ss xmm12, qword ptr [rsp]", "minsd xmm0, xmm1", "maxsd xmm0, xmm1", "bswap eax", "bswap rax", "bswap r12", "btc rax, 63", "btc r12w, 15", "btc r8, r13", "btc qword ptr [r13], r8");
+    for command in commands {
+        mas code = x86.encode(command);
+        mas hex = code >> each(it >> hex(2));
+        print(hex >> join(""));
+    }
+    mas invalid = ("cvtsi2sd xmm0, ax", "cvtsi2sd rax, xmm0", "cvttsd2si ax, xmm0", "cvttsd2si rax, dword ptr [rax]", "movd rax, xmm0", "movd xmm0, xmm1", "bswap ax", "btc al, 1", "cvtss2sd xmm0, qword ptr [rax]", "cvtsd2ss xmm0, dword ptr [rax]");
+    num rejected = 0;
+    for command in invalid {
+        recover { do(x86.encode(command)); }
+        else { do(rejected >> ch(rejected + 1)); }
+    }
+    print("rejected: {rejected}");
+}

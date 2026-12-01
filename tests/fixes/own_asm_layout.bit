@@ -1,0 +1,49 @@
+use "../../backend/assemble.bit" as asm;
+host {
+    mas lines = (
+        ".intel_syntax noprefix",
+        ".text",
+        ".globl exported",
+        "exported:",
+        "    call local",
+        "    call external@PLT",
+        "    jmp 1f",
+        "    .byte 0xcc",
+        "    .p2align 4",
+        "1:",
+        "    cmp dword ptr [rip + counter], 1",
+        "    jne exported",
+        "    lea rax, [rip + message]",
+        "    mov rax, [rip + stdout@GOTPCREL]",
+        "    mov eax, [rip + counter + 4]",
+        "    jmp 2f",
+        "local:",
+        "    ret",
+        "2:  jmp 1b",
+        ".data",
+        "counter: .long 0xffffffff, -1",
+        "pointers: .quad local, exported, message + 3",
+        "message: .asciz \"я#\\n\\\"\\\\\", \"two\"",
+        ".ascii \"\\001\\177\\377\"",
+        ".local shared",
+        ".comm shared,4,8",
+        ".bss",
+        ".zero 16",
+        ".section .note.GNU-stack,\"\",@progbits");
+    asm.Object object = asm.assemble(lines >> join("\n"));
+    for sec in object >> sections {
+        print("{sec >> name}: {sec >> size}, align {sec >> alignment}");
+        if sec >> name == ".text" {
+            mas hex = (sec >> data) >> each(it >> hex(2));
+            print(hex >> join(""));
+        }
+    }
+    print("relocations: {object >> fixups >> sz}");
+    num rejected = 0;
+    mas invalid = (".text\na:\na:\n", ".text\njmp 1f\n", ".text\n.unsupported 1\n", ".text\nmov rax, [rip + name@PLT]\n");
+    for program in invalid {
+        recover { do(asm.assemble(program)); }
+        else { do(rejected >> ch(rejected + 1)); }
+    }
+    print("rejected: {rejected}");
+}

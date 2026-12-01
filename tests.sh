@@ -64,6 +64,10 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_ieee_constants.py; then pass; else fail "IEEE-константы на четырёх целях"; fi
     if [ "$(uname -s)" = Linux ]; then
         if python3 tools/test_own_x86.py --assembly bootstrap/bitc_x86_64-linux.s; then pass; else fail "собственные кодировки x86 против GNU as"; fi
+        if python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s bootstrap/bitc_x86_64-linux.s; then pass; else fail "собственные секции и релокации против GNU as"; fi
+    elif command -v x86_64-elf-as >/dev/null 2>&1; then
+        if python3 tools/test_own_x86.py --tool-prefix x86_64-elf-; then pass; else fail "собственные кодировки x86 против GNU ELF as"; fi
+        if python3 tools/test_own_assemble.py --as-tool x86_64-elf-as --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s bootstrap/bitc_x86_64-linux.s; then pass; else fail "собственные секции и релокации против GNU ELF as"; fi
     fi
     if python3 tools/test_posix_signals.py; then pass; else fail "сигналы POSIX"; fi
     if python3 tools/test_ping_native.py; then pass; else fail "ping без внешней программы"; fi

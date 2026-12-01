@@ -1,0 +1,21 @@
+use "../backend/assemble.bit" as asm;
+host {
+    mas args = term >> args;
+    file source = args >> get(0, "");
+    string output = args >> get(1, "");
+    asm.Object object = asm.assemble(source >> read);
+    num i = 0;
+    for sec in object >> sections {
+        print("section {i} {sec >> name} {sec >> size} {sec >> alignment}");
+        do(asm.save_section(object, i, "{output}.{i}.bin"));
+        do(i >> ch(i + 1));
+    }
+    for f in object >> fixups {
+        asm.Node n = asm.node_at(object, f >> node);
+        asm.Symbol target = asm.symbol_at(object, f >> symbol);
+        print("reloc {n >> section} {n >> offset + f >> delta} {f >> kind} {target >> name} {f >> addend}");
+    }
+    for sym in object >> symbols {
+        print("symbol {sym >> name} {sym >> section} {sym >> value} {sym >> defined} {sym >> global}");
+    }
+}

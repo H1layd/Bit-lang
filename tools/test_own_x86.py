@@ -84,6 +84,15 @@ def cases():
                'movq r8, xmm12', 'movmskps ecx, xmm0', 'movmskps r8d, xmm15',
                'shufps xmm1, xmm2, 221', 'shufps xmm14, [r13], 255',
                'movaps xmmword ptr [rbp - 96], xmm0', 'mov rax, -0x8000000000000000']
+    result += ['cvtsi2sd xmm0, rax', 'cvtsi2sd xmm13, r8d', 'cvtsi2sd xmm8, qword ptr [r13]',
+               'cvtsi2sd xmm15, dword ptr [rsp + r8*8]', 'cvttsd2si rax, xmm0',
+               'cvttsd2si r8d, qword ptr [r13]', 'cvtsd2si r12, xmm15',
+               'movd eax, xmm0', 'movd xmm0, eax', 'movd xmm15, r12d',
+               'movd [r13], xmm8', 'movd xmm8, [r12]', 'cvtss2sd xmm0, xmm0',
+               'cvtss2sd xmm15, dword ptr [r13]', 'cvtsd2ss xmm0, xmm0',
+               'cvtsd2ss xmm12, qword ptr [rsp]', 'minsd xmm0, xmm1', 'maxsd xmm0, xmm1',
+               'bswap eax', 'bswap rax', 'bswap r12', 'btc rax, 63', 'btc r12w, 15',
+               'btc r8, r13', 'btc qword ptr [r13], r8']
     return result
 
 
@@ -91,6 +100,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, default=ROOT / 'bitc')
     parser.add_argument('--report', type=Path)
+    parser.add_argument('--tool-prefix', default='', help='for example x86_64-elf- on macOS')
     parser.add_argument('--assembly', type=Path,
                         help='also compare distinct emitted instructions; symbols become zero RIP displacements')
     args = parser.parse_args()
@@ -125,23 +135,28 @@ def main():
                 'add xmmword ptr [rax], 1', 'inc xmmword ptr [rax]',
                 'shl xmmword ptr [rax], 1', 'imul xmmword ptr [rax]',
                 'setl ax', 'movzx rax, eax', 'movzx eax, rax', 'bt al, 3',
-                'movsxd eax, ax', 'call eax']
+                'movsxd eax, ax', 'call eax', 'cvtsi2sd xmm0, ax', 'cvtsi2sd rax, xmm0',
+                'cvttsd2si ax, xmm0', 'cvttsd2si rax, dword ptr [rax]',
+                'movd rax, xmm0', 'movd xmm0, xmm1', 'bswap ax', 'btc al, 1',
+                'cvtss2sd xmm0, qword ptr [rax]', 'cvtsd2ss xmm0, dword ptr [rax]']
     with tempfile.TemporaryDirectory(prefix='bit-own-x86-') as name:
         folder = Path(name)
         exe = folder / 'encoder'
-        subprocess.run([str(args.compiler.resolve()), 'build',
-                        str(ROOT / 'tools/own_x86_probe.bit'), '-o', str(exe)],
-                       check=True, stdout=subprocess.PIPE)
+        build = subprocess.run([str(args.compiler.resolve()), 'build',
+                                str(ROOT / 'tools/own_x86_probe.bit'), '-o', str(exe)],
+                               capture_output=True, text=True)
+        if build.returncode:
+            raise RuntimeError(build.stdout + build.stderr)
         source = ['.intel_syntax noprefix', '.text']
         for i, command in enumerate(commands):
             source += [f'.global own_case_{i}', f'own_case_{i}:', command]
         source += [f'.global own_case_{len(commands)}', f'own_case_{len(commands)}:']
         (folder / 'cases.s').write_text('\n'.join(source) + '\n')
-        subprocess.run(['as', '--64', '-o', str(folder / 'cases.o'),
+        subprocess.run([args.tool_prefix + 'as', '--64', '-o', str(folder / 'cases.o'),
                         str(folder / 'cases.s')], check=True)
-        subprocess.run(['objcopy', '-O', 'binary', '--only-section=.text',
+        subprocess.run([args.tool_prefix + 'objcopy', '-O', 'binary', '--only-section=.text',
                         str(folder / 'cases.o'), str(folder / 'cases.bin')], check=True)
-        symbols = subprocess.check_output(['nm', '-n', str(folder / 'cases.o')], text=True)
+        symbols = subprocess.check_output([args.tool_prefix + 'nm', '-n', str(folder / 'cases.o')], text=True)
         offsets = {}
         for line in symbols.splitlines():
             address, _, symbol = line.split()

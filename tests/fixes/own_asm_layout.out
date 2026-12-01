@@ -1,0 +1,8 @@
+.text: 50, align 16
+e82a000000e800000000eb04cc906690833d000000000175e7488d0500000000488b05000000008b0500000000eb01c3ebde
+.data: 46, align 1
+.bss: 20, align 8
+.note.GNU-stack: 0, align 1
+relocations: 8
+rejected: 4
+0 

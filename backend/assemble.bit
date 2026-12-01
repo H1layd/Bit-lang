@@ -1,0 +1,612 @@
+# Assembly layout and relocations for the compiler's Linux Intel syntax.
+# This module only builds an object in memory; no external tools are called.
+use "x86_encode.bit" as x86;
+
+record Section:
+    string name;
+    mas(num) data;
+    num size;
+    num alignment;
+record Symbol:
+    string name;
+    num section;
+    num value;
+    bool defined;
+    bool global;
+    num node;
+record Node:
+    num kind;                       # bytes, align, label, branch, zero
+    num section;
+    num line;
+    num offset;
+    num size;
+    num payload;                    # code-pool offset / alignment
+    num symbol;
+    num addend;
+    num aux;                        # fill byte / condition (-1 jmp, -2 call)
+record Fixup:
+    num node;
+    num delta;
+    num width;
+    num kind;                       # ELF x86-64 relocation number
+    num symbol;
+    num addend;
+record Blob:
+    num offset;
+    num size;
+record Labels:
+    mas(num) lines;
+record Expression:
+    num symbol;
+    num value;
+    num form;
+record Object:
+    mas(Section) sections;
+    mas(Symbol) symbols;
+    map(num) ids;
+    mas(Node) nodes;
+    mas(num) pool;
+    mas(Fixup) fixups;
+    map(Labels) numeric;
+    map(Blob) cache;
+    mas(num) alignments;
+
+fn bad(num line, string message) { do(term >> fail("assembler line {line}: {message}")); }
+fn fresh() {
+    mas sections = (Section);
+    mas symbols = (Symbol);
+    map ids = (num);
+    mas nodes = (Node);
+    mas pool = (num);
+    mas fixups = (Fixup);
+    map numeric = (Labels);
+    map cache = (Blob);
+    return Object(sections, symbols, ids, nodes, pool, fixups, numeric, cache, (num));
+}
+fn section_at(Object o, num index) {
+    mas values = o >> sections;
+    if index >= 0 and index < values >> sz { return values >> get(index); }
+    do(bad(0, "invalid internal object index {index}"));
+    return Section("", (num), 0, 1);
+}
+fn symbol_at(Object o, num index) {
+    mas values = o >> symbols;
+    if index >= 0 and index < values >> sz { return values >> get(index); }
+    do(bad(0, "invalid internal symbol index {index}"));
+    return Symbol("", -1, 0, false, false, -1);
+}
+fn node_at(Object o, num index) {
+    mas values = o >> nodes;
+    if index >= 0 and index < values >> sz { return values >> get(index); }
+    do(bad(0, "invalid internal node index {index}"));
+    return Node(0, 0, 0, 0, 0, 0, -1, 0, 0);
+}
+fn section(Object o, string name) {
+    mas sections = o >> sections;
+    num i = 0;
+    while i < sections >> sz {
+        if section_at(o, i) >> name == name { return i; }
+        do(i >> ch(i + 1));
+    }
+    mas data = (num);
+    do(sections >> add(Section(name, data, 0, 1)));
+    return sections >> sz - 1;
+}
+fn symbol(Object o, string name) {
+    if o >> ids >> has(name) { return o >> ids >> get(name); }
+    num id = o >> symbols >> sz;
+    do(o >> symbols >> add(Symbol(name, -1, 0, false, false, -1)));
+    do(o >> ids >> set(name, id));
+    return id;
+}
+fn slice(string s, num start, num end) {
+    if end <= start { return ""; }
+    return s >> get(start:end - 1);
+}
+fn head(string line) {
+    num i = 0;
+    while i < line >> sz and line >> get(i) != " " and line >> get(i) != "\t" { do(i >> ch(i + 1)); }
+    return slice(line, 0, i);
+}
+fn rest(string line) { return slice(line, head(line) >> sz, line >> sz) >> trim; }
+fn comment(string source) {
+    mas data = source >> bytes;
+    bool quoted = false;
+    bool escaped = false;
+    num i = 0;
+    while i < data >> sz {
+        num c = data >> get(i, 0);
+        if escaped { do(escaped >> ch(false)); }
+        else if c == 92 and quoted { do(escaped >> ch(true)); }
+        else if c == 34 { do(quoted >> ch(not quoted)); }
+        else if c == 35 and not quoted { return data >> text(0, i) >> trim; }
+        do(i >> ch(i + 1));
+    }
+    return source >> trim;
+}
+fn digits(string s) {
+    if s == "" { return false; }
+    mas data = s >> bytes;
+    for c in data { if c < 48 or c > 57 { return false; } }
+    return true;
+}
+fn label(string s) {
+    num colon = s >> find(":");
+    if colon <= 0 { return ""; }
+    string name = slice(s, 0, colon);
+    mas data = name >> bytes;
+    for c in data {
+        if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95 or c == 46 or c == 36 or c >= 128) { return ""; }
+    }
+    return name;
+}
+fn numeric_name(string name, num line) { return ".Lown_{name}_{line}"; }
+fn numeric_target(Object o, string name, num line) {
+    num n = name >> sz;
+    string number = slice(name, 0, n - 1);
+    string direction = slice(name, n - 1, n);
+    if not digits(number) or (direction != "b" and direction != "f") { return name; }
+    if not (o >> numeric >> has(number)) { do(bad(line, "missing numeric label {name}")); }
+    mas positions = (o >> numeric >> get(number)) >> lines;
+    num lo = 0;
+    num hi = positions >> sz;
+    while lo < hi {
+        num mid = lo + (hi - lo) / 2;
+        if positions >> get(mid, 0) <= line { do(lo >> ch(mid + 1)); }
+        else { do(hi >> ch(mid)); }
+    }
+    num index = lo;
+    if direction == "b" { do(index >> ch(lo - 1)); }
+    if index < 0 or index >= positions >> sz { do(bad(line, "missing numeric label {name}")); }
+    return numeric_name(number, positions >> get(index, 0));
+}
+fn expression(Object o, string source, num line) {
+    string s = source >> replace(" ", "") >> replace("\t", "");
+    num form = 0;
+    if s >> find("@GOTPCREL") >= 0 { do(form >> ch(9)); do(s >> ch(s >> replace("@GOTPCREL", ""))); }
+    else if s >> find("@PLT") >= 0 { do(form >> ch(4)); do(s >> ch(s >> replace("@PLT", ""))); }
+    if s == "" { do(bad(line, "empty expression")); }
+    num end = 1;
+    while end < s >> sz and s >> get(end) != "+" and s >> get(end) != "-" { do(end >> ch(end + 1)); }
+    string name = slice(s, 0, end);
+    string resolved = numeric_target(o, name, line);
+    bool numeric = name >> starts("0x") or name >> starts("-0x") or digits(name) or (name >> starts("-") and digits(slice(name, 1, name >> sz)));
+    if numeric {
+        if end != s >> sz or form != 0 { do(bad(line, "unsupported constant expression {source}")); }
+        return Expression(-1, x86.number(name), 0);
+    }
+    num addend = 0;
+    if end < s >> sz {
+        string tail = slice(s, end, s >> sz);
+        if tail >> starts("+") { do(tail >> ch(slice(tail, 1, tail >> sz))); }
+        do(addend >> ch(x86.number(tail)));
+    }
+    return Expression(symbol(o, resolved), addend, form);
+}
+fn node(Object o, num kind, num sec, num line, num size, num payload, num sym, num addend, num aux) {
+    num id = o >> nodes >> sz;
+    do(o >> nodes >> add(Node(kind, sec, line, 0, size, payload, sym, addend, aux)));
+    if kind == 1 { do(o >> alignments >> add(id)); }
+    return id;
+}
+fn copy(mas dst, mas src) { for b in src { do(dst >> add(b)); } }
+fn rip_field(mas code, num line) {
+    num i = 0;
+    bool prefix = true;
+    while prefix and i < code >> sz {
+        num c = code >> get(i, 0);
+        if c == 102 or c == 242 or c == 243 or (c >= 64 and c <= 79) { do(i >> ch(i + 1)); }
+        else { do(prefix >> ch(false)); }
+    }
+    if code >> get(i, 0) == 15 { do(i >> ch(i + 1)); }
+    do(i >> ch(i + 1));
+    num modrm = code >> get(i, 0);
+    if modrm / 64 != 0 or modrm % 8 != 5 { do(bad(line, "expected RIP-relative ModR/M")); }
+    return i + 1;
+}
+fn instruction(Object o, string source, num sec, num line) {
+    string op = head(source);
+    string args = rest(source);
+    num cc = -3;
+    if op == "call" { do(cc >> ch(-2)); }
+    else if op == "jmp" { do(cc >> ch(-1)); }
+    else if op >> starts("j") {
+        do(cc >> ch(x86.condition(slice(op, 1, op >> sz))));
+        if cc < 0 { do(bad(line, "unknown branch {op}")); }
+    }
+    if cc != -3 and args >> find("[") < 0 and (x86.register(args)) >> kind != 1 {
+        if cc < -2 { do(bad(line, "unknown branch {op}")); }
+        Expression target = expression(o, args, line);
+        if target >> symbol < 0 or target >> form == 9 { do(bad(line, "branch needs a symbol")); }
+        num size = 5;
+        if cc >= 0 { do(size >> ch(6)); }
+        num id = node(o, 3, sec, line, size, target >> form, target >> symbol, target >> value, cc);
+        return;
+    }
+    string normalized = source >> replace("\t", " ");
+    num sym = -1; num form = 0; num addend = 0;
+    num open = normalized >> find("[");
+    num close = normalized >> find("]");
+    if open >= 0 and close > open {
+        string body = slice(normalized, open + 1, close) >> replace(" ", "");
+        if body >> starts("rip+") {
+            Expression target = expression(o, slice(body, 4, body >> sz), line);
+            if target >> symbol >= 0 {
+                do(sym >> ch(target >> symbol)); do(form >> ch(target >> form)); do(addend >> ch(target >> value));
+                do(normalized >> ch(slice(normalized, 0, open) + "[rip + 0]" + slice(normalized, close + 1, normalized >> sz)));
+            }
+        }
+    }
+    Blob blob = Blob(0, 0);
+    mas code = (num);
+    if o >> cache >> has(normalized) {
+        do(blob >> ch(o >> cache >> get(normalized)));
+    } else {
+        do(code >> ch(x86.encode(normalized)));
+        do(blob >> ch(Blob(o >> pool >> sz, code >> sz)));
+        do(copy(o >> pool, code));
+        do(o >> cache >> set(normalized, blob));
+    }
+    num id = node(o, 0, sec, line, blob >> size, blob >> offset, -1, 0, 1);
+    if sym >= 0 {
+        if code >> sz == 0 {
+            num i = 0;
+            while i < blob >> size { do(code >> add(o >> pool >> get(blob >> offset + i, 0))); do(i >> ch(i + 1)); }
+        }
+        num delta = rip_field(code, line);
+        num kind = 2;
+        if form == 9 {
+            do(kind >> ch(9));
+            if op == "mov" or op == "call" or op == "jmp" {
+                do(kind >> ch(41));
+                num first = code >> get(0, 0);
+                if first >= 64 and first <= 79 { do(kind >> ch(42)); }
+            }
+        } else if form != 0 { do(bad(line, "PLT is only supported on direct branches")); }
+        do(o >> fixups >> add(Fixup(id, delta, 4, kind, sym, addend - (code >> sz - delta))));
+    }
+}
+fn string_data(Object o, string source, bool zero, num line) {
+    mas data = source >> bytes;
+    num i = 0;
+    while i < data >> sz {
+        num c = data >> get(i, 0);
+        if c == 32 or c == 9 or c == 44 { do(i >> ch(i + 1)); }
+        else {
+            if c != 34 { do(bad(line, "expected quoted assembler string")); }
+            do(i >> ch(i + 1));
+            bool closed = false;
+            while i < data >> sz and not closed {
+                do(c >> ch(data >> get(i, 0))); do(i >> ch(i + 1));
+                if c == 34 { do(closed >> ch(true)); }
+                else {
+                    if c == 92 {
+                        if i >= data >> sz { do(bad(line, "unfinished string escape")); }
+                        do(c >> ch(data >> get(i, 0))); do(i >> ch(i + 1));
+                        if c >= 48 and c <= 55 {
+                            num value = c - 48; num n = 1;
+                            while n < 3 and i < data >> sz and data >> get(i, 0) >= 48 and data >> get(i, 0) <= 55 {
+                                do(value >> ch(value * 8 + data >> get(i, 0) - 48)); do(i >> ch(i + 1)); do(n >> ch(n + 1));
+                            }
+                            do(c >> ch(value % 256));
+                        } else if c == 110 { do(c >> ch(10)); }
+                        else if c == 114 { do(c >> ch(13)); }
+                        else if c == 116 { do(c >> ch(9)); }
+                        else if c == 98 { do(c >> ch(8)); }
+                        else if c == 102 { do(c >> ch(12)); }
+                        else if c == 118 { do(c >> ch(11)); }
+                        else if c == 97 { do(c >> ch(7)); }
+                        else if c != 34 and c != 92 { do(bad(line, "unsupported assembler string escape")); }
+                    }
+                    do(o >> pool >> add(c));
+                }
+            }
+            if not closed { do(bad(line, "unclosed assembler string")); }
+            if zero { do(o >> pool >> add(0)); }
+        }
+    }
+}
+fn directive(Object o, string op, string args, num sec, num line) {
+    if op == ".globl" or op == ".global" or op == ".local" {
+        mas names = args >> split(",");
+        for name in names {
+            Symbol sym = symbol_at(o, symbol(o, name >> trim));
+            do(sym >> global(op != ".local"));
+        }
+    } else if op == ".p2align" or op == ".balign" or op == ".align" {
+        mas parts = args >> split(",");
+        num alignment = x86.number(parts >> get(0, "") >> trim);
+        if op == ".p2align" {
+            if alignment < 0 or alignment > 20 { do(bad(line, "alignment exponent out of range")); }
+            do(alignment >> ch(1 >> shift_left(alignment)));
+        }
+        if alignment <= 0 or (alignment >> bit_and(alignment - 1)) != 0 { do(bad(line, "alignment must be a power of two")); }
+        num fill = -1; num limit = 0;
+        if parts >> sz > 1 and (parts >> get(1, "") >> trim) != "" { do(fill >> ch(x86.number(parts >> get(1, "") >> trim))); }
+        if parts >> sz > 2 { do(limit >> ch(x86.number(parts >> get(2, "") >> trim))); }
+        if fill < -1 or fill > 255 or limit < 0 { do(bad(line, "invalid alignment fill/limit")); }
+        Section s = section_at(o, sec);
+        if alignment > s >> alignment { do(s >> alignment(alignment)); }
+        do(node(o, 1, sec, line, 0, alignment, -1, limit, fill));
+    } else if op == ".zero" or op == ".space" {
+        mas parts = args >> split(",");
+        num size = x86.number(parts >> get(0, "") >> trim);
+        num fill = 0;
+        if parts >> sz > 1 { do(fill >> ch(x86.number(parts >> get(1, "") >> trim))); }
+        if size < 0 or fill < 0 or fill > 255 { do(bad(line, "invalid zero/fill")); }
+        do(node(o, 4, sec, line, size, 0, -1, 0, fill));
+    } else if op == ".comm" {
+        mas parts = args >> split(",");
+        if parts >> sz != 3 { do(bad(line, "comm needs name, size, alignment")); }
+        num bss = section(o, ".bss");
+        do(directive(o, ".balign", parts >> get(2, ""), bss, line));
+        num id = symbol(o, parts >> get(0, "") >> trim);
+        do(node(o, 2, bss, line, 0, 0, id, 0, 0));
+        do(directive(o, ".zero", parts >> get(1, ""), bss, line));
+    } else if op == ".ascii" or op == ".asciz" or op == ".string" {
+        num start = o >> pool >> sz;
+        do(string_data(o, args, op != ".ascii", line));
+        do(node(o, 0, sec, line, o >> pool >> sz - start, start, -1, 0, 0));
+    } else if op == ".quad" or op == ".long" or op == ".byte" or op == ".short" or op == ".word" {
+        num width = 8;
+        if op == ".long" { do(width >> ch(4)); }
+        if op == ".byte" { do(width >> ch(1)); }
+        if op == ".short" or op == ".word" { do(width >> ch(2)); }
+        num start = o >> pool >> sz;
+        mas parts = args >> split(",");
+        num id = node(o, 0, sec, line, width * parts >> sz, start, -1, 0, 0);
+        for part in parts {
+            Expression expr = expression(o, part, line);
+            num value = expr >> value;
+            if expr >> symbol >= 0 {
+                if width != 8 or expr >> form != 0 { do(bad(line, "only quad absolute symbol data is supported")); }
+                do(o >> fixups >> add(Fixup(id, o >> pool >> sz - start, width, 1, expr >> symbol, value)));
+                do(value >> ch(0));
+            }
+            if width == 8 { do(x86.emit(o >> pool, value, width)); }
+            else { do(x86.imm(o >> pool, value, width * 8)); }
+        }
+    } else if op == ".type" or op == ".size" { }
+    else if op == ".intel_syntax" and args == "noprefix" { }
+    else { do(bad(line, "unsupported directive {op}")); }
+}
+
+fn parse(string source) {
+    Object o = fresh();
+    mas lines = source >> split("\n");
+    num line = 1;
+    # Index numeric labels before parsing their forward references.
+    for raw in lines {
+        string text = comment(raw);
+        string name = label(text);
+        while name != "" {
+            if digits(name) {
+                if not (o >> numeric >> has(name)) { do(o >> numeric >> set(name, Labels((num)))); }
+                do(o >> numeric >> get(name) >> lines >> add(line));
+            }
+            do(text >> ch(slice(text, name >> sz + 1, text >> sz) >> trim));
+            do(name >> ch(label(text)));
+        }
+        do(line >> ch(line + 1));
+    }
+    num sec = section(o, ".text");
+    do(line >> ch(1));
+    for raw in lines {
+        string text = comment(raw);
+        string name = label(text);
+        while name != "" {
+            string key = name;
+            if digits(name) { do(key >> ch(numeric_name(name, line))); }
+            num id = symbol(o, key);
+            Symbol sym = symbol_at(o, id);
+            if sym >> defined { do(bad(line, "duplicate label {name}")); }
+            do(sym >> defined(true) >> section(sec));
+            do(node(o, 2, sec, line, 0, 0, id, 0, 0));
+            do(text >> ch(slice(text, name >> sz + 1, text >> sz) >> trim));
+            do(name >> ch(label(text)));
+        }
+        if text != "" {
+            string op = head(text);
+            string args = rest(text);
+            if op == ".text" or op == ".data" or op == ".bss" { do(sec >> ch(section(o, op))); }
+            else if op == ".section" {
+                string section_name = (args >> split(",") >> get(0, "")) >> trim;
+                if section_name != ".text" and section_name != ".data" and section_name != ".bss" and
+                    not (section_name >> starts(".rodata")) and section_name != ".note.GNU-stack" {
+                    do(bad(line, "unsupported section {section_name}"));
+                }
+                do(sec >> ch(section(o, section_name)));
+            } else if op >> starts(".") { do(directive(o, op, args, sec, line)); }
+            else { do(instruction(o, text, sec, line)); }
+        }
+        do(line >> ch(line + 1));
+    }
+    return o;
+}
+fn local_branch(Object o, Node n) {
+    Symbol sym = symbol_at(o, n >> symbol);
+    bool direct = n >> payload == 0 or (n >> payload == 4 and not (sym >> global));
+    return sym >> defined and (not (sym >> global) or n >> aux != -2) and sym >> section == n >> section and direct;
+}
+fn offsets(Object o) {
+    for sec in o >> sections { do(sec >> size(0)); }
+    num id = 0;
+    for n in o >> nodes {
+        Section sec = section_at(o, n >> section);
+        do(n >> offset(sec >> size));
+        if n >> kind == 2 {
+            Symbol sym = symbol_at(o, n >> symbol);
+            do(sym >> section(n >> section) >> value(sec >> size) >> defined(true) >> node(id));
+        } else {
+            if n >> kind == 1 {
+                num pad = (n >> payload - sec >> size % n >> payload) % n >> payload;
+                if n >> addend > 0 and pad > n >> addend { do(pad >> ch(0)); }
+                do(n >> size(pad));
+            }
+            do(sec >> size(sec >> size + n >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+}
+fn short_distance(Object o, Node n, num id) {
+    Symbol sym = symbol_at(o, n >> symbol);
+    if sym >> node <= id { return sym >> value + n >> addend - (n >> offset + 2); }
+    bool aligned = false;
+    for pos in o >> alignments {
+        if pos > id and pos < sym >> node and node_at(o, pos) >> section == n >> section { do(aligned >> ch(true)); }
+    }
+    if not aligned { return sym >> value + n >> addend - (n >> offset + n >> size); }
+    # Predict the target after shrinking this branch, including alignment.
+    # A long branch can push an alignment to the next boundary even when its
+    # short form would fit before it; plain subtraction misses that case.
+    num offset = n >> offset + 2;
+    num pos = id + 1;
+    while pos < sym >> node {
+        Node following = node_at(o, pos);
+        if following >> section == n >> section {
+            num size = following >> size;
+            if following >> kind == 1 {
+                do(size >> ch((following >> payload - offset % following >> payload) % following >> payload));
+                if following >> addend > 0 and size > following >> addend { do(size >> ch(0)); }
+            }
+            do(offset >> ch(offset + size));
+        }
+        do(pos >> ch(pos + 1));
+    }
+    return offset + n >> addend - (n >> offset + 2);
+}
+fn relax(Object o) {
+    bool changed = true;
+    while changed {
+        do(offsets(o));
+        do(changed >> ch(false));
+        num id = 0;
+        for n in o >> nodes {
+            if n >> kind == 3 and n >> aux != -2 and n >> size > 2 and local_branch(o, n) {
+                num disp = short_distance(o, n, id);
+                if x86.fits8(disp) { do(n >> size(2)); do(changed >> ch(true)); }
+            }
+            do(id >> ch(id + 1));
+        }
+    }
+}
+fn nops(mas out, num size, num line, bool after_instruction) {
+    # GNU as generic x86-64 long NOPs (up to 11 bytes each).
+    mas codes = ("", "90", "6690", "0f1f00", "0f1f4000", "0f1f440000",
+        "660f1f440000", "0f1f8000000000", "0f1f840000000000",
+        "660f1f840000000000", "662e0f1f840000000000", "66662e0f1f840000000000");
+    if size > 31 { do(bad(line, "default text alignment above 31 padding bytes is not supported")); }
+    num left = size;
+    if left > 0 and not after_instruction { do(out >> add(144)); do(left >> ch(left - 1)); }
+    while left > 0 {
+        num count = left % 11;
+        if count == 0 { do(count >> ch(11)); }
+        string hex = codes >> get(count, "");
+        num i = 0;
+        while i < hex >> sz {
+            do(out >> add(x86.number("0x" + slice(hex, i, i + 2))));
+            do(i >> ch(i + 2));
+        }
+        do(left >> ch(left - count));
+    }
+}
+fn patch(mas out, num offset, num value, num width) {
+    num i = 0;
+    while i < width {
+        num pos = offset + i;
+        if pos >= 0 and pos < out >> sz { do(out >> set(pos, value >> bit_and(255))); }
+        else { do(bad(0, "relocation outside section")); }
+        do(value >> ch(value >> shift_right(8)));
+        do(i >> ch(i + 1));
+    }
+}
+fn emit(Object o) {
+    do(relax(o));
+    mas was_code = (bool);
+    for sec in o >> sections { do(was_code >> add(false)); }
+    num id = 0;
+    for n in o >> nodes {
+        Section sec = section_at(o, n >> section);
+        if sec >> name != ".bss" {
+            mas out = sec >> data;
+            if out >> sz != n >> offset { do(bad(n >> line, "internal section layout mismatch")); }
+            if n >> kind == 0 {
+                num i = 0;
+                while i < n >> size {
+                    do(out >> add(o >> pool >> get(n >> payload + i, 0)));
+                    do(i >> ch(i + 1));
+                }
+            } else if n >> kind == 1 or n >> kind == 4 {
+                if n >> kind == 1 and n >> aux == -1 and sec >> name == ".text" {
+                    do(nops(out, n >> size, n >> line, was_code >> get(n >> section, false)));
+                } else {
+                    num fill = n >> aux;
+                    if fill < 0 { do(fill >> ch(0)); }
+                    num i = 0;
+                    while i < n >> size { do(out >> add(fill)); do(i >> ch(i + 1)); }
+                }
+            } else if n >> kind == 3 {
+                num width = 4; num prefix = 1;
+                if n >> size == 2 {
+                    do(width >> ch(1));
+                    num code = 235;
+                    if n >> aux >= 0 { do(code >> ch(112 + n >> aux)); }
+                    do(out >> add(code));
+                } else if n >> aux >= 0 {
+                    do(out >> add(15) >> add(128 + n >> aux)); do(prefix >> ch(2));
+                } else {
+                    num code = 233;
+                    if n >> aux == -2 { do(code >> ch(232)); }
+                    do(out >> add(code));
+                }
+                num disp = 0;
+                if local_branch(o, n) {
+                    do(disp >> ch(symbol_at(o, n >> symbol) >> value + n >> addend - (n >> offset + n >> size)));
+                    if width == 1 and not x86.fits8(disp) { do(bad(n >> line, "short branch grew out of range after alignment")); }
+                    if width == 4 and not x86.fits32(disp) { do(bad(n >> line, "branch displacement out of range")); }
+                } else {
+                    num kind = 2;
+                    Symbol sym = symbol_at(o, n >> symbol);
+                    if not (sym >> defined) or sym >> global or n >> payload == 4 { do(kind >> ch(4)); }
+                    do(o >> fixups >> add(Fixup(id, prefix, width, kind, n >> symbol, n >> addend - width)));
+                }
+                do(x86.emit(out, disp, width));
+            }
+            if n >> size > 0 {
+                num index = n >> section;
+                bool code = n >> kind == 3 or (n >> kind == 0 and n >> aux == 1) or (n >> kind == 1 and n >> aux == -1);
+                if index >= 0 and index < was_code >> sz { do(was_code >> set(index, code)); }
+            }
+        }
+        do(id >> ch(id + 1));
+    }
+    mas remaining = (Fixup);
+    for f in o >> fixups {
+        Node n = node_at(o, f >> node);
+        Symbol sym = symbol_at(o, f >> symbol);
+        if f >> kind == 2 and sym >> defined and not (sym >> global) and sym >> section == n >> section {
+            num value = sym >> value + f >> addend - (n >> offset + f >> delta);
+            if not x86.fits32(value) { do(bad(n >> line, "RIP displacement out of range")); }
+            do(patch(section_at(o, n >> section) >> data, n >> offset + f >> delta, value, f >> width));
+        } else { do(remaining >> add(f)); }
+    }
+    do(o >> fixups(remaining));
+}
+fn assemble(string source) {
+    Object o = parse(source);
+    do(emit(o));
+    return o;
+}
+fn save_section(Object o, num id, string path) {
+    Section sec = section_at(o, id);
+    bytes raw = mem >> take(sec >> data >> sz);
+    num i = 0;
+    for value in sec >> data {
+        if i >= 0 and i < raw >> sz { do(raw >> set(i, value)); }
+        do(i >> ch(i + 1));
+    }
+    file out = path;
+    recover { do(out >> save(raw)); }
+    else { do(raw >> free); do(term >> fail(term >> error)); }
+    do(raw >> free);
+}
