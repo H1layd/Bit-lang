@@ -48,6 +48,15 @@ machine code directly through the system `as` and `ld`.
 
 ---
 
+## Release status
+
+bit is an early preview for experimentation and feedback, not a stable release.
+The current validation and known limits are listed in [release readiness](docs/release-readiness.md).
+`bytes` needs explicit `free`, shared cycles are not collected, and locks must be
+released explicitly on every exit path. Windows UI is Windows-only; the installer
+supports macOS and x86-64 Linux. Run only one installer or upgrade per `BIT_HOME`
+at a time. Published package availability is separate from compiler availability.
+
 ## Install
 
 macOS or x86-64 Linux, with `curl`, `tar`, `as` and `ld` (macOS: `xcode-select --install`):

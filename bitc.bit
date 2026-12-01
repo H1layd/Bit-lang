@@ -10426,6 +10426,13 @@ fn lang_fail(string msg, string work) {
     do(stop(msg));
 }
 
+fn lang_discard_stage(string path) {
+    recover {
+        file staged = path;
+        if staged >> exists { do(staged >> delete); }
+    } else { }
+}
+
 fn lang_upgrade(mas args) {
     if _bitc_host_os() == "windows" {
         do(stop("bitc upgrade does not work on Windows yet"));
@@ -10518,23 +10525,37 @@ fn lang_upgrade(mas args) {
 
     do(lang_busy(tag, 4, total, "install"));
     string bin = home + "/bin";
+    string fresh = bin + "/bitc.new";
+    string backup = bin + "/bitc.old.new";
     recover {
         dir b = bin;
         do(b >> make);
         file built = tree + "/bitc";
-        string fresh = bin + "/bitc.new";
         do(built >> copy(fresh));
         mas mode = ("chmod", "755", fresh);
-        do(run_tool(mode));
+        string mode_error = run_tool(mode);
+        if term >> status != 0 { do(term >> fail("cannot make the new compiler executable: {mode_error}")); }
         file now = bin + "/bitc";
-        if now >> exists {
-            do(now >> move(bin + "/bitc.old"));
+        bool had_compiler = now >> exists;
+        if had_compiler {
+            do(now >> copy(backup));
+            mas backup_mode = ("chmod", "755", backup);
+            string backup_error = run_tool(backup_mode);
+            if term >> status != 0 { do(term >> fail("cannot make the compiler backup executable: {backup_error}")); }
+        }
+        # Complete fallible preparation before replacing the installed executable.
+        do(w >> remove_all);
+        if had_compiler {
+            file saved = backup;
+            do(saved >> move(bin + "/bitc.old"));
         }
         file newest = fresh;
         do(newest >> move(bin + "/bitc"));
-        do(w >> remove_all);
     } else {
-        do(lang_fail("cannot install into {bin}: {term >> error}", work));
+        string error = term >> error;
+        do(lang_discard_stage(fresh));
+        do(lang_discard_stage(backup));
+        do(lang_fail("cannot install into {bin}: {error}", work));
     }
     do(lang_say(tag, 4, total, "install", bin + "/bitc"));
     string on_path = term >> env("PATH");

@@ -62,7 +62,7 @@ else
     say "bit $SHORT: downloading"
 
     WORK=$(mktemp -d "${TMPDIR:-/tmp}/bit-install.XXXXXX")
-    trap 'rm -rf "$WORK"' EXIT INT TERM
+    trap 'rm -rf "$WORK"; rm -f "$BIN/bitc.new" "$BIN/bitc.old.new"' EXIT INT TERM
     TREE="$WORK/tree"
     mkdir -p "$TREE"
 
@@ -85,7 +85,11 @@ else
     mkdir -p "$BIN"
     cp "$TREE/bitc" "$BIN/bitc.new"
     chmod 755 "$BIN/bitc.new"
-    if [ -f "$BIN/bitc" ]; then mv -f "$BIN/bitc" "$BIN/bitc.old"; fi
+    if [ -f "$BIN/bitc" ]; then
+        cp "$BIN/bitc" "$BIN/bitc.old.new"
+        chmod 755 "$BIN/bitc.old.new"
+        mv -f "$BIN/bitc.old.new" "$BIN/bitc.old"
+    fi
     mv -f "$BIN/bitc.new" "$BIN/bitc"
     say "bit $SHORT: installed $BIN/bitc"
 fi
@@ -124,6 +128,7 @@ case "$SHELL_NAME" in
 esac
 [ ! -f "$HOME/.zshenv" ] || add_line "$HOME/.zshenv" "$SOURCE_LINE"
 [ ! -f "$HOME/.bashrc" ] || add_line "$HOME/.bashrc" "$SOURCE_LINE"
+[ ! -f "$HOME/.bash_profile" ] || add_line "$HOME/.bash_profile" "$SOURCE_LINE"
 
 # fish does not read POSIX files
 if [ "$SHELL_NAME" = fish ] || command -v fish >/dev/null 2>&1 || [ -d "$HOME/.config/fish" ]; then
