@@ -5271,6 +5271,18 @@ _bit_clear:
     pop rbp
     ret
 
+_bit_term_write:                    # rdi = string -> terminal, no newline, flushed
+    push rbp
+    mov rbp, rsp
+    mov rsi, rdi
+    lea rdi, [rip + Lrt_fmt_s]
+    xor eax, eax
+    call printf@PLT
+    xor edi, edi
+    call fflush@PLT
+    pop rbp
+    ret
+
 _bit_wait:                          # rdi = milliseconds
     push rbp
     mov rbp, rsp
@@ -8932,6 +8944,7 @@ Lrt_mbinsh: .asciz "/bin/sh"
 Lrt_mespawn: .asciz "cannot start: "
 Lrt_mekill: .asciz "cannot stop process "
 Lrt_cls: .asciz "\033[2J\033[H"
+Lrt_fmt_s: .asciz "%s"
 Lrt_memsize: .asciz "hw.memsize"
 Lrt_eopen: .asciz "cannot open file: "
 Lrt_ewrite: .asciz "cannot write to file: "

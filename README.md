@@ -48,6 +48,27 @@ machine code directly through the system `as` and `ld`.
 
 ---
 
+## Install
+
+macOS or x86-64 Linux, with `curl`, `tar`, `as` and `ld` (macOS: `xcode-select --install`):
+
+```
+curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
+```
+
+This builds the compiler from the newest commit of `main`, puts it into `~/.bit/bin` and adds
+that folder to `PATH` (zsh, bash and fish), so afterwards you just type `bitc`. Open a new
+terminal, then:
+
+```
+bitc --version
+bitc upgrade --check      # is there a newer language?
+bitc upgrade              # install it; the old one stays as ~/.bit/bin/bitc.old
+```
+
+Set `BIT_NO_MODIFY_PATH=1` to leave your shell startup files alone, `BIT_HOME` to install
+somewhere other than `~/.bit`. Windows is not supported by the installer yet.
+
 ## Build the compiler
 
 You need the system `as` and `ld` (Command Line Tools on macOS, binutils on Linux).

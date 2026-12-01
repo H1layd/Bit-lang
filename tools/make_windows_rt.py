@@ -2062,6 +2062,19 @@ _bit_clear:                         // очистить экран (ANSI)
     pop rbp
     ret
 
+_bit_term_write:                    // rdi = строка → терминал без перевода строки, со сбросом буфера
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    lea rcx, [rip + Lrt_fmt_s]
+    mov rdx, rdi
+    call printf
+    add rsp, 32
+    xor edi, edi
+    call _w_fflush
+    pop rbp
+    ret
+
 _bit_wait:                          // rdi = миллисекунды
     push rbp
     mov rbp, rsp
@@ -5360,7 +5373,7 @@ NEWSTR = {
     "Lrt_emv": "cannot move: ", "Lrt_emk": "cannot create folder: ",
     "Lrt_edir": "cannot open folder: ", "Lrt_slash": "/",
     "Lrt_w": "wb", "Lrt_a": "ab", "Lrt_erun": "cannot run command: ",
-    "Lrt_cls": "\x1b[2J\x1b[H", "Lrt_dashdash": " -- ", "Lrt_gp": "%.*g",
+    "Lrt_cls": "\x1b[2J\x1b[H", "Lrt_fmt_s": "%s", "Lrt_dashdash": " -- ", "Lrt_gp": "%.*g",
     "Lrt_fp": "%.*f",
     "Lrt_ecode_empty": "code: empty string",
     "Lrt_echar_range": "char: character code from 0 to 1114111",
@@ -5407,6 +5420,7 @@ FOOT = FOOT_HEAD + "".join("%s: .asciz %s\n" % (k, octal(v)) for k, v in NEWSTR.
 out = CORE + GENW + "\n" + WINEXTRA + NET_WRAPPERS + "\n" + transformed + "\n" + files_asm + WINPROC + FOOT
 channel_asm = open("rt/channel/windows.s").read()
 out += "\n" + channel_asm
+out += "\n" + open("rt/window/windows.s").read()
 open("rt/x86_64-windows.s", "w").write(out)
 
 defined = set(re.findall(r"^(_[a-z_0-9]+):", CORE + GENW + WINEXTRA + NET_WRAPPERS + transformed + files_asm + WINPROC + channel_asm, re.M))

@@ -9,6 +9,7 @@
 # ═══════════════════════════════════════════════════════════════════
 
 use "backend/float_bits.bit" as ieee;
+use "version.bit" as ver;
 
 num MAXV = 9223372036854775807;
 num MINV = -9223372036854775807 - 1;
@@ -35,7 +36,7 @@ mas CAP_FN = (num);                 # лямбды с захватом: узел
 mas CAP_NAMES = (string);
 mas CAP_TYPES = (string);
 mas FNV_LABELS = (string);          # статические блоки значений функций без захвата
-mas BUILTIN_METHODS = ("abs", "accept", "add", "addr", "alive", "append", "bit_and", "bit_not", "bit_or", "bit_xor", "bytes", "ch", "char", "clear", "close", "code", "connect", "contains", "copy", "delete", "dir", "download", "each", "ends", "enter", "exists", "fetch", "file", "find", "first", "fixed", "free", "get", "grab", "has", "hex", "input", "insert", "ip", "join", "keep", "keys", "kill", "last", "leave", "len", "lines", "list", "load", "lower", "make", "maps", "max", "min", "modified", "move", "name", "num", "open", "pad", "pad_left", "paste", "path", "peer", "permissions", "pid", "ping", "pop", "post", "pow", "proc", "read", "read_only", "recv", "recv_bytes", "remove", "remove_all", "repeat", "replace", "run", "save", "scan", "send", "set", "shift_left", "shift_right", "size", "sort", "split", "sqrt", "start", "starts", "sum", "sz", "text", "trim", "udp", "upper", "values", "wait", "walk", "write");
+mas BUILTIN_METHODS = ("poll", "present", "key", "key_pressed", "key_released", "abs", "accept", "add", "addr", "alive", "append", "bit_and", "bit_not", "bit_or", "bit_xor", "bytes", "ch", "char", "clear", "close", "code", "connect", "contains", "copy", "delete", "dir", "download", "each", "ends", "enter", "exists", "fetch", "file", "find", "first", "fixed", "free", "get", "grab", "has", "hex", "input", "insert", "ip", "join", "keep", "keys", "kill", "last", "leave", "len", "lines", "list", "load", "lower", "make", "maps", "max", "min", "modified", "move", "name", "num", "open", "pad", "pad_left", "paste", "path", "peer", "permissions", "pid", "ping", "pop", "post", "pow", "proc", "read", "read_only", "recv", "recv_bytes", "remove", "remove_all", "repeat", "replace", "run", "save", "scan", "send", "set", "shift_left", "shift_right", "size", "sort", "split", "sqrt", "start", "starts", "sum", "sz", "text", "trim", "udp", "upper", "values", "wait", "walk", "write");
 
 # ───────── токены ─────────
 mas TK = (string);
@@ -333,12 +334,12 @@ fn is_kw(string w) {
         or w == "all" or w == "file" or w == "dir" or w == "bytes" or w == "proc" or w == "conn" or w == "server" or w == "do" or w == "print" or w == "if"
         or w == "else" or w == "while" or w == "for" or w == "in" or w == "return" or w == "true"
         or w == "false" or w == "and" or w == "or" or w == "not" or w == "break" or w == "next" or w == "recover"
-        or w == "pick" or w == "thread" or w == "lock" or w == "enum" or w == "mb" or w == "none" or w == "chan";
+        or w == "pick" or w == "thread" or w == "lock" or w == "enum" or w == "mb" or w == "none" or w == "chan" or w == "window";
 }
 
 fn is_type(string w) {
     return w == "num" or w == "dec" or w == "string" or w == "bool" or w == "mas" or w == "map" or w == "all"
-        or w == "file" or w == "dir" or w == "bytes" or w == "proc" or w == "conn" or w == "server" or w == "lock" or w == "mb" or w == "chan";
+        or w == "file" or w == "dir" or w == "bytes" or w == "proc" or w == "conn" or w == "server" or w == "lock" or w == "mb" or w == "chan" or w == "window";
 }
 
 fn is_base(string w) {
@@ -913,6 +914,16 @@ fn builtin_records() {
     }
     do(setl1(r, fields));
     do(RECORDS >> add(r));
+    num frame = node("record", 1); do(mset(NS, frame, "WindowFrame"));
+    mas frame_fields = (num);
+    mas frame_names = ("width", "height", "mouse_x", "mouse_y", "wheel", "left", "left_pressed", "left_released", "right", "right_pressed", "right_released", "middle", "middle_pressed", "middle_released", "resized", "close_requested", "frame");
+    num index = 0;
+    for name in frame_names {
+        num field = node("field", 1); do(mset(NS, field, name));
+        string ty = "num"; if index >= 5 and index <= 15 { do(ty >> ch("bool")); }
+        do(mset(NT, field, ty)); do(frame_fields >> add(field)); do(index >> ch(index + 1));
+    }
+    do(setl1(frame, frame_fields)); do(RECORDS >> add(frame));
 }
 
 # Parse a concrete nested type without changing generic mas/map parameters.
@@ -1665,7 +1676,7 @@ fn decl() {
                 }
                 do(mset(NM, it, "empty"));
             }
-        } else if (ty == "server" or ty == "conn" or ty == "proc") and (at(";") or at(",")) {
+        } else if (ty == "server" or ty == "conn" or ty == "proc" or ty == "window") and (at(";") or at(",")) {
             do(mset(NM, it, "empty"));
         } else if at("=") {
             do(take());
@@ -3901,6 +3912,7 @@ fn s_do(num s) {
         }
         return false;
     }
+    if t == "window" { do(window_value(e, true)); return false; }
     if is_chan(t) { do(chan_value(t, e, true)); return false; }
     if record_by_name(t) < 0 {
         do(need_linux(t, mn, line));
@@ -4726,6 +4738,7 @@ fn narrow_cmp(num l, string op, num r, mas st) {
 # ═══════════════════════ выражения: результат в x0 / rax ═══════════════════════
 
 fn to_str(string t, num line) {
+    if t == "window" { do(fail("a window cannot be printed; read its frame values", line)); }
     if is_chan(t) or (is_mas(t) and is_chan(elem(t))) { do(fail("a channel cannot be printed; receive its values first", line)); }
     if t == "none" { do(op_lstr(acc(), "none")); do(RFRESH >> ch(false)); return; }
     if is_mb(t) {
@@ -6170,6 +6183,11 @@ fn e_call(num n) {
         do(res("num"));
         return;
     }
+    if f < 0 and binding < 0 and name == "ui_window" {
+        if not IS_WINDOWS { do(fail("ui_window is available only on Windows", line)); }
+        if c1(n) != 3 { do(fail("ui_window(title, width, height) needs three values", line)); }
+        do(rt_call("_bit_window_new", false, n, "string,num,num", true, "")); do(res("window")); return;
+    }
     if f < 0 {
         string h = hint_for(name);
         if h != "" {
@@ -6665,6 +6683,10 @@ fn term_action(num e) {
         }
         if mn == "clear" {
             do(rt_call("_bit_clear", false, e, "", false, ""));
+            return;
+        }
+        if mn == "write" {
+            do(rt_call("_bit_term_write", false, e, "string", false, ""));
             return;
         }
         if mn == "wait" {
@@ -7532,7 +7554,7 @@ fn builtin_value(num e) {
             do(res("bool"));
             return;
         }
-        if mn == "clear" or mn == "wait" or mn == "exit" or mn == "go" or mn == "fail" {
+        if mn == "clear" or mn == "wait" or mn == "exit" or mn == "go" or mn == "fail" or mn == "write" {
             do(fail("{mn} is an action: do(term >> {mn}...);", line));
         }
         do(fail("term has no {mn}. Available: args, env, folder, status, signalled, error, error_code, stderr, end, pid, key", line));
@@ -8252,6 +8274,33 @@ fn map_value(string ot, num n) {
     do(RFRESH >> ch(string_ref(RT) or managed_ref(RT)));
 }
 
+fn window_value(num n, bool in_do) {
+    num line = ln(n); string mn = fs(n);
+    if not IS_WINDOWS { do(fail("window operations are available only on Windows", line)); }
+    bool action = mn == "present" or mn == "close";
+    if action != in_do { do(fail("window: use do for present/close; keep the result of alive/poll/key", line)); }
+    if mn == "alive" or mn == "poll" or mn == "close" {
+        if c1(n) != 0 { do(fail("{mn} is written without arguments", line)); }
+        do(op_acc_to(0)); do(op_imm(pr(1), source_line(line))); do(op_call("_bit_window_" + mn));
+        if mn == "alive" { do(res("bool")); }
+        else if mn == "poll" { do(res("WindowFrame")); do(RFRESH >> ch(true)); }
+        else { do(res("void")); }
+        return;
+    }
+    if mn == "present" {
+        if c1(n) != 1 { do(fail("present(bytes) needs one frame buffer", line)); }
+        do(rt_call("_bit_window_present", true, n, "bytes", true, "")); do(res("void")); return;
+    }
+    if mn == "key" or mn == "key_pressed" or mn == "key_released" {
+        if c1(n) != 1 { do(fail("{mn}(code) needs one virtual key code", line)); }
+        num receiver = slot(); do(op_st(acc(), receiver));
+        do(expr(arg(n, 0))); do(coerce(RT, "num", line, "key code")); do(op_acc_to(1)); do(op_ld(pr(0), receiver));
+        num mode = 0; if mn == "key_pressed" { do(mode >> ch(1)); } else if mn == "key_released" { do(mode >> ch(2)); }
+        do(op_imm(pr(2), mode)); do(op_imm(pr(3), source_line(line))); do(op_call("_bit_window_key")); do(res("bool")); return;
+    }
+    do(fail("window supports alive, poll, key, key_pressed, key_released, present and close", line));
+}
+
 fn chan_value(string ot, num n, bool in_do) {
     string mn = fs(n); num line = ln(n); string inner = chan_inner(ot);
     if mn != "send" and mn != "recv" and mn != "close" { do(fail("chan supports send(value), recv and close", line)); }
@@ -8326,6 +8375,7 @@ fn e_pipe(num n, bool in_do) {
         do(call_user(um, fs(um), line, n, 1));
         return;
     }
+    if ot == "window" { do(window_value(n, in_do)); return; }
     if is_chan(ot) { do(chan_value(ot, n, in_do)); return; }
     if is_mb(ot) { do(mb_value(ot, n)); return; }
     num record_id = record_by_name(ot);
@@ -9129,7 +9179,7 @@ fn init_globals() {
             if fn_by_name(name) >= 0 {
                 do(fail("{name} is already a function name", ln(it)));
             }
-            bool deferred = fm(it) == "empty" and (ft(it) == "server" or ft(it) == "conn" or ft(it) == "proc");
+            bool deferred = fm(it) == "empty" and (ft(it) == "server" or ft(it) == "conn" or ft(it) == "proc" or ft(it) == "window");
             if (fm(it) == "empty" and not deferred) or fm(it) == "input" {
                 do(fail("a global variable needs a value right away: num x = 0;", ln(it)));
             }
@@ -9173,7 +9223,7 @@ fn check_fns() {
 
 fn plain(string t) {
     return is_base(t) or t == "file" or t == "dir" or t == "bytes" or t == "proc" or t == "conn"
-        or t == "server" or record_by_name(t) >= 0 or enum_by_name(t) >= 0 or is_mb(t) or is_chan(t);
+        or t == "server" or t == "window" or record_by_name(t) >= 0 or enum_by_name(t) >= 0 or is_mb(t) or is_chan(t);
 }
 
 fn assemble() {
@@ -9701,7 +9751,86 @@ fn nib_pkg_deps(string where) {
 }
 
 # скачать пакет из строки lock в кэш, если его там ещё нет; вернуть папку пакета
-fn nib_install(mas lk) {
+# progress of a package download: [#######-------------]
+fn nib_bar_n(num full) {
+    string bar = "";
+    num i = 0;
+    while i < 20 {
+        if i < full {
+            do(bar >> ch(bar + "#"));
+        } else {
+            do(bar >> ch(bar + "-"));
+        }
+        do(i >> ch(i + 1));
+    }
+    return "[" + bar + "]";
+}
+
+fn nib_bar(num done, num total) {
+    num full = 0;
+    if total > 0 {
+        do(full >> ch(done * 20 / total));
+    }
+    return nib_bar_n(full);
+}
+
+# Animation only on a real terminal: TERM is set and not "dumb", CI and BIT_PLAIN are empty.
+# Windows consoles do not set TERM, so they get the plain lines.
+fn nib_fancy() {
+    string t = term >> env("TERM");
+    string ci = term >> env("CI");
+    string plain = term >> env("BIT_PLAIN");
+    return t != "" and t != "dumb" and ci == "" and plain == "";
+}
+
+fn nib_color() {
+    string nc = term >> env("NO_COLOR");
+    return nc == "";
+}
+
+fn nib_spin(num k) {
+    num r = k % 4;
+    if r == 0 {
+        return "|";
+    }
+    if r == 1 {
+        return "/";
+    }
+    if r == 2 {
+        return "-";
+    }
+    return "\\";
+}
+
+# one line of the download display; mark is a spinner frame or "ok"
+fn nib_row(string name, string version, num full, num got, num count, string f, string tail, string mark) {
+    return "  {mark} {name} {version} {nib_bar_n(full)} {got}/{count} {f} {tail}";
+}
+
+# draw the line in place: return to the line start, print the row, erase what is left of the old one
+fn nib_draw(string row, bool green) {
+    string e = 27 >> char;
+    string out = "\r" + row;
+    if green and nib_color() {
+        do(out >> ch("\r" + e + "[32m" + row + e + "[0m"));
+    }
+    do(term >> write(out + e + "[K"));
+}
+
+fn nib_bytes(num n) {
+    if n < 1024 {
+        return "{n} B";
+    }
+    if n >= 1048576 {
+        num tenth_mb = (n % 1048576) * 10 / 1048576;
+        return "{n / 1048576}.{tenth_mb} MB";
+    }
+    num tenth = (n % 1024) * 10 / 1024;
+    return "{n / 1024}.{tenth} KB";
+}
+
+# show: print one progress line per downloaded file (bitc add and update only)
+fn nib_install(mas lk, bool show) {
     string name = lk >> get(0, "");
     string version = lk >> get(1, "");
     string source = lk >> get(2, "");
@@ -9762,6 +9891,8 @@ fn nib_install(mas lk) {
     if not has_entry {
         do(files >> add(entry));
     }
+    num got = 0;
+    num count = files >> sz;
     for f in files {
         if not nib_rel_ok(f) {
             do(stop("bad file name «{f}» in bit.pkg of package {name}"));
@@ -9769,6 +9900,17 @@ fn nib_install(mas lk) {
         string src = nib_source_file(source, sha, path, f);
         string dst = where + "/" + f;
         dir parent = source_folder(dst);
+        bool visible = show and nib_remote(src);
+        bool fancy = visible and nib_fancy();
+        num from = 0;
+        num upto = 0;
+        if count > 0 {
+            do(from >> ch(got * 20 / count));
+            do(upto >> ch((got + 1) * 20 / count));
+        }
+        if fancy {
+            do(nib_draw(nib_row(name, version, from, got, count, f, "...", "|"), false));
+        }
         recover {
             do(parent >> make);
             if nib_remote(src) {
@@ -9778,7 +9920,28 @@ fn nib_install(mas lk) {
                 do(sf >> copy(dst));
             }
         } else {
+            if fancy {
+                print("");
+            }
             do(stop("cannot get {f} of package {name} {version}: {term >> error}"));
+        }
+        do(got >> ch(got + 1));
+        if visible {
+            file made = dst;
+            string size = nib_bytes(made >> sz);
+            if fancy {
+                num k = 1;
+                while k <= 6 {
+                    num fill = from + (upto - from) * k / 6;
+                    do(nib_draw(nib_row(name, version, fill, got - 1, count, f, "...", nib_spin(k)), false));
+                    do(term >> wait(25));
+                    do(k >> ch(k + 1));
+                }
+                do(nib_draw(nib_row(name, version, upto, got, count, f, size, "ok"), true));
+                print("");
+            } else {
+                print("{name} {version} {nib_bar(got, count)} {got}/{count} {f} ({size})");
+            }
         }
     }
     file pkg = where + "/bit.pkg";
@@ -9839,7 +10002,7 @@ fn nib_resolve(mas deps, mas old, string refresh) {
             }
             do(names >> add(name));
             do(chosen >> add(line));
-            string where = nib_install(nib_words(line));
+            string where = nib_install(nib_words(line), true);
             for dep in nib_pkg_deps(where) {
                 mas dw = nib_words(dep);
                 do(qname >> add(dw >> get(0, "")));
@@ -9991,7 +10154,7 @@ fn nib_use_path(string pkg, num line) {
     for entry in nib_file_lines(root + "bit.lock") {
         mas w = nib_words(entry);
         if w >> get(0, "") == pkg {
-            string where = nib_install(w);
+            string where = nib_install(w, false);
             string main = nib_pkg_field(where, "entry", "lib.bit");
             if not nib_rel_ok(main) {
                 do(fail("bad main file {main} in package {pkg}", line));
@@ -10014,6 +10177,9 @@ fn usage() {
     print("  bitc remove name          remove a package");
     print("  bitc update [name]        update packages to newer matching versions");
     print("  bitc search [text]        find packages in the index");
+    print("");
+    print("  bitc --version            which version of the language this is");
+    print("  bitc upgrade [--check]    install the newest bit from GitHub (--check only looks)");
     print("");
     print("  --arch arm64|x86_64   processor (default: this computer)");
     print("  --os macos|linux|windows  system (windows needs mingw-w64)");
@@ -10157,9 +10323,218 @@ fn link(string asm, string exe, string arch, string d) {
     }
 }
 
+# ═══════════════ language upgrade: bitc upgrade ═══════════════
+# The newest language is the last commit of main on GitHub. The sources come as one archive
+# of that commit, are built with bootstrap.sh and installed into ~/.bit/bin/bitc (the previous
+# one stays as bitc.old). BIT_UPGRADE_SOURCE (a folder with «latest» and «<commit>.tar.gz»)
+# replaces GitHub; install.sh follows the same layout.
+
+fn lang_repo() {
+    return "H1layd/Bit-lang";
+}
+
+fn lang_short(string sha) {
+    return sha >> bytes >> text(0, 7);
+}
+
+fn lang_latest() {
+    string src = term >> env("BIT_UPGRADE_SOURCE");
+    string text = "";
+    if src != "" {
+        do(text >> ch(nib_get(src + "/latest", "BIT_UPGRADE_SOURCE has no file named latest")));
+    } else {
+        do(text >> ch(nib_get("https://api.github.com/repos/" + lang_repo() + "/commits/main", "cannot ask GitHub for the newest version")));
+    }
+    string found = trim(text);
+    if not nib_sha_ok(found) {
+        do(found >> ch(""));
+        mas parts = split(text, 34);
+        num i = 0;
+        while i + 2 < parts >> sz and found == "" {
+            if parts >> get(i, "") == "sha" and nib_sha_ok(parts >> get(i + 2, "")) {
+                do(found >> ch(parts >> get(i + 2, "")));
+            }
+            do(i >> ch(i + 1));
+        }
+    }
+    if not nib_sha_ok(found) {
+        do(stop("cannot read the newest version from GitHub (too many requests? try again later)"));
+    }
+    return found;
+}
+
+# one line per finished step; on a terminal the bar fills in place
+fn lang_say(string tag, num step, num total, string what, string tail) {
+    if nib_fancy() {
+        num from = (step - 1) * 20 / total;
+        num upto = step * 20 / total;
+        num k = 1;
+        while k <= 6 {
+            num fill = from + (upto - from) * k / 6;
+            do(nib_draw(nib_row("bitc", tag, fill, step - 1, total, what, "...", nib_spin(k)), false));
+            do(term >> wait(25));
+            do(k >> ch(k + 1));
+        }
+        do(nib_draw(nib_row("bitc", tag, upto, step, total, what, tail, "ok"), true));
+        print("");
+    } else {
+        print("bitc {tag} {nib_bar(step, total)} {step}/{total} {what} {tail}");
+    }
+}
+
+# before a long step: the line is already on screen while the work runs
+fn lang_busy(string tag, num step, num total, string what) {
+    if nib_fancy() {
+        do(nib_draw(nib_row("bitc", tag, (step - 1) * 20 / total, step - 1, total, what, "...", "|"), false));
+    }
+}
+
+fn lang_fail(string msg, string work) {
+    if nib_fancy() {
+        print("");
+    }
+    dir w = work;
+    if w >> exists {
+        do(w >> remove_all);
+    }
+    do(stop(msg));
+}
+
+fn lang_upgrade(mas args) {
+    if _bitc_host_os() == "windows" {
+        do(stop("bitc upgrade does not work on Windows yet"));
+    }
+    bool check = false;
+    bool force = false;
+    num k = 1;
+    while k < args >> sz {
+        string a = args >> get(k, "");
+        if a == "--check" {
+            do(check >> ch(true));
+        } else if a == "--force" {
+            do(force >> ch(true));
+        } else {
+            do(stop("bitc upgrade [--check] [--force]"));
+        }
+        do(k >> ch(k + 1));
+    }
+    string mine = ver.build();
+    string latest = lang_latest();
+    string tag = lang_short(latest);
+    if check {
+        print("this bitc: {mine}");
+        print("newest:    {latest}");
+        if mine == latest {
+            print("up to date");
+        } else {
+            print("a newer version exists — run: bitc upgrade");
+        }
+        return;
+    }
+    if mine == latest and not force {
+        print("bitc {tag} is already the newest");
+        return;
+    }
+    string home = nib_home();
+    string work = home + "/lang/build-" + tag;
+    string tree = work + "/tree";
+    dir w = work;
+    recover {
+        if w >> exists {
+            do(w >> remove_all);
+        }
+        dir t = tree;
+        do(t >> make);
+    } else {
+        do(stop("cannot create {work}: {term >> error}"));
+    }
+    num total = 4;
+    string tgz = work + "/source.tar.gz";
+
+    do(lang_busy(tag, 1, total, "download"));
+    string src = term >> env("BIT_UPGRADE_SOURCE");
+    recover {
+        if src != "" {
+            file f = src + "/" + latest + ".tar.gz";
+            do(f >> copy(tgz));
+        } else {
+            string url = "https://codeload.github.com/" + lang_repo() + "/tar.gz/" + latest;
+            do(url >> download(tgz));
+        }
+    } else {
+        do(lang_fail("cannot download the sources of {tag}: {term >> error}", work));
+    }
+    file got = tgz;
+    do(lang_say(tag, 1, total, "download", nib_bytes(got >> sz)));
+
+    do(lang_busy(tag, 2, total, "unpack"));
+    mas untar = ("tar", "-xzf", tgz, "-C", tree, "--strip-components=1");
+    string ur = run_tool(untar);
+    if term >> status != 0 {
+        do(lang_fail("cannot unpack the sources:\n{ur}", work));
+    }
+    file stamp = tree + "/version.bit";
+    do(stamp >> write("fn build() {{\n    return '{latest}';\n}}\n"));
+    do(lang_say(tag, 2, total, "unpack", ""));
+
+    do(lang_busy(tag, 3, total, "build (about 30 s)"));
+    mas make_it = ("sh", tree + "/bootstrap.sh");
+    string br = run_tool(make_it);
+    if term >> status != 0 {
+        do(lang_fail("the new compiler did not build, the installed one is untouched:\n{br}", work));
+    }
+    mas smoke = (tree + "/bitc", "--version");
+    string sr = run_tool(smoke);
+    if term >> status != 0 or not nib_has(sr, tag) {
+        do(lang_fail("the new compiler built but does not report its version, the installed one is untouched:\n{sr}", work));
+    }
+    do(lang_say(tag, 3, total, "build", ""));
+
+    do(lang_busy(tag, 4, total, "install"));
+    string bin = home + "/bin";
+    recover {
+        dir b = bin;
+        do(b >> make);
+        file built = tree + "/bitc";
+        string fresh = bin + "/bitc.new";
+        do(built >> copy(fresh));
+        mas mode = ("chmod", "755", fresh);
+        do(run_tool(mode));
+        file now = bin + "/bitc";
+        if now >> exists {
+            do(now >> move(bin + "/bitc.old"));
+        }
+        file newest = fresh;
+        do(newest >> move(bin + "/bitc"));
+        do(w >> remove_all);
+    } else {
+        do(lang_fail("cannot install into {bin}: {term >> error}", work));
+    }
+    do(lang_say(tag, 4, total, "install", bin + "/bitc"));
+    string on_path = term >> env("PATH");
+    if not nib_has(on_path, bin) {
+        print("{bin} is not in your PATH yet — run install.sh, or add this line to your shell startup file:");
+        print("  export PATH=\"{bin}:$PATH\"");
+    }
+    print("bitc is now {latest}");
+}
+
 host {
     mas args = term >> args;
     string cmd = args >> get(0, "");
+    if cmd == "--version" or cmd == "version" {
+        string built = ver.build();
+        if built == "dev" {
+            print("bitc development build");
+        } else {
+            print("bitc {lang_short(built)} ({built})");
+        }
+        return;
+    }
+    if cmd == "upgrade" {
+        do(lang_upgrade(args));
+        return;
+    }
     if cmd == "add" or cmd == "remove" or cmd == "update" or cmd == "search" {
         do(nib_cli(args));
         return;
@@ -15385,6 +15760,20 @@ fn rt_arm(mas o) {
     do(o >> add("    ldp x29, x30, [sp], #16"));
     do(o >> add("    ret"));
     do(o >> add(""));
+    do(o >> add("_bit_term_write:                    // x0 = string -> terminal, no newline, flushed"));
+    do(o >> add("    stp x29, x30, [sp, #-16]!"));
+    do(o >> add("    mov x29, sp"));
+    do(o >> add("    sub sp, sp, #16"));
+    do(o >> add("    str x0, [sp]"));
+    do(o >> add("    adrp x0, Lrt_fmt_s@PAGE"));
+    do(o >> add("    add x0, x0, Lrt_fmt_s@PAGEOFF"));
+    do(o >> add("    bl _printf"));
+    do(o >> add("    add sp, sp, #16"));
+    do(o >> add("    mov x0, #0"));
+    do(o >> add("    bl _fflush"));
+    do(o >> add("    ldp x29, x30, [sp], #16"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
     do(o >> add("_bit_wait:                          // x0 = milliseconds"));
     do(o >> add("    stp x29, x30, [sp, #-16]!"));
     do(o >> add("    mov x29, sp"));
@@ -18287,6 +18676,7 @@ fn rt_arm(mas o) {
     do(o >> add("Lrt_mespawn: .asciz \"cannot start: \""));
     do(o >> add("Lrt_mekill: .asciz \"cannot stop process \""));
     do(o >> add("Lrt_cls: .asciz \"\\033[2J\\033[H\""));
+    do(o >> add("Lrt_fmt_s: .asciz \"%s\""));
     do(o >> add("Lrt_memsize: .asciz \"hw.memsize\""));
     do(o >> add("Lrt_eopen: .asciz \"cannot open file: \""));
     do(o >> add("Lrt_ewrite: .asciz \"cannot write to file: \""));
@@ -25210,6 +25600,18 @@ fn rt_x86(mas o) {
     do(o >> add("    pop rbp"));
     do(o >> add("    ret"));
     do(o >> add(""));
+    do(o >> add("_bit_term_write:                    // rdi = string -> terminal, no newline, flushed"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    mov rsi, rdi"));
+    do(o >> add("    lea rdi, [rip + Lrt_fmt_s]"));
+    do(o >> add("    xor eax, eax"));
+    do(o >> add("    call _printf"));
+    do(o >> add("    xor edi, edi"));
+    do(o >> add("    call _fflush"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
     do(o >> add("_bit_wait:                          // rdi = milliseconds"));
     do(o >> add("    push rbp"));
     do(o >> add("    mov rbp, rsp"));
@@ -28310,6 +28712,7 @@ fn rt_x86(mas o) {
     do(o >> add("Lrt_mespawn: .asciz \"cannot start: \""));
     do(o >> add("Lrt_mekill: .asciz \"cannot stop process \""));
     do(o >> add("Lrt_cls: .asciz \"\\033[2J\\033[H\""));
+    do(o >> add("Lrt_fmt_s: .asciz \"%s\""));
     do(o >> add("Lrt_memsize: .asciz \"hw.memsize\""));
     do(o >> add("Lrt_eopen: .asciz \"cannot open file: \""));
     do(o >> add("Lrt_ewrite: .asciz \"cannot write to file: \""));
@@ -34944,6 +35347,18 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    pop rbp"));
     do(o >> add("    ret"));
     do(o >> add(""));
+    do(o >> add("_bit_term_write:                    # rdi = string -> terminal, no newline, flushed"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    mov rsi, rdi"));
+    do(o >> add("    lea rdi, [rip + Lrt_fmt_s]"));
+    do(o >> add("    xor eax, eax"));
+    do(o >> add("    call printf@PLT"));
+    do(o >> add("    xor edi, edi"));
+    do(o >> add("    call fflush@PLT"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
     do(o >> add("_bit_wait:                          # rdi = milliseconds"));
     do(o >> add("    push rbp"));
     do(o >> add("    mov rbp, rsp"));
@@ -38605,6 +39020,7 @@ fn rt_x86_linux(mas o) {
     do(o >> add("Lrt_mespawn: .asciz \"cannot start: \""));
     do(o >> add("Lrt_mekill: .asciz \"cannot stop process \""));
     do(o >> add("Lrt_cls: .asciz \"\\033[2J\\033[H\""));
+    do(o >> add("Lrt_fmt_s: .asciz \"%s\""));
     do(o >> add("Lrt_memsize: .asciz \"hw.memsize\""));
     do(o >> add("Lrt_eopen: .asciz \"cannot open file: \""));
     do(o >> add("Lrt_ewrite: .asciz \"cannot write to file: \""));
@@ -42054,6 +42470,19 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    mov rbp, rsp"));
     do(o >> add("    sub rsp, 32"));
     do(o >> add("    lea rcx, [rip + Lrt_cls]"));
+    do(o >> add("    call printf"));
+    do(o >> add("    add rsp, 32"));
+    do(o >> add("    xor edi, edi"));
+    do(o >> add("    call _w_fflush"));
+    do(o >> add("    pop rbp"));
+    do(o >> add("    ret"));
+    do(o >> add(""));
+    do(o >> add("_bit_term_write:                    // rdi = строка → терминал без перевода строки, со сбросом буфера"));
+    do(o >> add("    push rbp"));
+    do(o >> add("    mov rbp, rsp"));
+    do(o >> add("    sub rsp, 32"));
+    do(o >> add("    lea rcx, [rip + Lrt_fmt_s]"));
+    do(o >> add("    mov rdx, rdi"));
     do(o >> add("    call printf"));
     do(o >> add("    add rsp, 32"));
     do(o >> add("    xor edi, edi"));
@@ -50654,6 +51083,7 @@ fn rt_x86_windows(mas o) {
     do(o >> add("Lrt_a: .asciz \"ab\""));
     do(o >> add("Lrt_erun: .asciz \"cannot run command: \""));
     do(o >> add("Lrt_cls: .asciz \"\\033[2J\\033[H\""));
+    do(o >> add("Lrt_fmt_s: .asciz \"%s\""));
     do(o >> add("Lrt_dashdash: .asciz \" -- \""));
     do(o >> add("Lrt_gp: .asciz \"%.*g\""));
     do(o >> add("Lrt_fp: .asciz \"%.*f\""));
@@ -51074,5 +51504,1673 @@ fn rt_x86_windows(mas o) {
     do(o >> add(".Lbit_chan_tmp5:"));
     do(o >> add(".Lbit_chan_tmp1:"));
     do(o >> add("	.p2align	2, 0x0"));
+    do(o >> add(".text"));
+    do(o >> add(""));
+    do(o >> add("# Generated by tools/make_windows_window.py; do not edit."));
+    do(o >> add("	.text"));
+    do(o >> add("	.def	\"size_of\";	.scl	3;	.type	32;	.endef"));
+    do(o >> add("\"size_of\":"));
+    do(o >> add("	push	rdi"));
+    do(o >> add("	push	rsi"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	sub	rsp, 48"));
+    do(o >> add("	mov	rbx, rcx"));
+    do(o >> add("	mov	rdi, rdx"));
+    do(o >> add("	mov	rsi, r8"));
+    do(o >> add("	lea	rdx, 32[rsp]"));
+    do(o >> add("	mov	rcx, QWORD PTR [rcx]"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip]]"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	je	.Lbit_window_9"));
+    do(o >> add("	mov	rcx, QWORD PTR [rbx]"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+8]]"));
+    do(o >> add("	mov	edx, eax"));
+    do(o >> add("	mov	eax, 0"));
+    do(o >> add("	test	edx, edx"));
+    do(o >> add("	jne	.Lbit_window_4"));
+    do(o >> add("	mov	eax, DWORD PTR 40[rsp]"));
+    do(o >> add("	sub	eax, DWORD PTR 32[rsp]"));
+    do(o >> add(".Lbit_window_4:"));
+    do(o >> add("	mov	DWORD PTR [rdi], eax"));
+    do(o >> add("	mov	rcx, QWORD PTR [rbx]"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+8]]"));
+    do(o >> add("	mov	edx, eax"));
+    do(o >> add("	mov	eax, 0"));
+    do(o >> add("	test	edx, edx"));
+    do(o >> add("	jne	.Lbit_window_5"));
+    do(o >> add("	mov	eax, DWORD PTR 44[rsp]"));
+    do(o >> add("	sub	eax, DWORD PTR 36[rsp]"));
+    do(o >> add(".Lbit_window_5:"));
+    do(o >> add("	mov	DWORD PTR [rsi], eax"));
+    do(o >> add(".Lbit_window_1:"));
+    do(o >> add("	add	rsp, 48"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	rsi"));
+    do(o >> add("	pop	rdi"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_9:"));
+    do(o >> add("	mov	DWORD PTR [rsi], 0"));
+    do(o >> add("	mov	DWORD PTR [rdi], 0"));
+    do(o >> add("	jmp	.Lbit_window_1"));
+    do(o >> add("	.def	\"draw\";	.scl	3;	.type	32;	.endef"));
+    do(o >> add("\"draw\":"));
+    do(o >> add("	sub	rsp, 152"));
+    do(o >> add("	lea	rax, 96[rsp]"));
+    do(o >> add("	pxor	xmm0, xmm0"));
+    do(o >> add("	movaps	XMMWORD PTR 112[rsp], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 124[rsp], xmm0"));
+    do(o >> add("	mov	DWORD PTR 96[rsp], 40"));
+    do(o >> add("	mov	DWORD PTR 100[rsp], edx"));
+    do(o >> add("	mov	r10d, r8d"));
+    do(o >> add("	neg	r10d"));
+    do(o >> add("	mov	DWORD PTR 104[rsp], r10d"));
+    do(o >> add("	mov	WORD PTR 108[rsp], 1"));
+    do(o >> add("	mov	WORD PTR 110[rsp], 32"));
+    do(o >> add("	mov	DWORD PTR 88[rsp], 0"));
+    do(o >> add("	mov	QWORD PTR 80[rsp], rax"));
+    do(o >> add("	mov	QWORD PTR 72[rsp], r9"));
+    do(o >> add("	mov	DWORD PTR 64[rsp], r8d"));
+    do(o >> add("	mov	DWORD PTR 56[rsp], 0"));
+    do(o >> add("	mov	DWORD PTR 48[rsp], 0"));
+    do(o >> add("	mov	DWORD PTR 40[rsp], 0"));
+    do(o >> add("	mov	DWORD PTR 32[rsp], r8d"));
+    do(o >> add("	mov	r9d, edx"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	mov	edx, 0"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+184]]"));
+    do(o >> add("	add	rsp, 152"));
+    do(o >> add("	ret"));
+    do(o >> add("	.def	\"repaint\";	.scl	3;	.type	32;	.endef"));
+    do(o >> add("\"repaint\":"));
+    do(o >> add("	lea	rsp, -88[rsp]"));
+    do(o >> add("	mov	QWORD PTR 72[rsp], rbx"));
+    do(o >> add("	mov	rbx, rcx"));
+    do(o >> add("	mov	QWORD PTR 104[rsp], rdx"));
+    do(o >> add("	lea	rdx, 60[rsp]"));
+    do(o >> add("	lea	r8, 56[rsp]"));
+    do(o >> add("	call	\"size_of\""));
+    do(o >> add("	mov	r9, QWORD PTR 1624[rbx]"));
+    do(o >> add("	test	r9, r9"));
+    do(o >> add("	je	.Lbit_window_13"));
+    do(o >> add("	mov	edx, DWORD PTR 60[rsp]"));
+    do(o >> add("	cmp	DWORD PTR 1640[rbx], edx"));
+    do(o >> add("	je	.Lbit_window_16"));
+    do(o >> add(".Lbit_window_13:"));
+    do(o >> add("	mov	QWORD PTR 80[rsp], rsi"));
+    do(o >> add("	lea	rsi, 32[rsp]"));
+    do(o >> add("	mov	rcx, QWORD PTR [rbx]"));
+    do(o >> add("	mov	rdx, rsi"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip]]"));
+    do(o >> add("	mov	rbx, QWORD PTR \"api\"[rip+16]"));
+    do(o >> add("	mov	ecx, 4"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+192]]"));
+    do(o >> add("	mov	r8, rax"));
+    do(o >> add("	mov	rdx, rsi"));
+    do(o >> add("	mov	rcx, QWORD PTR 104[rsp]"));
+    do(o >> add("	call	rbx"));
+    do(o >> add("	mov	rsi, QWORD PTR 80[rsp]"));
+    do(o >> add(".Lbit_window_12:"));
+    do(o >> add("	mov	rbx, QWORD PTR 72[rsp]"));
+    do(o >> add("	lea	rsp, 88[rsp]"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_16:"));
+    do(o >> add("	mov	r8d, DWORD PTR 56[rsp]"));
+    do(o >> add("	cmp	DWORD PTR 1644[rbx], r8d"));
+    do(o >> add("	jne	.Lbit_window_13"));
+    do(o >> add("	mov	rcx, QWORD PTR 104[rsp]"));
+    do(o >> add("	call	\"draw\""));
+    do(o >> add("	jmp	.Lbit_window_12"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C0:"));
+    do(o >> add("	.ascii \"window operation must run on its creator thread\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C1:"));
+    do(o >> add("	.ascii \"window is closed or its token is stale\\0\""));
+    do(o >> add("	.text"));
+    do(o >> add("	.def	\"lookup\";	.scl	3;	.type	32;	.endef"));
+    do(o >> add("\"lookup\":"));
+    do(o >> add("	push	rdi"));
+    do(o >> add("	push	rsi"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	sub	rsp, 192"));
+    do(o >> add("	movaps	XMMWORD PTR 32[rsp], xmm6"));
+    do(o >> add("	movaps	XMMWORD PTR 48[rsp], xmm7"));
+    do(o >> add("	movaps	XMMWORD PTR 64[rsp], xmm8"));
+    do(o >> add("	movaps	XMMWORD PTR 80[rsp], xmm9"));
+    do(o >> add("	movaps	XMMWORD PTR 96[rsp], xmm10"));
+    do(o >> add("	movaps	XMMWORD PTR 112[rsp], xmm11"));
+    do(o >> add("	movaps	XMMWORD PTR 128[rsp], xmm12"));
+    do(o >> add("	movaps	XMMWORD PTR 144[rsp], xmm13"));
+    do(o >> add("	movaps	XMMWORD PTR 160[rsp], xmm14"));
+    do(o >> add("	movaps	XMMWORD PTR 176[rsp], xmm15"));
+    do(o >> add("	mov	QWORD PTR 224[rsp], rcx"));
+    do(o >> add("	mov	QWORD PTR 232[rsp], rdx"));
+    do(o >> add("	mov	DWORD PTR 240[rsp], r8d"));
+    do(o >> add("	mov	ebx, DWORD PTR 224[rsp]"));
+    do(o >> add("	call	_bit_lock"));
+    do(o >> add("	test	rbx, rbx"));
+    do(o >> add("	je	.Lbit_window_18"));
+    do(o >> add("	cmp	QWORD PTR \"slot_count\"[rip], rbx"));
+    do(o >> add("	jb	.Lbit_window_18"));
+    do(o >> add("	sub	rbx, 1"));
+    do(o >> add("	sal	rbx, 4"));
+    do(o >> add("	add	rbx, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	mov	rax, QWORD PTR 224[rsp]"));
+    do(o >> add("	shr	rax, 32"));
+    do(o >> add("	cmp	DWORD PTR 8[rbx], eax"));
+    do(o >> add("	jne	.Lbit_window_18"));
+    do(o >> add("	mov	rbx, QWORD PTR [rbx]"));
+    do(o >> add("	test	rbx, rbx"));
+    do(o >> add("	je	.Lbit_window_18"));
+    do(o >> add("	mov	esi, DWORD PTR 8[rbx]"));
+    do(o >> add("	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]"));
+    do(o >> add("	cmp	esi, eax"));
+    do(o >> add("	jne	.Lbit_window_23"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	jmp	.Lbit_window_17"));
+    do(o >> add(".Lbit_window_23:"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	mov	rsi, QWORD PTR 232[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C0[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_18:"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	cmp	DWORD PTR 240[rsp], 0"));
+    do(o >> add("	je	.Lbit_window_24"));
+    do(o >> add("	mov	ebx, 0"));
+    do(o >> add(".Lbit_window_17:"));
+    do(o >> add("	mov	rax, rbx"));
+    do(o >> add("	movaps	xmm6, XMMWORD PTR 32[rsp]"));
+    do(o >> add("	movaps	xmm7, XMMWORD PTR 48[rsp]"));
+    do(o >> add("	movaps	xmm8, XMMWORD PTR 64[rsp]"));
+    do(o >> add("	movaps	xmm9, XMMWORD PTR 80[rsp]"));
+    do(o >> add("	movaps	xmm10, XMMWORD PTR 96[rsp]"));
+    do(o >> add("	movaps	xmm11, XMMWORD PTR 112[rsp]"));
+    do(o >> add("	movaps	xmm12, XMMWORD PTR 128[rsp]"));
+    do(o >> add("	movaps	xmm13, XMMWORD PTR 144[rsp]"));
+    do(o >> add("	movaps	xmm14, XMMWORD PTR 160[rsp]"));
+    do(o >> add("	movaps	xmm15, XMMWORD PTR 176[rsp]"));
+    do(o >> add("	add	rsp, 192"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	rsi"));
+    do(o >> add("	pop	rdi"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_24:"));
+    do(o >> add("	mov	rsi, QWORD PTR 232[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C1[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add("	.align 2"));
+    do(o >> add(".Lbit_window_C2:"));
+    do(o >> add("	.ascii \"u\\0s\\0e\\0r\\0\""));
+    do(o >> add("	.ascii \"3\\0\""));
+    do(o >> add("	.ascii \"2\\0.\\0d\\0l\\0l\\0\\0\\0\""));
+    do(o >> add("	.align 2"));
+    do(o >> add(".Lbit_window_C3:"));
+    do(o >> add("	.ascii \"g\\0d\\0i\\0\""));
+    do(o >> add("	.ascii \"3\\0\""));
+    do(o >> add("	.ascii \"2\\0.\\0d\\0l\\0l\\0\\0\\0\""));
+    do(o >> add(".Lbit_window_C4:"));
+    do(o >> add("	.ascii \"GetClientRect\\0\""));
+    do(o >> add(".Lbit_window_C5:"));
+    do(o >> add("	.ascii \"IsIconic\\0\""));
+    do(o >> add(".Lbit_window_C6:"));
+    do(o >> add("	.ascii \"FillRect\\0\""));
+    do(o >> add(".Lbit_window_C7:"));
+    do(o >> add("	.ascii \"GetWindowLongPtrW\\0\""));
+    do(o >> add(".Lbit_window_C8:"));
+    do(o >> add("	.ascii \"SetWindowLongPtrW\\0\""));
+    do(o >> add(".Lbit_window_C9:"));
+    do(o >> add("	.ascii \"DefWindowProcW\\0\""));
+    do(o >> add(".Lbit_window_C10:"));
+    do(o >> add("	.ascii \"SetCapture\\0\""));
+    do(o >> add(".Lbit_window_C11:"));
+    do(o >> add("	.ascii \"ReleaseCapture\\0\""));
+    do(o >> add(".Lbit_window_C12:"));
+    do(o >> add("	.ascii \"BeginPaint\\0\""));
+    do(o >> add(".Lbit_window_C13:"));
+    do(o >> add("	.ascii \"EndPaint\\0\""));
+    do(o >> add(".Lbit_window_C14:"));
+    do(o >> add("	.ascii \"RegisterClassExW\\0\""));
+    do(o >> add(".Lbit_window_C15:"));
+    do(o >> add("	.ascii \"LoadCursorW\\0\""));
+    do(o >> add(".Lbit_window_C16:"));
+    do(o >> add("	.ascii \"AdjustWindowRectEx\\0\""));
+    do(o >> add(".Lbit_window_C17:"));
+    do(o >> add("	.ascii \"CreateWindowExW\\0\""));
+    do(o >> add(".Lbit_window_C18:"));
+    do(o >> add("	.ascii \"ShowWindow\\0\""));
+    do(o >> add(".Lbit_window_C19:"));
+    do(o >> add("	.ascii \"UpdateWindow\\0\""));
+    do(o >> add(".Lbit_window_C20:"));
+    do(o >> add("	.ascii \"PeekMessageW\\0\""));
+    do(o >> add(".Lbit_window_C21:"));
+    do(o >> add("	.ascii \"TranslateMessage\\0\""));
+    do(o >> add(".Lbit_window_C22:"));
+    do(o >> add("	.ascii \"DispatchMessageW\\0\""));
+    do(o >> add(".Lbit_window_C23:"));
+    do(o >> add("	.ascii \"SetThreadDpiAwarenessContext\\0\""));
+    do(o >> add(".Lbit_window_C24:"));
+    do(o >> add("	.ascii \"GetDC\\0\""));
+    do(o >> add(".Lbit_window_C25:"));
+    do(o >> add("	.ascii \"ReleaseDC\\0\""));
+    do(o >> add(".Lbit_window_C26:"));
+    do(o >> add("	.ascii \"DestroyWindow\\0\""));
+    do(o >> add(".Lbit_window_C27:"));
+    do(o >> add("	.ascii \"SetDIBitsToDevice\\0\""));
+    do(o >> add(".Lbit_window_C28:"));
+    do(o >> add("	.ascii \"GetStockObject\\0\""));
+    do(o >> add("	.text"));
+    do(o >> add("	.def	\"initialize_api\";	.scl	3;	.type	32;	.endef"));
+    do(o >> add("\"initialize_api\":"));
+    do(o >> add("	push	rsi"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	sub	rsp, 40"));
+    do(o >> add("	lea	rcx, .Lbit_window_C2[rip]"));
+    do(o >> add("	mov	rsi, QWORD PTR __imp_LoadLibraryW[rip]"));
+    do(o >> add("	call	rsi"));
+    do(o >> add("	mov	rbx, rax"));
+    do(o >> add("	lea	rcx, .Lbit_window_C3[rip]"));
+    do(o >> add("	call	rsi"));
+    do(o >> add("	mov	rsi, rax"));
+    do(o >> add("	test	rbx, rbx"));
+    do(o >> add("	je	.Lbit_window_26"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_26"));
+    do(o >> add("	lea	rdx, .Lbit_window_C4[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C5[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+8], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C6[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+16], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C7[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+24], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C8[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+32], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C9[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+40], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C10[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+48], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C11[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+56], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C12[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+64], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C13[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+72], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C14[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+80], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C15[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+88], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C16[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+96], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C17[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+104], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C18[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+112], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C19[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+120], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C20[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+128], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C21[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+136], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C22[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+144], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C23[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+152], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C24[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+160], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C25[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+168], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C26[rip]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+176], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C27[rip]"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+184], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	lea	rdx, .Lbit_window_C28[rip]"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	call	[QWORD PTR __imp_GetProcAddress[rip]]"));
+    do(o >> add("	mov	QWORD PTR \"api\"[rip+192], rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_27"));
+    do(o >> add("	mov	DWORD PTR \"api_ready\"[rip], 1"));
+    do(o >> add("	jmp	.Lbit_window_28"));
+    do(o >> add(".Lbit_window_26:"));
+    do(o >> add("	test	rbx, rbx"));
+    do(o >> add("	je	.Lbit_window_29"));
+    do(o >> add(".Lbit_window_27:"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR __imp_FreeLibrary[rip]]"));
+    do(o >> add(".Lbit_window_29:"));
+    do(o >> add("	test	rsi, rsi"));
+    do(o >> add("	je	.Lbit_window_28"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	call	[QWORD PTR __imp_FreeLibrary[rip]]"));
+    do(o >> add(".Lbit_window_28:"));
+    do(o >> add("	mov	eax, 1"));
+    do(o >> add("	add	rsp, 40"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	rsi"));
+    do(o >> add("	ret"));
+    do(o >> add("	.def	\"window_proc\";	.scl	3;	.type	32;	.endef"));
+    do(o >> add("\"window_proc\":"));
+    do(o >> add("	lea	rsp, -152[rsp]"));
+    do(o >> add("	mov	QWORD PTR 120[rsp], rbx"));
+    do(o >> add("	mov	QWORD PTR 136[rsp], rdi"));
+    do(o >> add("	mov	QWORD PTR 144[rsp], rbp"));
+    do(o >> add("	mov	rbp, rcx"));
+    do(o >> add("	mov	ebx, edx"));
+    do(o >> add("	mov	QWORD PTR 176[rsp], r8"));
+    do(o >> add("	mov	rdi, r9"));
+    do(o >> add("	mov	edx, -21"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+24]]"));
+    do(o >> add("	cmp	ebx, 129"));
+    do(o >> add("	je	.Lbit_window_88"));
+    do(o >> add("	mov	QWORD PTR 128[rsp], rsi"));
+    do(o >> add("	mov	rsi, rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_89"));
+    do(o >> add("	lea	eax, -512[rbx]"));
+    do(o >> add("	cmp	eax, 14"));
+    do(o >> add("	ja	.Lbit_window_36"));
+    do(o >> add("	cmp	ebx, 522"));
+    do(o >> add("	je	.Lbit_window_36"));
+    do(o >> add("	cmp	ebx, 526"));
+    do(o >> add("	je	.Lbit_window_81"));
+    do(o >> add("	movsx	eax, di"));
+    do(o >> add("	mov	DWORD PTR 52[rsi], eax"));
+    do(o >> add("	mov	rax, rdi"));
+    do(o >> add("	shr	rax, 16"));
+    do(o >> add("	cwde"));
+    do(o >> add("	mov	DWORD PTR 56[rsi], eax"));
+    do(o >> add(".Lbit_window_37:"));
+    do(o >> add("	lea	eax, -512[rbx]"));
+    do(o >> add("	cmp	eax, 21"));
+    do(o >> add("	ja	.Lbit_window_82"));
+    do(o >> add("	mov	eax, eax"));
+    do(o >> add("	lea	rdx, .Lbit_window_42[rip]"));
+    do(o >> add("	movsxd	rax, DWORD PTR [rdx+rax*4]"));
+    do(o >> add("	add	rax, rdx"));
+    do(o >> add("	jmp	rax"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add("	.align 4"));
+    do(o >> add(".Lbit_window_42:"));
+    do(o >> add("	.long	.Lbit_window_50-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_49-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_48-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_47-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_46-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_45-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_44-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_43-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_83-.Lbit_window_42"));
+    do(o >> add("	.long	.Lbit_window_41-.Lbit_window_42"));
+    do(o >> add("	.text"));
+    do(o >> add(".Lbit_window_88:"));
+    do(o >> add("	mov	r8, QWORD PTR [rdi]"));
+    do(o >> add("	mov	QWORD PTR [r8], rbp"));
+    do(o >> add("	mov	edx, -21"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+32]]"));
+    do(o >> add(".Lbit_window_33:"));
+    do(o >> add("	mov	r9, rdi"));
+    do(o >> add("	mov	r8, QWORD PTR 176[rsp]"));
+    do(o >> add("	mov	edx, ebx"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+40]]"));
+    do(o >> add("	jmp	.Lbit_window_31"));
+    do(o >> add(".Lbit_window_89:"));
+    do(o >> add("	mov	r9, rdi"));
+    do(o >> add("	mov	r8, QWORD PTR 176[rsp]"));
+    do(o >> add("	mov	edx, ebx"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+40]]"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_31"));
+    do(o >> add(".Lbit_window_36:"));
+    do(o >> add("	cmp	ebx, 533"));
+    do(o >> add("	ja	.Lbit_window_38"));
+    do(o >> add("	cmp	ebx, 511"));
+    do(o >> add("	ja	.Lbit_window_37"));
+    do(o >> add("	cmp	ebx, 20"));
+    do(o >> add("	ja	.Lbit_window_39"));
+    do(o >> add("	cmp	ebx, 4"));
+    do(o >> add("	jbe	.Lbit_window_90"));
+    do(o >> add("	lea	eax, -5[rbx]"));
+    do(o >> add("	cmp	eax, 15"));
+    do(o >> add("	ja	.Lbit_window_84"));
+    do(o >> add("	mov	eax, eax"));
+    do(o >> add("	lea	rdx, .Lbit_window_51[rip]"));
+    do(o >> add("	movsxd	rax, DWORD PTR [rdx+rax*4]"));
+    do(o >> add("	add	rax, rdx"));
+    do(o >> add("	jmp	rax"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add("	.align 4"));
+    do(o >> add(".Lbit_window_51:"));
+    do(o >> add("	.long	.Lbit_window_55-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_54-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_53-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_52-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_85-.Lbit_window_51"));
+    do(o >> add("	.long	.Lbit_window_76-.Lbit_window_51"));
+    do(o >> add("	.text"));
+    do(o >> add(".Lbit_window_90:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_39:"));
+    do(o >> add("	cmp	ebx, 257"));
+    do(o >> add("	je	.Lbit_window_56"));
+    do(o >> add("	ja	.Lbit_window_57"));
+    do(o >> add("	cmp	ebx, 130"));
+    do(o >> add("	jne	.Lbit_window_91"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	mov	edx, -21"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+32]]"));
+    do(o >> add("	mov	QWORD PTR [rsi], 0"));
+    do(o >> add("	mov	r9, rdi"));
+    do(o >> add("	mov	r8, QWORD PTR 176[rsp]"));
+    do(o >> add("	mov	edx, 130"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+40]]"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_31"));
+    do(o >> add(".Lbit_window_91:"));
+    do(o >> add("	cmp	ebx, 256"));
+    do(o >> add("	jne	.Lbit_window_92"));
+    do(o >> add(".Lbit_window_59:"));
+    do(o >> add("	cmp	QWORD PTR 176[rsp], 255"));
+    do(o >> add("	ja	.Lbit_window_86"));
+    do(o >> add("	mov	rax, QWORD PTR 176[rsp]"));
+    do(o >> add("	cmp	BYTE PTR 72[rsi+rax], 0"));
+    do(o >> add("	jne	.Lbit_window_74"));
+    do(o >> add("	mov	BYTE PTR 328[rsi+rax], 1"));
+    do(o >> add(".Lbit_window_74:"));
+    do(o >> add("	mov	rax, QWORD PTR 176[rsp]"));
+    do(o >> add("	mov	BYTE PTR 72[rsi+rax], 1"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_92:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_57:"));
+    do(o >> add("	cmp	ebx, 260"));
+    do(o >> add("	je	.Lbit_window_59"));
+    do(o >> add("	cmp	ebx, 261"));
+    do(o >> add("	jne	.Lbit_window_93"));
+    do(o >> add(".Lbit_window_56:"));
+    do(o >> add("	cmp	QWORD PTR 176[rsp], 255"));
+    do(o >> add("	ja	.Lbit_window_87"));
+    do(o >> add("	mov	rax, QWORD PTR 176[rsp]"));
+    do(o >> add("	cmp	BYTE PTR 72[rsi+rax], 0"));
+    do(o >> add("	je	.Lbit_window_75"));
+    do(o >> add("	mov	BYTE PTR 584[rsi+rax], 1"));
+    do(o >> add(".Lbit_window_75:"));
+    do(o >> add("	mov	rax, QWORD PTR 176[rsp]"));
+    do(o >> add("	mov	BYTE PTR 72[rsi+rax], 0"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_93:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_38:"));
+    do(o >> add("	cmp	ebx, 792"));
+    do(o >> add("	jne	.Lbit_window_94"));
+    do(o >> add("	mov	rdx, QWORD PTR 176[rsp]"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	call	\"repaint\""));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_94:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_52:"));
+    do(o >> add("	mov	DWORD PTR 68[rsi], 1"));
+    do(o >> add(".Lbit_window_61:"));
+    do(o >> add("	mov	eax, 0"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add(".Lbit_window_31:"));
+    do(o >> add("	mov	rbx, QWORD PTR 120[rsp]"));
+    do(o >> add("	mov	rdi, QWORD PTR 136[rsp]"));
+    do(o >> add("	mov	rbp, QWORD PTR 144[rsp]"));
+    do(o >> add("	lea	rsp, 152[rsp]"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_55:"));
+    do(o >> add("	mov	DWORD PTR 64[rsi], 1"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_50:"));
+    do(o >> add("	movsx	eax, di"));
+    do(o >> add("	mov	DWORD PTR 52[rsi], eax"));
+    do(o >> add("	shr	rdi, 16"));
+    do(o >> add("	movsx	eax, di"));
+    do(o >> add("	mov	DWORD PTR 56[rsi], eax"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_49:"));
+    do(o >> add("	cmp	BYTE PTR 1608[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_62"));
+    do(o >> add("	mov	BYTE PTR 1611[rsi], 1"));
+    do(o >> add(".Lbit_window_62:"));
+    do(o >> add("	mov	BYTE PTR 1608[rsi], 1"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+48]]"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_48:"));
+    do(o >> add("	cmp	BYTE PTR 1608[rsi], 0"));
+    do(o >> add("	je	.Lbit_window_63"));
+    do(o >> add("	mov	BYTE PTR 1614[rsi], 1"));
+    do(o >> add(".Lbit_window_63:"));
+    do(o >> add("	mov	BYTE PTR 1608[rsi], 0"));
+    do(o >> add("	cmp	BYTE PTR 1609[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_61"));
+    do(o >> add("	cmp	BYTE PTR 1610[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_61"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+56]]"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_47:"));
+    do(o >> add("	cmp	BYTE PTR 1609[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_64"));
+    do(o >> add("	mov	BYTE PTR 1612[rsi], 1"));
+    do(o >> add(".Lbit_window_64:"));
+    do(o >> add("	mov	BYTE PTR 1609[rsi], 1"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+48]]"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_46:"));
+    do(o >> add("	cmp	BYTE PTR 1609[rsi], 0"));
+    do(o >> add("	je	.Lbit_window_65"));
+    do(o >> add("	mov	BYTE PTR 1615[rsi], 1"));
+    do(o >> add(".Lbit_window_65:"));
+    do(o >> add("	mov	BYTE PTR 1609[rsi], 0"));
+    do(o >> add("	cmp	BYTE PTR 1608[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_61"));
+    do(o >> add("	cmp	BYTE PTR 1610[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_61"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+56]]"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_45:"));
+    do(o >> add("	cmp	BYTE PTR 1610[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_66"));
+    do(o >> add("	mov	BYTE PTR 1613[rsi], 1"));
+    do(o >> add(".Lbit_window_66:"));
+    do(o >> add("	mov	BYTE PTR 1610[rsi], 1"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+48]]"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_44:"));
+    do(o >> add("	cmp	BYTE PTR 1610[rsi], 0"));
+    do(o >> add("	je	.Lbit_window_67"));
+    do(o >> add("	mov	BYTE PTR 1616[rsi], 1"));
+    do(o >> add(".Lbit_window_67:"));
+    do(o >> add("	mov	BYTE PTR 1610[rsi], 0"));
+    do(o >> add("	cmp	BYTE PTR 1608[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_61"));
+    do(o >> add("	cmp	BYTE PTR 1609[rsi], 0"));
+    do(o >> add("	jne	.Lbit_window_61"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+56]]"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_43:"));
+    do(o >> add("	mov	r8d, DWORD PTR 176[rsp]"));
+    do(o >> add("	sar	r8d, 16"));
+    do(o >> add("	add	DWORD PTR 60[rsi], r8d"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_41:"));
+    do(o >> add("	lea	rax, 1608[rsi]"));
+    do(o >> add("	add	rsi, 1611"));
+    do(o >> add("	jmp	.Lbit_window_69"));
+    do(o >> add("	.p2align 5"));
+    do(o >> add(".Lbit_window_68:"));
+    do(o >> add("	mov	BYTE PTR [rdx], 0"));
+    do(o >> add("	add	rax, 1"));
+    do(o >> add("	cmp	rax, rsi"));
+    do(o >> add("	je	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_69:"));
+    do(o >> add("	mov	rdx, rax"));
+    do(o >> add("	cmp	BYTE PTR [rax], 0"));
+    do(o >> add("	je	.Lbit_window_68"));
+    do(o >> add("	mov	BYTE PTR 6[rax], 1"));
+    do(o >> add("	jmp	.Lbit_window_68"));
+    do(o >> add(".Lbit_window_54:"));
+    do(o >> add("	lea	rax, 72[rsi]"));
+    do(o >> add("	lea	rdx, 328[rsi]"));
+    do(o >> add("	jmp	.Lbit_window_71"));
+    do(o >> add("	.p2align 4"));
+    do(o >> add(".Lbit_window_70:"));
+    do(o >> add("	add	rax, 1"));
+    do(o >> add("	cmp	rax, rdx"));
+    do(o >> add("	je	.Lbit_window_95"));
+    do(o >> add(".Lbit_window_71:"));
+    do(o >> add("	cmp	BYTE PTR [rax], 0"));
+    do(o >> add("	je	.Lbit_window_70"));
+    do(o >> add("	mov	BYTE PTR 512[rax], 1"));
+    do(o >> add("	mov	BYTE PTR [rax], 0"));
+    do(o >> add("	jmp	.Lbit_window_70"));
+    do(o >> add(".Lbit_window_95:"));
+    do(o >> add("	lea	rax, 1608[rsi]"));
+    do(o >> add("	add	rsi, 1611"));
+    do(o >> add("	jmp	.Lbit_window_73"));
+    do(o >> add("	.p2align 5"));
+    do(o >> add(".Lbit_window_72:"));
+    do(o >> add("	mov	BYTE PTR [rdx], 0"));
+    do(o >> add("	add	rax, 1"));
+    do(o >> add("	cmp	rsi, rax"));
+    do(o >> add("	je	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_73:"));
+    do(o >> add("	mov	rdx, rax"));
+    do(o >> add("	cmp	BYTE PTR [rax], 0"));
+    do(o >> add("	je	.Lbit_window_72"));
+    do(o >> add("	mov	BYTE PTR 6[rax], 1"));
+    do(o >> add("	jmp	.Lbit_window_72"));
+    do(o >> add(".Lbit_window_53:"));
+    do(o >> add("	lea	rbx, 32[rsp]"));
+    do(o >> add("	mov	rdx, rbx"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+64]]"));
+    do(o >> add("	mov	rdx, rax"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	call	\"repaint\""));
+    do(o >> add("	mov	rdx, rbx"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+72]]"));
+    do(o >> add("	jmp	.Lbit_window_61"));
+    do(o >> add(".Lbit_window_81:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_82:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_83:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_84:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_85:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_86:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_87:"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_33"));
+    do(o >> add(".Lbit_window_76:"));
+    do(o >> add("	mov	eax, 1"));
+    do(o >> add("	mov	rsi, QWORD PTR 128[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_31"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C29:"));
+    do(o >> add("	.ascii \"window APIs unavailable (Windows 10 or later is required)\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C30:"));
+    do(o >> add("	.ascii \"window dimensions must be in 1..32768\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C31:"));
+    do(o >> add("	.ascii \"window title must be valid UTF-8\\0\""));
+    do(o >> add(".Lbit_window_C32:"));
+    do(o >> add("	.ascii \"cannot allocate window\\0\""));
+    do(o >> add(".Lbit_window_C33:"));
+    do(o >> add("	.ascii \"cannot register window class\\0\""));
+    do(o >> add(".Lbit_window_C34:"));
+    do(o >> add("	.ascii \"window registry exhausted\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C35:"));
+    do(o >> add("	.ascii \"cannot allocate window registry\\0\""));
+    do(o >> add(".Lbit_window_C36:"));
+    do(o >> add("	.ascii \"cannot create window\\0\""));
+    do(o >> add("	.text"));
+    do(o >> add("	.globl	_bit_window_new"));
+    do(o >> add("	.def	_bit_window_new;	.scl	2;	.type	32;	.endef"));
+    do(o >> add("_bit_window_new:"));
+    do(o >> add("	push	r15"));
+    do(o >> add("	push	r14"));
+    do(o >> add("	push	r13"));
+    do(o >> add("	push	r12"));
+    do(o >> add("	push	rbp"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	sub	rsp, 216"));
+    do(o >> add("	mov	r15, rdi"));
+    do(o >> add("	mov	r14, rsi"));
+    do(o >> add("	mov	r13, rdx"));
+    do(o >> add("	mov	QWORD PTR 104[rsp], rcx"));
+    do(o >> add("	mov	r9d, 0"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	lea	rdx, \"initialize_api\"[rip]"));
+    do(o >> add("	lea	rcx, \"api_once\"[rip]"));
+    do(o >> add("	call	[QWORD PTR __imp_InitOnceExecuteOnce[rip]]"));
+    do(o >> add("	cmp	DWORD PTR \"api_ready\"[rip], 0"));
+    do(o >> add("	je	.Lbit_window_117"));
+    do(o >> add("	lea	rax, -1[r14]"));
+    do(o >> add("	cmp	rax, 32767"));
+    do(o >> add("	ja	.Lbit_window_113"));
+    do(o >> add("	lea	rax, -1[r13]"));
+    do(o >> add("	cmp	rax, 32767"));
+    do(o >> add("	ja	.Lbit_window_113"));
+    do(o >> add("	mov	DWORD PTR 40[rsp], 0"));
+    do(o >> add("	mov	QWORD PTR 32[rsp], 0"));
+    do(o >> add("	mov	r9d, -1"));
+    do(o >> add("	mov	r8, r15"));
+    do(o >> add("	mov	edx, 8"));
+    do(o >> add("	mov	ecx, 65001"));
+    do(o >> add("	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]"));
+    do(o >> add("	mov	ebx, eax"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	je	.Lbit_window_118"));
+    do(o >> add("	movsxd	rcx, eax"));
+    do(o >> add("	add	rcx, rcx"));
+    do(o >> add("	call	\"malloc\""));
+    do(o >> add("	mov	r12, rax"));
+    do(o >> add("	mov	edx, 1648"));
+    do(o >> add("	mov	ecx, 1"));
+    do(o >> add("	call	\"calloc\""));
+    do(o >> add("	mov	rbp, rax"));
+    do(o >> add("	test	r12, r12"));
+    do(o >> add("	je	.Lbit_window_114"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_114"));
+    do(o >> add("	mov	DWORD PTR 40[rsp], ebx"));
+    do(o >> add("	mov	QWORD PTR 32[rsp], r12"));
+    do(o >> add("	mov	r9d, -1"));
+    do(o >> add("	mov	r8, r15"));
+    do(o >> add("	mov	edx, 8"));
+    do(o >> add("	mov	ecx, 65001"));
+    do(o >> add("	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]"));
+    do(o >> add("	lea	rbx, 128[rsp]"));
+    do(o >> add("	pxor	xmm0, xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 132[rsp], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 148[rsp], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 164[rsp], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 180[rsp], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 192[rsp], xmm0"));
+    do(o >> add("	mov	DWORD PTR 128[rsp], 80"));
+    do(o >> add("	lea	rax, \"window_proc\"[rip]"));
+    do(o >> add("	mov	QWORD PTR 136[rsp], rax"));
+    do(o >> add("	mov	ecx, 0"));
+    do(o >> add("	call	[QWORD PTR __imp_GetModuleHandleW[rip]]"));
+    do(o >> add("	mov	QWORD PTR 152[rsp], rax"));
+    do(o >> add("	mov	edx, 32512"));
+    do(o >> add("	mov	ecx, 0"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+88]]"));
+    do(o >> add("	mov	QWORD PTR 168[rsp], rax"));
+    do(o >> add("	lea	rax, \"class_name\"[rip]"));
+    do(o >> add("	mov	QWORD PTR 192[rsp], rax"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+80]]"));
+    do(o >> add("	test	ax, ax"));
+    do(o >> add("	je	.Lbit_window_119"));
+    do(o >> add(".Lbit_window_103:"));
+    do(o >> add("	mov	rcx, -4"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+152]]"));
+    do(o >> add("	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]"));
+    do(o >> add("	mov	DWORD PTR 8[rbp], eax"));
+    do(o >> add("	call	_bit_lock"));
+    do(o >> add("	mov	rbx, QWORD PTR \"slot_count\"[rip]"));
+    do(o >> add("	test	rbx, rbx"));
+    do(o >> add("	je	.Lbit_window_104"));
+    do(o >> add("	mov	rdx, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	mov	eax, 0"));
+    do(o >> add("	jmp	.Lbit_window_105"));
+    do(o >> add(".Lbit_window_117:"));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C29[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_113:"));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C30[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_118:"));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C31[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_114:"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C32[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_119:"));
+    do(o >> add("	call	[QWORD PTR __imp_GetLastError[rip]]"));
+    do(o >> add("	cmp	eax, 1410"));
+    do(o >> add("	je	.Lbit_window_103"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C33[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add("	.p2align 5"));
+    do(o >> add(".Lbit_window_107:"));
+    do(o >> add("	add	rax, 1"));
+    do(o >> add("	add	rdx, 16"));
+    do(o >> add("	cmp	rax, rbx"));
+    do(o >> add("	je	.Lbit_window_106"));
+    do(o >> add(".Lbit_window_105:"));
+    do(o >> add("	cmp	QWORD PTR [rdx], 0"));
+    do(o >> add("	jne	.Lbit_window_107"));
+    do(o >> add("	cmp	DWORD PTR 8[rdx], 2147483646"));
+    do(o >> add("	ja	.Lbit_window_107"));
+    do(o >> add("	cmp	rbx, rax"));
+    do(o >> add("	je	.Lbit_window_120"));
+    do(o >> add(".Lbit_window_108:"));
+    do(o >> add("	mov	rbx, rax"));
+    do(o >> add("	sal	rbx, 4"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	add	rcx, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	mov	edi, DWORD PTR 8[rcx]"));
+    do(o >> add("	lea	edx, 1[rdi]"));
+    do(o >> add("	mov	DWORD PTR 8[rcx], edx"));
+    do(o >> add("	mov	QWORD PTR [rcx], rbp"));
+    do(o >> add("	sal	rdx, 32"));
+    do(o >> add("	add	rax, 1"));
+    do(o >> add("	or	rdx, rax"));
+    do(o >> add("	mov	QWORD PTR 16[rbp], rdx"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	mov	DWORD PTR 112[rsp], 0"));
+    do(o >> add("	mov	DWORD PTR 116[rsp], 0"));
+    do(o >> add("	mov	DWORD PTR 120[rsp], r14d"));
+    do(o >> add("	mov	DWORD PTR 124[rsp], r13d"));
+    do(o >> add("	lea	rcx, 112[rsp]"));
+    do(o >> add("	mov	r9d, 0"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	mov	edx, 13565952"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+96]]"));
+    do(o >> add("	mov	QWORD PTR 88[rsp], rbp"));
+    do(o >> add("	mov	rax, QWORD PTR 152[rsp]"));
+    do(o >> add("	mov	QWORD PTR 80[rsp], rax"));
+    do(o >> add("	mov	QWORD PTR 72[rsp], 0"));
+    do(o >> add("	mov	QWORD PTR 64[rsp], 0"));
+    do(o >> add("	mov	eax, DWORD PTR 124[rsp]"));
+    do(o >> add("	sub	eax, DWORD PTR 116[rsp]"));
+    do(o >> add("	mov	DWORD PTR 56[rsp], eax"));
+    do(o >> add("	mov	eax, DWORD PTR 120[rsp]"));
+    do(o >> add("	sub	eax, DWORD PTR 112[rsp]"));
+    do(o >> add("	mov	DWORD PTR 48[rsp], eax"));
+    do(o >> add("	mov	DWORD PTR 40[rsp], -2147483648"));
+    do(o >> add("	mov	DWORD PTR 32[rsp], -2147483648"));
+    do(o >> add("	mov	r9d, 13565952"));
+    do(o >> add("	mov	r8, r12"));
+    do(o >> add("	lea	rdx, \"class_name\"[rip]"));
+    do(o >> add("	mov	ecx, 0"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+104]]"));
+    do(o >> add("	mov	r13, rax"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	test	r13, r13"));
+    do(o >> add("	je	.Lbit_window_121"));
+    do(o >> add("	mov	edx, 5"));
+    do(o >> add("	mov	rcx, r13"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+112]]"));
+    do(o >> add("	mov	rcx, r13"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+120]]"));
+    do(o >> add("	mov	rax, QWORD PTR 16[rbp]"));
+    do(o >> add("	add	rsp, 216"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	rbp"));
+    do(o >> add("	pop	r12"));
+    do(o >> add("	pop	r13"));
+    do(o >> add("	pop	r14"));
+    do(o >> add("	pop	r15"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_120:"));
+    do(o >> add("	mov	rbx, rax"));
+    do(o >> add(".Lbit_window_106:"));
+    do(o >> add("	cmp	rbx, 268435438"));
+    do(o >> add("	ja	.Lbit_window_122"));
+    do(o >> add(".Lbit_window_104:"));
+    do(o >> add("	lea	r15, 16[rbx]"));
+    do(o >> add("	mov	rdx, r15"));
+    do(o >> add("	sal	rdx, 4"));
+    do(o >> add("	mov	rcx, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	call	\"realloc\""));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_123"));
+    do(o >> add("	mov	rdx, rbx"));
+    do(o >> add("	sal	rdx, 4"));
+    do(o >> add("	add	rdx, rax"));
+    do(o >> add("	pxor	xmm0, xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 192[rdx], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 208[rdx], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 224[rdx], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 240[rdx], xmm0"));
+    do(o >> add("	mov	edi, 192"));
+    do(o >> add("	mov	ecx, 0"));
+    do(o >> add(".Lbit_window_110:"));
+    do(o >> add("	mov	esi, ecx"));
+    do(o >> add("	movups	XMMWORD PTR [rdx+rsi], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 16[rdx+rsi], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 32[rdx+rsi], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 48[rdx+rsi], xmm0"));
+    do(o >> add("	add	ecx, 64"));
+    do(o >> add("	cmp	ecx, edi"));
+    do(o >> add("	jb	.Lbit_window_110"));
+    do(o >> add("	mov	QWORD PTR \"slots\"[rip], rax"));
+    do(o >> add("	mov	QWORD PTR \"slot_count\"[rip], r15"));
+    do(o >> add("	mov	rax, rbx"));
+    do(o >> add("	jmp	.Lbit_window_108"));
+    do(o >> add(".Lbit_window_122:"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C34[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_123:"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C35[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_121:"));
+    do(o >> add("	call	_bit_lock"));
+    do(o >> add("	mov	rax, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	mov	QWORD PTR [rax+rbx], 0"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	mov	rcx, rbp"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rsi, QWORD PTR 104[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C36[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add("	.globl	_bit_window_alive"));
+    do(o >> add("	.def	_bit_window_alive;	.scl	2;	.type	32;	.endef"));
+    do(o >> add("_bit_window_alive:"));
+    do(o >> add("	sub	rsp, 40"));
+    do(o >> add("	mov	rcx, rdi"));
+    do(o >> add("	mov	rdx, rsi"));
+    do(o >> add("	mov	r8d, 1"));
+    do(o >> add("	call	\"lookup\""));
+    do(o >> add("	mov	edx, 0"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_125"));
+    do(o >> add("	cmp	QWORD PTR [rax], 0"));
+    do(o >> add("	setne	dl"));
+    do(o >> add("	movzx	edx, dl"));
+    do(o >> add(".Lbit_window_125:"));
+    do(o >> add("	movsxd	rax, edx"));
+    do(o >> add("	add	rsp, 40"));
+    do(o >> add("	ret"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add(".Lbit_window_C37:"));
+    do(o >> add("	.ascii \"window is closed\\0\""));
+    do(o >> add(".Lbit_window_C38:"));
+    do(o >> add("	.ascii \"cannot allocate window frame\\0\""));
+    do(o >> add("	.text"));
+    do(o >> add("	.globl	_bit_window_poll"));
+    do(o >> add("	.def	_bit_window_poll;	.scl	2;	.type	32;	.endef"));
+    do(o >> add("_bit_window_poll:"));
+    do(o >> add("	push	r15"));
+    do(o >> add("	push	r14"));
+    do(o >> add("	push	r13"));
+    do(o >> add("	push	r12"));
+    do(o >> add("	push	rbp"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	sub	rsp, 136"));
+    do(o >> add("	mov	rcx, rdi"));
+    do(o >> add("	mov	QWORD PTR 56[rsp], rsi"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	mov	rdx, rsi"));
+    do(o >> add("	call	\"lookup\""));
+    do(o >> add("	cmp	QWORD PTR [rax], 0"));
+    do(o >> add("	je	.Lbit_window_149"));
+    do(o >> add("	mov	rbx, rax"));
+    do(o >> add("	mov	ebp, 4096"));
+    do(o >> add("	lea	r12, 80[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_129"));
+    do(o >> add(".Lbit_window_149:"));
+    do(o >> add("	mov	rsi, QWORD PTR 56[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C37[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_150:"));
+    do(o >> add("	call	_bit_lock"));
+    do(o >> add("	cmp	QWORD PTR \"slot_count\"[rip], 0"));
+    do(o >> add("	je	.Lbit_window_131"));
+    do(o >> add("	mov	r13d, 0"));
+    do(o >> add("	jmp	.Lbit_window_133"));
+    do(o >> add("	.p2align 6"));
+    do(o >> add(".Lbit_window_132:"));
+    do(o >> add("	add	r13, 1"));
+    do(o >> add("	cmp	r13, QWORD PTR \"slot_count\"[rip]"));
+    do(o >> add("	jnb	.Lbit_window_131"));
+    do(o >> add(".Lbit_window_133:"));
+    do(o >> add("	mov	r14, r13"));
+    do(o >> add("	sal	r14, 4"));
+    do(o >> add("	mov	rax, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	mov	rax, QWORD PTR [rax+r14]"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_132"));
+    do(o >> add("	mov	r15d, DWORD PTR 8[rax]"));
+    do(o >> add("	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]"));
+    do(o >> add("	cmp	r15d, eax"));
+    do(o >> add("	jne	.Lbit_window_132"));
+    do(o >> add("	mov	rax, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	mov	rax, QWORD PTR [rax+r14]"));
+    do(o >> add("	mov	DWORD PTR 68[rax], 1"));
+    do(o >> add("	jmp	.Lbit_window_132"));
+    do(o >> add(".Lbit_window_131:"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add(".Lbit_window_134:"));
+    do(o >> add("	sub	ebp, 1"));
+    do(o >> add("	je	.Lbit_window_135"));
+    do(o >> add(".Lbit_window_129:"));
+    do(o >> add("	mov	DWORD PTR 32[rsp], 1"));
+    do(o >> add("	mov	r9d, 0"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	mov	edx, 0"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+128]]"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	je	.Lbit_window_135"));
+    do(o >> add("	cmp	DWORD PTR 88[rsp], 18"));
+    do(o >> add("	je	.Lbit_window_150"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+136]]"));
+    do(o >> add("	mov	rcx, r12"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+144]]"));
+    do(o >> add("	jmp	.Lbit_window_134"));
+    do(o >> add(".Lbit_window_135:"));
+    do(o >> add("	lea	rdx, 76[rsp]"));
+    do(o >> add("	lea	r8, 72[rsp]"));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	\"size_of\""));
+    do(o >> add("	mov	ebp, DWORD PTR 76[rsp]"));
+    do(o >> add("	cmp	DWORD PTR 32[rbx], ebp"));
+    do(o >> add("	je	.Lbit_window_151"));
+    do(o >> add(".Lbit_window_137:"));
+    do(o >> add("	mov	DWORD PTR 64[rbx], 1"));
+    do(o >> add(".Lbit_window_138:"));
+    do(o >> add("	mov	DWORD PTR 32[rbx], ebp"));
+    do(o >> add("	mov	r12d, DWORD PTR 72[rsp]"));
+    do(o >> add("	mov	DWORD PTR 36[rbx], r12d"));
+    do(o >> add("	mov	edx, 8"));
+    do(o >> add("	mov	ecx, 17"));
+    do(o >> add("	call	\"calloc\""));
+    do(o >> add("	mov	rdi, rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_152"));
+    do(o >> add("	pxor	xmm1, xmm1"));
+    do(o >> add("	movsxd	rax, ebp"));
+    do(o >> add("	mov	QWORD PTR [rdi], rax"));
+    do(o >> add("	movsxd	rax, r12d"));
+    do(o >> add("	mov	QWORD PTR 8[rdi], rax"));
+    do(o >> add("	movsxd	rax, DWORD PTR 52[rbx]"));
+    do(o >> add("	mov	QWORD PTR 16[rdi], rax"));
+    do(o >> add("	movsxd	rax, DWORD PTR 56[rbx]"));
+    do(o >> add("	mov	QWORD PTR 24[rdi], rax"));
+    do(o >> add("	movsxd	rax, DWORD PTR 60[rbx]"));
+    do(o >> add("	mov	QWORD PTR 32[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1608[rbx]"));
+    do(o >> add("	mov	QWORD PTR 40[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1611[rbx]"));
+    do(o >> add("	mov	QWORD PTR 48[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1614[rbx]"));
+    do(o >> add("	mov	QWORD PTR 56[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1609[rbx]"));
+    do(o >> add("	mov	QWORD PTR 64[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1612[rbx]"));
+    do(o >> add("	mov	QWORD PTR 72[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1615[rbx]"));
+    do(o >> add("	mov	QWORD PTR 80[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1610[rbx]"));
+    do(o >> add("	mov	QWORD PTR 88[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1613[rbx]"));
+    do(o >> add("	mov	QWORD PTR 96[rdi], rax"));
+    do(o >> add("	movzx	eax, BYTE PTR 1616[rbx]"));
+    do(o >> add("	mov	QWORD PTR 104[rdi], rax"));
+    do(o >> add("	movsxd	rax, DWORD PTR 64[rbx]"));
+    do(o >> add("	mov	QWORD PTR 112[rdi], rax"));
+    do(o >> add("	movsxd	rax, DWORD PTR 68[rbx]"));
+    do(o >> add("	mov	QWORD PTR 120[rdi], rax"));
+    do(o >> add("	mov	rax, QWORD PTR 24[rbx]"));
+    do(o >> add("	add	rax, 1"));
+    do(o >> add("	mov	QWORD PTR 24[rbx], rax"));
+    do(o >> add("	mov	QWORD PTR 128[rdi], rax"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 72[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 840[rbx], xmm2"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 88[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 856[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 104[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 872[rbx], xmm4"));
+    do(o >> add("	movdqu	xmm5, XMMWORD PTR 120[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 888[rbx], xmm5"));
+    do(o >> add("	movdqu	xmm6, XMMWORD PTR 136[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 904[rbx], xmm6"));
+    do(o >> add("	movdqu	xmm7, XMMWORD PTR 152[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 920[rbx], xmm7"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 168[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 936[rbx], xmm2"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 184[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 952[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 200[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 968[rbx], xmm4"));
+    do(o >> add("	movdqu	xmm5, XMMWORD PTR 216[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 984[rbx], xmm5"));
+    do(o >> add("	movdqu	xmm6, XMMWORD PTR 232[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 1000[rbx], xmm6"));
+    do(o >> add("	movdqu	xmm7, XMMWORD PTR 248[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 1016[rbx], xmm7"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 264[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 1032[rbx], xmm2"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 280[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 1048[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 296[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 1064[rbx], xmm4"));
+    do(o >> add("	mov	r8, QWORD PTR 312[rbx]"));
+    do(o >> add("	mov	r9, QWORD PTR 320[rbx]"));
+    do(o >> add("	mov	QWORD PTR 1080[rbx], r8"));
+    do(o >> add("	mov	QWORD PTR 1088[rbx], r9"));
+    do(o >> add("	lea	rax, 328[rbx]"));
+    do(o >> add("	movdqu	xmm5, XMMWORD PTR 328[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 1096[rbx], xmm5"));
+    do(o >> add("	movdqu	xmm6, XMMWORD PTR 16[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1112[rbx], xmm6"));
+    do(o >> add("	movdqu	xmm7, XMMWORD PTR 32[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1128[rbx], xmm7"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 48[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1144[rbx], xmm2"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 64[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1160[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 80[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1176[rbx], xmm4"));
+    do(o >> add("	movdqu	xmm5, XMMWORD PTR 96[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1192[rbx], xmm5"));
+    do(o >> add("	movdqu	xmm6, XMMWORD PTR 112[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1208[rbx], xmm6"));
+    do(o >> add("	movdqu	xmm7, XMMWORD PTR 128[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1224[rbx], xmm7"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 144[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1240[rbx], xmm2"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 160[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1256[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 176[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1272[rbx], xmm4"));
+    do(o >> add("	movdqu	xmm5, XMMWORD PTR 192[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1288[rbx], xmm5"));
+    do(o >> add("	movdqu	xmm6, XMMWORD PTR 208[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1304[rbx], xmm6"));
+    do(o >> add("	movdqu	xmm7, XMMWORD PTR 224[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1320[rbx], xmm7"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 240[rax]"));
+    do(o >> add("	movups	XMMWORD PTR 1336[rbx], xmm2"));
+    do(o >> add("	lea	rdx, 584[rbx]"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 584[rbx]"));
+    do(o >> add("	movups	XMMWORD PTR 1352[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 16[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1368[rbx], xmm4"));
+    do(o >> add("	movdqu	xmm5, XMMWORD PTR 32[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1384[rbx], xmm5"));
+    do(o >> add("	movdqu	xmm6, XMMWORD PTR 48[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1400[rbx], xmm6"));
+    do(o >> add("	movdqu	xmm7, XMMWORD PTR 64[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1416[rbx], xmm7"));
+    do(o >> add("	movdqu	xmm0, XMMWORD PTR 80[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1432[rbx], xmm0"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 96[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1448[rbx], xmm2"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 112[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1464[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 128[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1480[rbx], xmm4"));
+    do(o >> add("	movdqu	xmm5, XMMWORD PTR 144[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1496[rbx], xmm5"));
+    do(o >> add("	movdqu	xmm6, XMMWORD PTR 160[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1512[rbx], xmm6"));
+    do(o >> add("	movdqu	xmm7, XMMWORD PTR 176[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1528[rbx], xmm7"));
+    do(o >> add("	movdqu	xmm0, XMMWORD PTR 192[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1544[rbx], xmm0"));
+    do(o >> add("	movdqu	xmm2, XMMWORD PTR 208[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1560[rbx], xmm2"));
+    do(o >> add("	movdqu	xmm3, XMMWORD PTR 224[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1576[rbx], xmm3"));
+    do(o >> add("	movdqu	xmm4, XMMWORD PTR 240[rdx]"));
+    do(o >> add("	movups	XMMWORD PTR 1592[rbx], xmm4"));
+    do(o >> add("	movdqa	xmm0, xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 192[rax], xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 208[rax], xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 224[rax], xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 240[rax], xmm1"));
+    do(o >> add("	mov	r8d, 192"));
+    do(o >> add("	mov	ecx, 0"));
+    do(o >> add(".Lbit_window_140:"));
+    do(o >> add("	mov	esi, ecx"));
+    do(o >> add("	movups	XMMWORD PTR [rax+rsi], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 16[rax+rsi], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 32[rax+rsi], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 48[rax+rsi], xmm0"));
+    do(o >> add("	add	ecx, 64"));
+    do(o >> add("	cmp	ecx, r8d"));
+    do(o >> add("	jb	.Lbit_window_140"));
+    do(o >> add("	movdqa	xmm0, xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 192[rdx], xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 208[rdx], xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 224[rdx], xmm1"));
+    do(o >> add("	movups	XMMWORD PTR 240[rdx], xmm1"));
+    do(o >> add("	mov	esi, 192"));
+    do(o >> add("	mov	eax, 0"));
+    do(o >> add(".Lbit_window_142:"));
+    do(o >> add("	mov	ecx, eax"));
+    do(o >> add("	movups	XMMWORD PTR [rdx+rcx], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 16[rdx+rcx], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 32[rdx+rcx], xmm0"));
+    do(o >> add("	movups	XMMWORD PTR 48[rdx+rcx], xmm0"));
+    do(o >> add("	add	eax, 64"));
+    do(o >> add("	cmp	eax, esi"));
+    do(o >> add("	jb	.Lbit_window_142"));
+    do(o >> add("	mov	WORD PTR 1611[rbx], 0"));
+    do(o >> add("	mov	BYTE PTR 1613[rbx], 0"));
+    do(o >> add("	mov	WORD PTR 1614[rbx], 0"));
+    do(o >> add("	mov	BYTE PTR 1616[rbx], 0"));
+    do(o >> add("	mov	DWORD PTR 64[rbx], 0"));
+    do(o >> add("	mov	DWORD PTR 60[rbx], 0"));
+    do(o >> add("	mov	DWORD PTR 68[rbx], 0"));
+    do(o >> add("	mov	DWORD PTR 48[rbx], 1"));
+    do(o >> add("	mov	DWORD PTR 40[rbx], ebp"));
+    do(o >> add("	mov	DWORD PTR 44[rbx], r12d"));
+    do(o >> add("	lea	rsi, \"frame_kind\"[rip]"));
+    do(o >> add("	call	_bit_mas_register"));
+    do(o >> add("	add	rsp, 136"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	rbp"));
+    do(o >> add("	pop	r12"));
+    do(o >> add("	pop	r13"));
+    do(o >> add("	pop	r14"));
+    do(o >> add("	pop	r15"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_151:"));
+    do(o >> add("	mov	eax, DWORD PTR 72[rsp]"));
+    do(o >> add("	cmp	DWORD PTR 36[rbx], eax"));
+    do(o >> add("	jne	.Lbit_window_137"));
+    do(o >> add("	jmp	.Lbit_window_138"));
+    do(o >> add(".Lbit_window_152:"));
+    do(o >> add("	mov	rsi, QWORD PTR 56[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C38[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add(".Lbit_window_C39:"));
+    do(o >> add("	.ascii \"key code must be in 0..255\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C40:"));
+    do(o >> add("	.ascii \"poll window before reading keys\\0\""));
+    do(o >> add("	.text"));
+    do(o >> add("	.globl	_bit_window_key"));
+    do(o >> add("	.def	_bit_window_key;	.scl	2;	.type	32;	.endef"));
+    do(o >> add("_bit_window_key:"));
+    do(o >> add("	push	r14"));
+    do(o >> add("	push	rbp"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	sub	rsp, 32"));
+    do(o >> add("	mov	rbx, rsi"));
+    do(o >> add("	mov	rbp, rdx"));
+    do(o >> add("	mov	rdx, rcx"));
+    do(o >> add("	mov	r14, rcx"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	mov	rcx, rdi"));
+    do(o >> add("	call	\"lookup\""));
+    do(o >> add("	cmp	rbx, 255"));
+    do(o >> add("	ja	.Lbit_window_160"));
+    do(o >> add("	cmp	DWORD PTR 48[rax], 0"));
+    do(o >> add("	je	.Lbit_window_161"));
+    do(o >> add("	test	rbp, rbp"));
+    do(o >> add("	jne	.Lbit_window_156"));
+    do(o >> add("	movzx	eax, BYTE PTR 840[rax+rbx]"));
+    do(o >> add(".Lbit_window_153:"));
+    do(o >> add("	add	rsp, 32"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	rbp"));
+    do(o >> add("	pop	r14"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_160:"));
+    do(o >> add("	mov	rsi, r14"));
+    do(o >> add("	lea	rdi, .Lbit_window_C39[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_161:"));
+    do(o >> add("	mov	rsi, r14"));
+    do(o >> add("	lea	rdi, .Lbit_window_C40[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_156:"));
+    do(o >> add("	cmp	rbp, 1"));
+    do(o >> add("	je	.Lbit_window_162"));
+    do(o >> add("	movzx	eax, BYTE PTR 1352[rax+rbx]"));
+    do(o >> add("	jmp	.Lbit_window_153"));
+    do(o >> add(".Lbit_window_162:"));
+    do(o >> add("	movzx	eax, BYTE PTR 1096[rax+rbx]"));
+    do(o >> add("	jmp	.Lbit_window_153"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C41:"));
+    do(o >> add("	.ascii \"poll a live window before present\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C42:"));
+    do(o >> add("	.ascii \"window resized after poll; poll again and recreate the frame buffer\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C43:"));
+    do(o >> add("	.ascii \"frame buffer size must equal width*height*4\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C44:"));
+    do(o >> add("	.ascii \"cannot allocate window repaint buffer\\0\""));
+    do(o >> add("	.align 8"));
+    do(o >> add(".Lbit_window_C45:"));
+    do(o >> add("	.ascii \"cannot obtain window device context\\0\""));
+    do(o >> add(".Lbit_window_C46:"));
+    do(o >> add("	.ascii \"cannot present window frame\\0\""));
+    do(o >> add("	.text"));
+    do(o >> add("	.globl	_bit_window_present"));
+    do(o >> add("	.def	_bit_window_present;	.scl	2;	.type	32;	.endef"));
+    do(o >> add("_bit_window_present:"));
+    do(o >> add("	lea	rsp, -120[rsp]"));
+    do(o >> add("	mov	QWORD PTR 72[rsp], rbx"));
+    do(o >> add("	mov	QWORD PTR 88[rsp], r12"));
+    do(o >> add("	mov	rcx, rdi"));
+    do(o >> add("	mov	r12, rsi"));
+    do(o >> add("	mov	QWORD PTR 40[rsp], rdx"));
+    do(o >> add("	mov	r8d, 0"));
+    do(o >> add("	call	\"lookup\""));
+    do(o >> add("	cmp	QWORD PTR [rax], 0"));
+    do(o >> add("	je	.Lbit_window_164"));
+    do(o >> add("	mov	rbx, rax"));
+    do(o >> add("	cmp	DWORD PTR 48[rax], 0"));
+    do(o >> add("	je	.Lbit_window_164"));
+    do(o >> add("	mov	QWORD PTR 96[rsp], r13"));
+    do(o >> add("	mov	QWORD PTR 104[rsp], r14"));
+    do(o >> add("	lea	rdx, 60[rsp]"));
+    do(o >> add("	lea	r8, 56[rsp]"));
+    do(o >> add("	mov	rcx, rax"));
+    do(o >> add("	call	\"size_of\""));
+    do(o >> add("	mov	r13d, DWORD PTR 60[rsp]"));
+    do(o >> add("	cmp	DWORD PTR 40[rbx], r13d"));
+    do(o >> add("	jne	.Lbit_window_166"));
+    do(o >> add("	mov	r14d, DWORD PTR 56[rsp]"));
+    do(o >> add("	cmp	DWORD PTR 44[rbx], r14d"));
+    do(o >> add("	jne	.Lbit_window_166"));
+    do(o >> add("	mov	QWORD PTR 80[rsp], rbp"));
+    do(o >> add("	test	r12, r12"));
+    do(o >> add("	je	.Lbit_window_168"));
+    do(o >> add("	movsxd	rbp, r13d"));
+    do(o >> add("	movsxd	rax, r14d"));
+    do(o >> add("	imul	rbp, rax"));
+    do(o >> add("	sal	rbp, 2"));
+    do(o >> add("	cmp	QWORD PTR 8[r12], rbp"));
+    do(o >> add("	jne	.Lbit_window_168"));
+    do(o >> add("	test	rbp, rbp"));
+    do(o >> add("	jne	.Lbit_window_175"));
+    do(o >> add(".Lbit_window_163:"));
+    do(o >> add("	mov	rbp, QWORD PTR 80[rsp]"));
+    do(o >> add("	mov	r13, QWORD PTR 96[rsp]"));
+    do(o >> add("	mov	r14, QWORD PTR 104[rsp]"));
+    do(o >> add("	mov	rbx, QWORD PTR 72[rsp]"));
+    do(o >> add("	mov	r12, QWORD PTR 88[rsp]"));
+    do(o >> add("	lea	rsp, 120[rsp]"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_164:"));
+    do(o >> add("	mov	QWORD PTR 80[rsp], rbp"));
+    do(o >> add("	mov	QWORD PTR 96[rsp], r13"));
+    do(o >> add("	mov	QWORD PTR 104[rsp], r14"));
+    do(o >> add("	mov	QWORD PTR 112[rsp], r15"));
+    do(o >> add("	mov	rsi, QWORD PTR 40[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C41[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_166:"));
+    do(o >> add("	mov	QWORD PTR 80[rsp], rbp"));
+    do(o >> add("	mov	QWORD PTR 112[rsp], r15"));
+    do(o >> add("	mov	rsi, QWORD PTR 40[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C42[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_168:"));
+    do(o >> add("	mov	QWORD PTR 112[rsp], r15"));
+    do(o >> add("	mov	rsi, QWORD PTR 40[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C43[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_175:"));
+    do(o >> add("	mov	QWORD PTR 112[rsp], r15"));
+    do(o >> add("	mov	rcx, QWORD PTR 1624[rbx]"));
+    do(o >> add("	mov	rdx, rbp"));
+    do(o >> add("	call	\"realloc\""));
+    do(o >> add("	mov	r15, rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_176"));
+    do(o >> add("	mov	QWORD PTR 1624[rbx], rax"));
+    do(o >> add("	mov	QWORD PTR 1632[rbx], rbp"));
+    do(o >> add("	mov	DWORD PTR 1640[rbx], r13d"));
+    do(o >> add("	mov	DWORD PTR 1644[rbx], r14d"));
+    do(o >> add("	mov	rdx, QWORD PTR [r12]"));
+    do(o >> add("	mov	r8, rbp"));
+    do(o >> add("	mov	rcx, rax"));
+    do(o >> add("	call	\"memcpy\""));
+    do(o >> add("	mov	rcx, QWORD PTR [rbx]"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+160]]"));
+    do(o >> add("	mov	rbp, rax"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_177"));
+    do(o >> add("	mov	r9, r15"));
+    do(o >> add("	mov	r8d, r14d"));
+    do(o >> add("	mov	edx, r13d"));
+    do(o >> add("	mov	rcx, rax"));
+    do(o >> add("	call	\"draw\""));
+    do(o >> add("	mov	r12d, eax"));
+    do(o >> add("	mov	rcx, QWORD PTR [rbx]"));
+    do(o >> add("	mov	rdx, rbp"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+168]]"));
+    do(o >> add("	test	r12d, r12d"));
+    do(o >> add("	je	.Lbit_window_178"));
+    do(o >> add("	mov	r15, QWORD PTR 112[rsp]"));
+    do(o >> add("	jmp	.Lbit_window_163"));
+    do(o >> add(".Lbit_window_176:"));
+    do(o >> add("	mov	rsi, QWORD PTR 40[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C44[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_177:"));
+    do(o >> add("	mov	rsi, QWORD PTR 40[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C45[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add(".Lbit_window_178:"));
+    do(o >> add("	mov	rsi, QWORD PTR 40[rsp]"));
+    do(o >> add("	lea	rdi, .Lbit_window_C46[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add(".Lbit_window_C47:"));
+    do(o >> add("	.ascii \"cannot close window\\0\""));
+    do(o >> add("	.text"));
+    do(o >> add("	.globl	_bit_window_close"));
+    do(o >> add("	.def	_bit_window_close;	.scl	2;	.type	32;	.endef"));
+    do(o >> add("_bit_window_close:"));
+    do(o >> add("	lea	rsp, -56[rsp]"));
+    do(o >> add("	mov	QWORD PTR 40[rsp], rbp"));
+    do(o >> add("	mov	QWORD PTR 48[rsp], r14"));
+    do(o >> add("	mov	rbp, rdi"));
+    do(o >> add("	mov	rdx, rsi"));
+    do(o >> add("	mov	r14, rsi"));
+    do(o >> add("	mov	r8d, 1"));
+    do(o >> add("	mov	rcx, rdi"));
+    do(o >> add("	call	\"lookup\""));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	.Lbit_window_179"));
+    do(o >> add("	mov	QWORD PTR 32[rsp], rbx"));
+    do(o >> add("	mov	rbx, rax"));
+    do(o >> add("	mov	rcx, QWORD PTR [rax]"));
+    do(o >> add("	test	rcx, rcx"));
+    do(o >> add("	je	.Lbit_window_181"));
+    do(o >> add("	call	[QWORD PTR \"api\"[rip+176]]"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	je	.Lbit_window_183"));
+    do(o >> add(".Lbit_window_181:"));
+    do(o >> add("	call	_bit_lock"));
+    do(o >> add("	lea	eax, -1[rbp]"));
+    do(o >> add("	sal	rax, 4"));
+    do(o >> add("	add	rax, QWORD PTR \"slots\"[rip]"));
+    do(o >> add("	mov	QWORD PTR [rax], 0"));
+    do(o >> add("	call	_bit_unlock"));
+    do(o >> add("	mov	rcx, QWORD PTR 1624[rbx]"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rcx, rbx"));
+    do(o >> add("	call	\"free\""));
+    do(o >> add("	mov	rbx, QWORD PTR 32[rsp]"));
+    do(o >> add(".Lbit_window_179:"));
+    do(o >> add("	mov	rbp, QWORD PTR 40[rsp]"));
+    do(o >> add("	mov	r14, QWORD PTR 48[rsp]"));
+    do(o >> add("	lea	rsp, 56[rsp]"));
+    do(o >> add("	ret"));
+    do(o >> add(".Lbit_window_183:"));
+    do(o >> add("	mov	rsi, r14"));
+    do(o >> add("	lea	rdi, .Lbit_window_C47[rip]"));
+    do(o >> add("	call	_bit_die"));
+    do(o >> add("	.section .rdata,\"dr\""));
+    do(o >> add("	.align 32"));
+    do(o >> add("\"frame_kind\":"));
+    do(o >> add("	.quad	17"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.quad	0"));
+    do(o >> add("	.align 32"));
+    do(o >> add("\"class_name\":"));
+    do(o >> add("	.ascii \"b\\0i\\0t\\0.\\0n\\0a\\0t\\0i\\0v\\0e\\0.\\0w\\0i\\0n\\0d\\0o\\0w\\0.\\0v\\0\""));
+    do(o >> add("	.ascii \"1\\0\\0\\0\""));
+    do(o >> add(".lcomm \"slot_count\",8,8"));
+    do(o >> add(".lcomm \"slots\",8,8"));
+    do(o >> add(".lcomm \"api_ready\",4,4"));
+    do(o >> add(".lcomm \"api_once\",8,8"));
+    do(o >> add(".lcomm \"api\",200,32"));
+    do(o >> add("	.def	\"malloc\";	.scl	2;	.type	32;	.endef"));
+    do(o >> add("	.def	\"calloc\";	.scl	2;	.type	32;	.endef"));
+    do(o >> add("	.def	\"free\";	.scl	2;	.type	32;	.endef"));
+    do(o >> add("	.def	\"realloc\";	.scl	2;	.type	32;	.endef"));
+    do(o >> add("	.def	\"memcpy\";	.scl	2;	.type	32;	.endef"));
+    do(o >> add(""));
     do(o >> add(".text"));
 }

@@ -25,3 +25,8 @@ assert any(kind == 'call' and rsp is None for _, _, kind, _, rsp in problems), \
 sample = instrument('7: call first\nlabel_name: call second\n')
 assert sample.count('test rsp, 15') == 2 and '7:\n' in sample and 'label_name:\n' in sample
 print('x86 stack audit detected deliberately misaligned and unknown stack states')
+
+# GCC uses equivalent LEA stack adjustments in System V entry points on Windows.
+lea_frame = '_bit_probe:\n    lea rsp, -56[rsp]\n    call external\n    lea rsp, 56[rsp]\n    ret\n'
+assert not audit(lea_frame)[1]
+assert audit(lea_frame.replace('-56[rsp]', '-48[rsp]'))[1]

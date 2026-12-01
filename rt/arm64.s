@@ -5098,6 +5098,20 @@ _bit_clear:
     ldp x29, x30, [sp], #16
     ret
 
+_bit_term_write:                    // x0 = string -> terminal, no newline, flushed
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    sub sp, sp, #16
+    str x0, [sp]
+    adrp x0, Lrt_fmt_s@PAGE
+    add x0, x0, Lrt_fmt_s@PAGEOFF
+    bl _printf
+    add sp, sp, #16
+    mov x0, #0
+    bl _fflush
+    ldp x29, x30, [sp], #16
+    ret
+
 _bit_wait:                          // x0 = milliseconds
     stp x29, x30, [sp, #-16]!
     mov x29, sp
@@ -8000,6 +8014,7 @@ Lrt_mbinsh: .asciz "/bin/sh"
 Lrt_mespawn: .asciz "cannot start: "
 Lrt_mekill: .asciz "cannot stop process "
 Lrt_cls: .asciz "\033[2J\033[H"
+Lrt_fmt_s: .asciz "%s"
 Lrt_memsize: .asciz "hw.memsize"
 Lrt_eopen: .asciz "cannot open file: "
 Lrt_ewrite: .asciz "cannot write to file: "

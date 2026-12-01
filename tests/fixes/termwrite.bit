@@ -1,0 +1,16 @@
+host {
+    do(term >> write("a"));
+    do(term >> write("b%s%d%%"));
+    print("");
+    num n = 7;
+    do(term >> write("n={n} "));
+    do(term >> write("привет"));
+    print("!");
+    print("до");
+    do(term >> write("и"));
+    do(term >> write(" после"));
+    print("");
+    string empty = "";
+    do(term >> write(empty));
+    print("end");
+}

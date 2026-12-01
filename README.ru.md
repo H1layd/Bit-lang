@@ -49,6 +49,27 @@ host {
 
 ---
 
+## Установка
+
+macOS или Linux x86-64, нужны `curl`, `tar`, `as` и `ld` (macOS: `xcode-select --install`):
+
+```
+curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
+```
+
+Установщик собирает компилятор из последнего коммита `main`, кладёт его в `~/.bit/bin` и
+добавляет эту папку в `PATH` (zsh, bash и fish), так что дальше достаточно писать `bitc`.
+Открой новый терминал и проверь:
+
+```
+bitc --version
+bitc upgrade --check      # вышла ли новая версия языка?
+bitc upgrade              # обновиться; прежний останется как ~/.bit/bin/bitc.old
+```
+
+`BIT_NO_MODIFY_PATH=1` не трогает файлы запуска шелла, `BIT_HOME` ставит не в `~/.bit`.
+Для Windows установщика пока нет.
+
 ## Собрать компилятор
 
 Нужны системные `as` и `ld` (на macOS — Command Line Tools, на Linux — binutils).

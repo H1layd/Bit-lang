@@ -18,6 +18,7 @@ For a short overview see the [README](../README.md).
 - [Operators](#operators)
 - [Control flow](#control-flow)
 - [Functions](#functions)
+- [Installing and upgrading the language](#installing-and-upgrading-the-language)
 - [Failures: recover and else](#failures-recover-and-else)
 - [Methods by type](#methods-by-type)
   - [num and dec](#num-and-dec)
@@ -588,6 +589,12 @@ Manage it from the project folder:
 full commit SHAs of every package, nested ones included. Commit `bit.lock` so builds are
 reproducible. `run` and `build` download locked packages missing from the cache
 `~/.bit/nibble/<name>/<version>-<commit>/` (`BIT_HOME` replaces `~/.bit`); no `git` is needed.
+`add` and `update` show one line per downloaded file; cached packages and `run` stay silent.
+On a terminal the line is redrawn in place with a spinner and a filling bar and ends green:
+`ok web 0.1.0 [####################] 1/1 lib.bit 10.4 KB`. Without a terminal (`TERM` unset or
+`dumb`, `CI` set, or `BIT_PLAIN` set; Windows consoles do not set `TERM`) it is one plain line:
+`web 0.1.0 [####################] 1/1 lib.bit (10.4 KB)`. `NO_COLOR` turns the colour off.
+The bar shows finished files, not bytes: a download itself cannot report progress yet.
 Two packages that need incompatible versions of one package are an error naming both.
 The index is `https://raw.githubusercontent.com/H1layd/nibble/main/index`; `BIT_NIBBLE_INDEX`
 points to another index, including a local folder.
@@ -618,6 +625,23 @@ dep greet 1
 `entry` defaults to `lib.bit`; `files` lists everything to download; `dep` adds a dependency.
 A package cannot contain `host { }`. As with files, one package cannot be included under two
 different names in one program.
+
+## Installing and upgrading the language
+
+`install.sh` (see the README) installs `bitc` into `~/.bit/bin` and puts that folder in `PATH`.
+
+| Command | What it does |
+|---|---|
+| `bitc --version` | the commit this compiler was built from, or `development build` for `./bitc` built by `bootstrap.sh` |
+| `bitc upgrade --check` | compare with the newest commit of `main` on GitHub, change nothing |
+| `bitc upgrade` | download that commit, build it, replace `~/.bit/bin/bitc` (the previous one stays as `bitc.old`) |
+| `bitc upgrade --force` | reinstall even if this is already the newest |
+
+The new compiler is built and asked for its version before anything is replaced, so a broken
+commit never replaces a working compiler. `bitc upgrade` always installs into `~/.bit/bin`
+(`BIT_HOME` changes it), whichever copy of `bitc` you ran. It needs `tar`, `sh`, `as` and `ld`;
+it does not work on Windows yet. `BIT_UPGRADE_SOURCE` replaces GitHub with a folder
+(`latest` and `<commit>.tar.gz`), which is how the tests run offline.
 
 ## Failures: recover and else
 
@@ -1066,6 +1090,7 @@ across systems and differs from the previous `tasklist` output.
 | Action | What it does |
 |---|---|
 | `term >> clear` | clear the screen |
+| `term >> write(text)` | print text without a line break and flush it; `"\r"` returns to the line start, so `do(term >> write("\r[###---] 50%"));` redraws one line in place |
 | `term >> wait(ms)` | pause for milliseconds |
 | `term >> exit(code)` | exit with a code |
 | `term >> fail(text)` | raise a failure with a message, catchable with `recover` |
@@ -1239,6 +1264,90 @@ What happened is told by `term >> error_code`: `1` the target refused, `2` the w
 `3` no route to the target, `0` the failure has no code. The codes are the same on macOS,
 Linux and Windows. A plain `connect` also fills `error_code` for refused and unreachable
 targets, and a timed-out `recv` gives `2`.
+
+### window: native Windows windows
+
+`window` is an opaque explicitly closed handle, available on Windows 10 and later.
+Constructors and window methods on other targets are compile errors. No external
+program is launched; User32/GDI32 are loaded when the first window is created.
+
+```
+window w = ui_window("Bit", 800, 600);
+while w >> alive {
+    WindowFrame f = w >> poll;
+    if f >> close_requested { do(w >> close); break; }
+    bytes pixels = mem >> take((f >> width) * (f >> height) * 4);
+    # Fill every pixel here, then present and release the caller's buffer.
+    recover { do(w >> present(pixels)); }
+    else { print(term >> error); }
+    do(pixels >> free);
+    do(term >> wait(10));
+}
+```
+
+| Method | Result |
+|---|---|
+| `ui_window(title, width, height)` | create a visible window; dimensions in 1..32768 |
+| `w >> alive` | whether the window still exists; false for closed/stale handles |
+| `w >> poll` | nonblocking message processing and a new `WindowFrame` snapshot |
+| `w >> key(code)` | key held in the latest snapshot |
+| `w >> key_pressed(code)` / `key_released(code)` | key transitions since the preceding poll |
+| `do(w >> present(pixels))` | display a `bytes` frame matching the client size |
+| `do(w >> close)` | destroy window and release its cached image; repeatable |
+
+All operations on a live window check its creator thread ID. Calling them from
+another thread fails through `recover`, including `poll`, `present` and `close`.
+Aliases share one handle: closing one closes them all. Reused registry slots have
+new generations, so old handles cannot operate on a newer window. Global windows
+may be declared without opening a socket or window; initialize before reading.
+
+`poll` processes at most 4096 queued messages and never waits for input. It can
+also dispatch messages for other windows on the same thread. Each window retains
+its own pending transitions until that window is polled. `WindowFrame` is an
+ordinary reference-counted record with fields:
+
+- `width`, `height`: current client pixels; zero when minimized.
+- `mouse_x`, `mouse_y`: client pixels, origin at the upper left; can be outside
+  the client area while dragging with capture.
+- `left`, `right`, `middle`: held mouse buttons; each also has `_pressed` and
+  `_released` bool fields, for example `f >> left_pressed`.
+- `wheel`: accumulated vertical wheel delta (120 per standard wheel notch).
+- `resized`, `close_requested`: events in this snapshot; reset after polling.
+- `frame`: per-window increasing snapshot number, starting at 1.
+
+Press and release can both be true in one snapshot. Losing focus releases held
+keys/buttons. Reading keys requires a preceding poll; key results stay fixed
+until that window is polled again. Clicking X sets `close_requested`, and leaves
+`alive` true: the program decides whether to close or ignore that request.
+
+Key codes are Windows virtual-key numbers in 0..255, reserved as the scheme for
+future backends. They identify keys rather than text input:
+
+| Keys | Codes |
+|---|---|
+| A–Z | `0x41`–`0x5A` (independent of letter case) |
+| 0–9 | `0x30`–`0x39` |
+| Left, Up, Right, Down | `0x25`, `0x26`, `0x27`, `0x28` |
+| Escape, Enter, Space | `0x1B`, `0x0D`, `0x20` |
+| Tab, Backspace, Delete | `0x09`, `0x08`, `0x2E` |
+| Shift, Ctrl, Alt | `0x10`, `0x11`, `0x12` |
+| F1–F12 | `0x70`–`0x7B` |
+
+`present` requires exactly `width * height * 4` bytes. Each pixel is
+`0xAARRGGBB`, stored as B,G,R,A bytes on little-endian Windows. Alpha is ignored.
+Rows run top to bottom, no padding, with stride `width * 4`. The native path is a
+32-bit BI_RGB DIB, **negative `biHeight`**, `SetDIBitsToDevice`, without scaling.
+Read the size from the latest poll and recreate the buffer after resize. A size
+mismatch, or a resize between poll and present, fails through `recover`: poll and
+redraw on the next iteration. A minimized 0×0 window accepts an empty buffer.
+The runtime copies the frame for repaint, so callers may free/reuse their bytes
+immediately. Explicit `close` frees that copy. The process retains its loaded
+system libraries, registered window class and reusable handle slots.
+
+Live desktop regression: `python3 tools/test_window_windows.py --host dtwin-wan`.
+It checks image orientation/colors, events, resize, creator checks, stale tokens
+and 100 open/close cycles; GDI/USER counts must return to the warmed baseline.
+Private bytes are reported as a diagnostic, not used as proof of leak freedom.
 
 ### proc: other processes
 

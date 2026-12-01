@@ -88,8 +88,12 @@ def audit(text):
                 rsp = rbp
             elif op == 'lea' and args.startswith('rsp,'):
                 form = re.fullmatch(r'rsp,\s*\[rbp\s*([+-])\s*(\d+)\]', args)
-                rsp = ((rbp + int(form.group(2)) * (1 if form.group(1) == '+' else -1)) % 16
-                       if form and rbp is not None else None)
+                gcc = re.fullmatch(r'rsp,\s*(-?\d+)\[rsp\]', args)
+                if gcc:
+                    rsp = (rsp + int(gcc.group(1))) % 16 if rsp is not None else None
+                else:
+                    rsp = ((rbp + int(form.group(2)) * (1 if form.group(1) == '+' else -1)) % 16
+                           if form and rbp is not None else None)
             elif op == 'leave':
                 rsp, rbp = ((rbp + 8) % 16 if rbp is not None else None), None
             elif op in ('mov', 'lea', 'xor', 'or', 'add', 'sub', 'and', 'xchg') and re.match(r'^(rsp|esp|sp)\s*,', args):
