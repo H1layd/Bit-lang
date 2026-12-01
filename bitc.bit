@@ -31,6 +31,10 @@ mas NOREN = (num);                # токены, которые переиме�
 string RN_PREFIX = "";
 string NIB_ROOT = "";              # папка проекта с bit.lock
 bool NIB_ROOT_DONE = false;
+mas CAP_FN = (num);                 # лямбды с захватом: узел функции, имена и типы захваченных
+mas CAP_NAMES = (string);
+mas CAP_TYPES = (string);
+mas FNV_LABELS = (string);          # статические блоки значений функций без захвата
 mas BUILTIN_METHODS = ("abs", "accept", "add", "addr", "alive", "append", "bit_and", "bit_not", "bit_or", "bit_xor", "bytes", "ch", "char", "clear", "close", "code", "connect", "contains", "copy", "delete", "dir", "download", "each", "ends", "enter", "exists", "fetch", "file", "find", "first", "fixed", "free", "get", "grab", "has", "hex", "input", "insert", "ip", "join", "keep", "keys", "kill", "last", "leave", "len", "lines", "list", "load", "lower", "make", "maps", "max", "min", "modified", "move", "name", "num", "open", "pad", "pad_left", "paste", "path", "peer", "permissions", "pid", "ping", "pop", "post", "pow", "proc", "read", "read_only", "recv", "recv_bytes", "remove", "remove_all", "repeat", "replace", "run", "save", "scan", "send", "set", "shift_left", "shift_right", "size", "sort", "split", "sqrt", "start", "starts", "sum", "sz", "text", "trim", "udp", "upper", "values", "wait", "walk", "write");
 
 # ───────── токены ─────────
@@ -2979,7 +2983,7 @@ fn own_local(num start, num count, num v, bool fresh, bool parameter) {
 }
 
 # All managed objects share a registry; record kinds point to static field descriptors.
-fn managed_ref(string t) { return (t != "mas:?" and is_mas(t)) or is_map(t) or record_by_name(t) >= 0; }
+fn managed_ref(string t) { return (t != "mas:?" and is_mas(t)) or is_map(t) or is_fn_value(t) or record_by_name(t) >= 0; }
 fn reference_kind(string t) {
     if is_map(t) {
         if is_path(elem(t)) { return 3; }
@@ -4624,6 +4628,9 @@ fn expr(num n) {
         do(fail("a range a:b is allowed only in input(...) and for", ln(n)));
     } else if k == "maslit" {
         do(e_mas_literal(n));
+    } else if k == "fnaddr" {
+        do(op_addr(acc(), fs(n)));
+        do(res("num"));
     } else {
         do(fail("internal error: expression {k}", ln(n)));
     }
@@ -4701,6 +4708,70 @@ fn fn_value_type(string args, string result) {
     return "fn:{i}";
 }
 
+# свободные имена тела лямбды (кроме её параметров и it), включая вложенные лямбды
+fn lambda_free(num n, mas params, mas out) {
+    if n < 0 {
+        return;
+    }
+    string k = kind(n);
+    if k == "var" or k == "call" {
+        string name = fs(n);
+        if starts(name, "@lambda_") {
+            num inner = fn_by_name(name);
+            if inner >= 0 {
+                mas both = (string);
+                for p in params { do(both >> add(p)); }
+                for i in 0:c1(inner) - 1 { do(both >> add(fs(item(l1(inner), i)))); }
+                for i in 0:c2(inner) - 1 { do(lambda_free(item(l2(inner), i), both, out)); }
+            }
+        } else if name != "it" and not (params >> has(name)) and not (out >> has(name)) {
+            do(out >> add(name));
+        }
+    }
+    do(lambda_free(fa(n), params, out));
+    do(lambda_free(fb(n), params, out));
+    for i in 0:c1(n) - 1 { do(lambda_free(item(l1(n), i), params, out)); }
+    for i in 0:c2(n) - 1 { do(lambda_free(item(l2(n), i), params, out)); }
+}
+
+fn cap_index(num f) {
+    num i = 0;
+    for x in CAP_FN {
+        if x == f {
+            return i;
+        }
+        do(i >> ch(i + 1));
+    }
+    return -1;
+}
+
+# окружение лямбды с захватом — запись [код, захваченные значения…]
+fn closure_record(num f, mas names, mas types, num line) {
+    string name = "@closure_{f}";
+    num r = record_by_name(name);
+    if r >= 0 {
+        return r;
+    }
+    do(r >> ch(node("record", line)));
+    do(mset(NS, r, name));
+    mas fields = (num);
+    num code = node("field", line);
+    do(mset(NS, code, "@code"));
+    do(mset(NT, code, "num"));
+    do(fields >> add(code));
+    num i = 0;
+    for nm in names {
+        num fl = node("field", line);
+        do(mset(NS, fl, nm));
+        do(mset(NT, fl, types >> get(i, "num")));
+        do(fields >> add(fl));
+        do(i >> ch(i + 1));
+    }
+    do(setl1(r, fields));
+    do(RECORDS >> add(r));
+    return r;
+}
+
 fn fn_value_ref(num f, num line) {
     mas args = (string);
     for i in 0:c1(f) - 1 {
@@ -4711,13 +4782,61 @@ fn fn_value_ref(num f, num line) {
         do(args >> add(ty));
     }
     string key = args >> join(",");
+    mas caps = (string);
+    mas ctypes = (string);
+    if starts(fs(f), "@lambda_") {
+        mas params = (string);
+        for i in 0:c1(f) - 1 { do(params >> add(fs(item(l1(f), i)))); }
+        mas names = (string);
+        for i in 0:c2(f) - 1 { do(lambda_free(item(l2(f), i), params, names)); }
+        for nm in names {
+            num v = find(nm);
+            if v >= 0 and VGLOB >> get(v, 0) != 1 {
+                if sget(ST, v, 0) == 0 {
+                    do(fail("variable {nm} is empty — store a value in it before the anonymous function uses it", line));
+                }
+                if vty(v) == "mas:?" {
+                    do(fail("the array {nm} has no elements yet — its type is unknown", line));
+                }
+                do(caps >> add(nm));
+                do(ctypes >> add(vty(v)));
+            }
+        }
+    }
+    if caps >> sz > 0 and cap_index(f) < 0 {
+        do(CAP_FN >> add(f));
+        do(CAP_NAMES >> add(caps >> join(",")));
+        do(CAP_TYPES >> add(ctypes >> join(",")));
+    }
     num inst = instance(f, key);
     string result = IRET >> get(inst, "");
     if result == "" {
         do(fail("cannot determine the value type of recursive function {fs(f)}", line));
     }
-    do(op_addr(acc(), ILAB >> get(inst, "")));
-    do(res(fn_value_type(key, result)));
+    string label = ILAB >> get(inst, "");
+    string fty = fn_value_type(key, result);
+    if caps >> sz == 0 {
+        if not (FNV_LABELS >> has(label)) { do(FNV_LABELS >> add(label)); }
+        do(op_addr(acc(), "Lfnv_{label}"));
+        do(res(fty));
+        return;
+    }
+    num r = closure_record(f, caps, ctypes, line);
+    num cn = node("call", line);
+    do(mset(NS, cn, fs(r)));
+    mas cargs = (num);
+    num addr = node("fnaddr", line);
+    do(mset(NS, addr, label));
+    do(cargs >> add(addr));
+    for nm in caps {
+        num vn = node("var", line);
+        do(mset(NS, vn, nm));
+        do(cargs >> add(vn));
+    }
+    do(setl1(cn, cargs));
+    do(record_new(r, cn));
+    do(res(fty));
+    do(RFRESH >> ch(true));
 }
 
 fn e_var(num n) {
@@ -5682,8 +5801,12 @@ fn fn_value_call(num n, string ty) {
     }
     do(push_extra_args(extra));
     if IS_ARM {
+        do(em("mov x15, x16"));
+        do(em("ldr x16, [x16]"));
         do(em("blr x16"));
     } else {
+        do(em("mov r10, r11"));
+        do(em("mov r11, [r11]"));
         do(em("call r11"));
     }
     do(drop_extra_args(extra));
@@ -8553,6 +8676,16 @@ fn gen(num id, bool dry) {
             do(op_st(acc(), vslot(v)));
         }
     }
+    num ci = cap_index(f);
+    num envslot = -1;
+    if ci >= 0 {
+        do(envslot >> ch(slot()));
+        if IS_ARM {
+            do(op_st("x15", envslot));
+        } else {
+            do(op_st("r10", envslot));
+        }
+    }
     # Spill all arguments before any ownership call can clobber argument registers.
     for k in 0:c1(f) - 1 {
         num p = item(l1(f), k);
@@ -8563,6 +8696,27 @@ fn gen(num id, bool dry) {
         } else if managed_ref(vty(v)) {
             do(load_var(acc(), v));
             do(own_num_mas(v, false, false));
+        }
+    }
+    if ci >= 0 {
+        mas cnames = split(CAP_NAMES >> get(ci, ""), 44);
+        mas ctys = split(CAP_TYPES >> get(ci, ""), 44);
+        num ck = 0;
+        for cname in cnames {
+            string cty = ctys >> get(ck, "num");
+            num cv = declare(cname, cty, ln(f), -1, 0);
+            do(sset(ST, cv, 0, 1));
+            do(op_ld(acc(), envslot));
+            do(op_field(acc(), acc(), (ck + 1) * 8));
+            do(op_st(acc(), vslot(cv)));
+            if is_path(cty) {
+                do(load_var(acc(), cv));
+                do(own_local(l2(f), c2(f), cv, false, true));
+            } else if managed_ref(cty) {
+                do(load_var(acc(), cv));
+                do(own_num_mas(cv, false, false));
+            }
+            do(ck >> ch(ck + 1));
         }
     }
     bool ended = block(l2(f), c2(f), false);
@@ -8832,6 +8986,9 @@ fn assemble() {
     for g in GLIST {
         do(out >> add("{VLAB >> get(g, '')}: .quad 0"));
         if VDEFER >> get(g, 0) == 1 { do(out >> add("Ldefer_g{g}: .quad 0")); }
+    }
+    for fl in FNV_LABELS {
+        do(out >> add("Lfnv_{fl}: .quad {fl}"));
     }
     for r in RECORDS {
         do(out >> add("Lrecord_{mangle(fs(r))}: .quad {c1(r)}"));

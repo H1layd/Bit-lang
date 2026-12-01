@@ -1,0 +1,59 @@
+record Acc:
+    num total;
+
+fn apply(all f, num v) {
+    return f(v);
+}
+
+fn adder(num n) {
+    return x -> x + n;
+}
+
+fn greeter(string who) {
+    return (string s) -> "{s}, {who}!";
+}
+
+fn double(num x) {
+    return x * 2;
+}
+
+all saved = double;
+
+host {
+    num base = 10;
+    all add_base = x -> x + base;
+    print(add_base(5));
+    do(base >> ch(100));
+    print(add_base(5));
+    all add7 = adder(7);
+    all add1 = adder(1);
+    print(add7(1));
+    print(add1(1));
+    print(apply(add7, 3));
+    all hi = greeter("мир");
+    print(hi("привет"));
+    mas xs = (1, 2, 3);
+    all count_plus = x -> x + xs >> sz;
+    do(xs >> add(4));
+    print(count_plus(0));
+    Acc a = Acc(5);
+    all with_acc = x -> x + a >> total;
+    do(a >> total(50));
+    print(with_acc(1));
+    num k = 3;
+    all nested = x -> apply(y -> y * k, x) + k;
+    print(nested(2));
+    print(apply(double, 21));
+    print(saved(4));
+    do(saved >> ch(add7));
+    print(saved(4));
+    string tag = "t";
+    all plain = (num n) -> n * n;
+    print(plain(9));
+    mas fs = (string);
+    for i in 0:2 {
+        all mk = x -> x * i;
+        do(fs >> add("{mk(10)}"));
+    }
+    print(fs >> join(" "));
+}

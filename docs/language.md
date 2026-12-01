@@ -349,7 +349,26 @@ serialised without extra bookkeeping.
 
 A named function with concrete parameter types can be assigned to an `all` variable, passed
 or returned. In `x -> ...`, the parameter has type `num`. Supply types explicitly with
-`(num x, dec y) -> ...`. Anonymous functions can read globals. Pass local values as arguments.
+`(num x, dec y) -> ...`. An anonymous function captures the local variables it uses: it gets
+their values at the moment it is created, so a later `ch` of a `num` or `string` does not change
+it, while arrays, maps and records stay shared, as with any assignment. Such a function can be
+returned, stored and called later, also from another thread:
+
+```bit
+fn adder(num n) {
+    return x -> x + n;        # n is captured
+}
+
+host {
+    all add7 = adder(7);
+    print(add7(1));           # 8
+    num base = 10;
+    all add_base = x -> x + base;
+    do(base >> ch(100));
+    print(add_base(5));       # 15: base was 10 when add_base was created
+}
+```
+
 
 ```bit
 record Point:
