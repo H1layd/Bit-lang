@@ -1,6 +1,6 @@
-# The first, deliberately closed subset of the native Linux assembler.
-# No shell, assembler or linker calls belong in this module. Unsupported forms
-# fail before bytes escape to the caller. Symbols/relaxation come in the next step.
+# Instruction encoder for the native Linux assembler. No shell, assembler or
+# linker calls belong here. Unsupported forms fail before bytes escape to the
+# caller. Symbol resolution and branch relaxation belong to the assembly layer.
 record Operand:
     num kind;                       # 0 immediate, 1 register, 2 memory
     num reg;
@@ -29,7 +29,10 @@ fn number(string text) {
         do(value >> ch(value >> shift_left(4) >> bit_or(digit)));
         do(i >> ch(i + 1));
     }
-    if negative { return -value; }
+    if negative {
+        if value == -9223372036854775807 - 1 { return value; }
+        return -value;
+    }
     return value;
 }
 fn emit(mas out, num n, num size) {
@@ -41,6 +44,11 @@ fn emit(mas out, num n, num size) {
     }
 }
 fn register(string name) {
+    if name >> starts("xmm") and name >> sz <= 5 {
+        num r = name >> get(3:name >> sz) >> num;
+        if r < 0 or r > 15 { do(bad("invalid XMM register")); }
+        return Operand(3, r, 128, -1, -1, 1, 0, 0);
+    }
     mas groups = ("rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15",
         "eax ecx edx ebx esp ebp esi edi r8d r9d r10d r11d r12d r13d r14d r15d",
         "ax cx dx bx sp bp si di r8w r9w r10w r11w r12w r13w r14w r15w",
@@ -65,10 +73,10 @@ fn register(string name) {
 fn operand(string raw) {
     string s = raw >> trim;
     Operand r = register(s);
-    if r >> kind == 1 { return r; }
+    if r >> kind == 1 or r >> kind == 3 { return r; }
     num width = 0;
-    mas prefixes = ("byte ptr ", "word ptr ", "dword ptr ", "qword ptr ");
-    mas widths = (8, 16, 32, 64);
+    mas prefixes = ("byte ptr ", "word ptr ", "dword ptr ", "qword ptr ", "xmmword ptr ");
+    mas widths = (8, 16, 32, 64, 128);
     num i = 0;
     while i < prefixes >> sz {
         string prefix = prefixes >> get(i, "");
@@ -82,6 +90,12 @@ fn operand(string raw) {
         if not (s >> ends("]")) { do(bad("unclosed memory operand")); }
         do(r >> kind(2) >> width(width));
         string body = s >> get(1:s >> sz - 2) >> replace(" ", "") >> replace("-", "+-");
+        if body == "rip" { do(r >> base(-2)); return r; }
+        if body >> starts("rip+") {
+            num disp = number(body >> get(4:body >> sz));
+            if not fits32(disp) { do(bad("RIP displacement does not fit i32")); }
+            do(r >> base(-2) >> value(disp)); return r;
+        }
         mas terms = body >> split("+");
         for part in terms {
             if part != "" {
@@ -115,7 +129,7 @@ fn rex(mas out, num width, num reg, Operand rm, num special) {
     num value = 64;
     if width == 64 { do(value >> ch(value + 8)); }
     if reg >= 8 { do(value >> ch(value + 4)); }
-    if rm >> kind == 1 {
+    if rm >> kind == 1 or rm >> kind == 3 {
         if rm >> reg >= 8 { do(value >> ch(value + 1)); }
     } else {
         if rm >> base >= 8 { do(value >> ch(value + 1)); }
@@ -129,8 +143,9 @@ fn rex(mas out, num width, num reg, Operand rm, num special) {
 }
 fn modrm(mas out, num reg, Operand rm) {
     num rr = (reg % 8) * 8;
-    if rm >> kind == 1 { do(emit(out, 192 + rr + rm >> reg % 8, 1)); return; }
+    if rm >> kind == 1 or rm >> kind == 3 { do(emit(out, 192 + rr + rm >> reg % 8, 1)); return; }
     if rm >> kind != 2 { do(bad("expected register or memory")); }
+    if rm >> base == -2 { do(emit(out, rr + 5, 1)); do(emit(out, rm >> value, 4)); return; }
     num base = rm >> base;
     num index = rm >> index;
     num disp = rm >> value;
@@ -161,6 +176,7 @@ fn width(Operand a, Operand b) {
     num w = a >> width;
     if w == 0 { do(w >> ch(b >> width)); }
     if w == 0 { do(bad("ambiguous operand size")); }
+    if not (w == 8 or w == 16 or w == 32 or w == 64) { do(bad("invalid integer width")); }
     if a >> width != 0 and a >> width != w { do(bad("operand widths differ")); }
     if b >> width != 0 and b >> width != w { do(bad("operand widths differ")); }
     return w;
@@ -235,7 +251,7 @@ fn binary(mas out, string op, Operand a, Operand b) {
     }
 }
 fn encode(string line) {
-    string text = line >> trim;
+    string text = line >> replace("\t", " ") >> trim;
     num space = text >> find(" ");
     string op = text;
     string rest = "";
@@ -255,7 +271,7 @@ fn encode(string line) {
     Operand a = operand(args >> get(0, ""));
     if args >> sz == 2 {
         Operand b = operand(args >> get(1, ""));
-        do(binary(out, op, a, b));
+        do(pair(out, op, a, b));
     } else if args >> sz == 1 and (op == "push" or op == "pop") {
         if a >> kind == 1 {
             if a >> width != 64 and a >> width != 16 { do(bad("push/pop needs r64 or r16")); }
@@ -265,7 +281,197 @@ fn encode(string line) {
         } else if a >> kind == 0 and op == "push" {
             if fits8(a >> value) { do(emit(out, 106, 1)); do(emit(out, a >> value, 1)); }
             else { do(emit(out, 104, 1)); do(imm(out, a >> value, 64)); }
+        } else if a >> kind == 2 and (a >> width == 0 or a >> width == 16 or a >> width == 64) {
+            do(prefix(out, a >> width)); do(rex(out, 0, 0, a, 0));
+            num code = 255; num group = 6;
+            if op == "pop" { do(code >> ch(143)); do(group >> ch(0)); }
+            do(emit(out, code, 1)); do(modrm(out, group, a));
         } else { do(bad("unsupported push/pop form")); }
+    } else if args >> sz == 1 { do(unary(out, op, a)); }
+    else if args >> sz == 3 and op == "imul" {
+        do(multiply(out, a, operand(args >> get(1, "")), operand(args >> get(2, ""))));
+    } else if args >> sz == 3 and op == "shufps" {
+        do(shuffle(out, a, operand(args >> get(1, "")), operand(args >> get(2, ""))));
     } else { do(bad("unsupported instruction {text}")); }
     return out;
+}
+
+fn condition(string suffix) {
+    mas names = ("o", "no", "b c nae", "ae nb nc", "e z", "ne nz", "be na", "a nbe",
+        "s", "ns", "p pe", "np po", "l nge", "ge nl", "le ng", "g nle");
+    num i = 0;
+    while i < 16 {
+        mas aliases = (names >> get(i, "")) >> split(" ");
+        if aliases >> has(suffix) { return i; }
+        do(i >> ch(i + 1));
+    }
+    return -1;
+}
+fn unary(mas out, string op, Operand a) {
+    if a >> kind != 1 and a >> kind != 2 { do(bad("expected integer register/memory")); }
+    if op == "call" or op == "jmp" {
+        if a >> width != 0 and a >> width != 64 { do(bad("indirect branch needs r/m64")); }
+        num group = 2; if op == "jmp" { do(group >> ch(4)); }
+        do(rex(out, 0, 0, a, 0)); do(emit(out, 255, 1)); do(modrm(out, group, a)); return;
+    }
+    if op >> starts("set") {
+        num cc = condition(op >> get(3:op >> sz));
+        if cc < 0 or (a >> width != 0 and a >> width != 8) { do(bad("invalid setcc")); }
+        do(rex(out, 8, 0, a, 0));
+        do(emit(out, 15, 1)); do(emit(out, 144 + cc, 1)); do(modrm(out, 0, a)); return;
+    }
+    mas ops = ("not", "neg", "mul", "imul", "div", "idiv");
+    num group = ops >> find(op);
+    num w = a >> width;
+    if not (w == 8 or w == 16 or w == 32 or w == 64) { do(bad("invalid unary width")); }
+    do(prefix(out, w));
+    do(rex(out, w, 0, a, 0));
+    num code = 247;
+    if w == 8 { do(code >> ch(246)); }
+    if op == "inc" or op == "dec" {
+        do(group >> ch(0)); if op == "dec" { do(group >> ch(1)); }
+        do(code >> ch(255)); if w == 8 { do(code >> ch(254)); }
+    } else {
+        if group < 0 { do(bad("unsupported unary operation {op}")); }
+        do(group >> ch(group + 2));
+    }
+    do(emit(out, code, 1)); do(modrm(out, group, a));
+}
+fn multiply(mas out, Operand a, Operand b, Operand c) {
+    num w = width(a, b);
+    if a >> kind != 1 or w == 8 or c >> kind != 0 { do(bad("invalid imul form")); }
+    do(prefix(out, w)); do(rex(out, w, a >> reg, b, 0));
+    num code = 105; if fits8(c >> value) { do(code >> ch(107)); }
+    do(emit(out, code, 1)); do(modrm(out, a >> reg, b));
+    if code == 107 { do(emit(out, c >> value, 1)); } else { do(imm(out, c >> value, w)); }
+}
+fn shuffle(mas out, Operand a, Operand b, Operand c) {
+    if a >> kind != 3 or (b >> kind != 3 and b >> kind != 2) or c >> kind != 0 or c >> value < 0 or c >> value > 255 {
+        do(bad("invalid shufps"));
+    }
+    if b >> kind == 2 and b >> width != 0 and b >> width != 128 { do(bad("shufps needs m128")); }
+    do(rex(out, 0, a >> reg, b, 0));
+    do(emit(out, 15, 1)); do(emit(out, 198, 1)); do(modrm(out, a >> reg, b)); do(emit(out, c >> value, 1));
+}
+fn sse(mas out, string op, Operand a, Operand b) {
+    num pre = 0; num code = -1; num w = 0;
+    num memory_width = 128;
+    if op == "movq" or op == "movsd" or op == "ucomisd" or op == "addsd" or op == "subsd" or op == "mulsd" or op == "divsd" {
+        do(memory_width >> ch(64));
+    }
+    if a >> kind == 2 and a >> width != 0 and a >> width != memory_width { do(bad("invalid SSE memory width")); }
+    if b >> kind == 2 and b >> width != 0 and b >> width != memory_width { do(bad("invalid SSE memory width")); }
+    Operand rg = a; Operand rm = b;
+    if op == "movq" {
+        if a >> kind == 3 and b >> kind == 1 {
+            if b >> width != 64 { do(bad("movq needs r64")); }
+            do(pre >> ch(102)); do(code >> ch(110)); do(w >> ch(64));
+        } else if a >> kind == 1 and b >> kind == 3 {
+            if a >> width != 64 { do(bad("movq needs r64")); }
+            do(rg >> ch(b)); do(rm >> ch(a)); do(pre >> ch(102)); do(code >> ch(126)); do(w >> ch(64));
+        } else if a >> kind == 3 and (b >> kind == 2 or b >> kind == 3) {
+            do(pre >> ch(243)); do(code >> ch(126));
+        } else if a >> kind == 2 and b >> kind == 3 {
+            do(pre >> ch(102)); do(code >> ch(214)); do(rg >> ch(b)); do(rm >> ch(a));
+        }
+    } else if op == "movmskps" {
+        if a >> kind != 1 or a >> width != 32 or b >> kind != 3 { do(bad("invalid movmskps")); }
+        do(code >> ch(80));
+    } else {
+        mas ops = ("movsd", "movaps", "movups", "movdqa", "movdqu", "pxor", "xorpd", "xorps",
+            "andps", "pcmpeqd", "punpcklqdq", "ucomisd", "addsd", "subsd", "mulsd", "divsd");
+        mas prefixes = (242, 0, 0, 102, 243, 102, 102, 0, 0, 102, 102, 102, 242, 242, 242, 242);
+        mas codes = (16, 40, 16, 111, 111, 239, 87, 87, 84, 118, 108, 46, 88, 92, 89, 94);
+        num ix = ops >> find(op);
+        if ix < 0 { do(bad("unsupported SSE operation {op}")); }
+        do(pre >> ch(prefixes >> get(ix, 0))); do(code >> ch(codes >> get(ix, 0)));
+        if a >> kind == 2 and b >> kind == 3 and ix < 5 {
+            do(rg >> ch(b)); do(rm >> ch(a));
+            num delta = 1; if ix == 3 or ix == 4 { do(delta >> ch(16)); }
+            do(code >> ch(code + delta));
+        }
+        if rg >> kind != 3 or (rm >> kind != 3 and rm >> kind != 2) { do(bad("invalid SSE operands")); }
+    }
+    if code < 0 { do(bad("invalid movq operands")); }
+    if pre != 0 { do(emit(out, pre, 1)); }
+    do(rex(out, w, rg >> reg, rm, 0));
+    do(emit(out, 15, 1)); do(emit(out, code, 1)); do(modrm(out, rg >> reg, rm));
+}
+fn pair(mas out, string op, Operand a, Operand b) {
+    if a >> kind == 3 or b >> kind == 3 { do(sse(out, op, a, b)); return; }
+    if op == "lea" {
+        if a >> kind != 1 or (a >> width != 32 and a >> width != 64) or b >> kind != 2 { do(bad("invalid lea")); }
+        do(rex(out, a >> width, a >> reg, b, 0)); do(emit(out, 141, 1)); do(modrm(out, a >> reg, b)); return;
+    }
+    if op == "movzx" or op == "movsxd" {
+        num w = a >> width; num sw = b >> width;
+        if a >> kind != 1 or (b >> kind != 1 and b >> kind != 2) { do(bad("invalid extension operands")); }
+        num code = 99;
+        if op == "movsxd" {
+            if w != 64 or sw != 32 { do(bad("movsxd needs r64, r/m32")); }
+        } else {
+            if (sw != 8 and sw != 16) or w <= sw { do(bad("invalid movzx widths")); }
+            do(code >> ch(182)); if sw == 16 { do(code >> ch(183)); }
+        }
+        do(prefix(out, w)); do(rex(out, w, a >> reg, b, 0));
+        if op == "movzx" { do(emit(out, 15, 1)); }
+        do(emit(out, code, 1)); do(modrm(out, a >> reg, b)); return;
+    }
+    num cc = -1;
+    if op >> starts("cmov") { do(cc >> ch(condition(op >> get(4:op >> sz)))); }
+    if op == "imul" or cc >= 0 {
+        num w = width(a, b);
+        if a >> kind != 1 or w == 8 or (b >> kind != 1 and b >> kind != 2) { do(bad("invalid imul/cmov")); }
+        num code = 175; if cc >= 0 { do(code >> ch(64 + cc)); }
+        do(prefix(out, w)); do(rex(out, w, a >> reg, b, 0));
+        do(emit(out, 15, 1)); do(emit(out, code, 1)); do(modrm(out, a >> reg, b)); return;
+    }
+    mas shifts = ("rol", "ror", "rcl", "rcr", "shl", "shr", "sal", "sar");
+    num shift = shifts >> find(op);
+    if shift == 6 { do(shift >> ch(4)); }
+    if shift >= 0 {
+        num w = a >> width;
+        if (a >> kind != 1 and a >> kind != 2) or not (w == 8 or w == 16 or w == 32 or w == 64) { do(bad("invalid shift operand")); }
+        num code = 193;
+        if b >> kind == 1 and b >> width == 8 and b >> reg == 1 { do(code >> ch(211)); }
+        else if b >> kind == 0 and b >> value >= 0 and b >> value <= 255 {
+            if b >> value == 1 { do(code >> ch(209)); }
+        } else { do(bad("shift count needs cl or u8")); }
+        if w == 8 { do(code >> ch(code - 1)); }
+        do(prefix(out, w)); do(rex(out, w, 0, a, 0)); do(emit(out, code, 1)); do(modrm(out, shift, a));
+        if code == 193 or code == 192 { do(emit(out, b >> value, 1)); } return;
+    }
+    if op == "bt" {
+        num w = a >> width;
+        if w == 8 or w == 0 or (a >> kind != 1 and a >> kind != 2) { do(bad("invalid bt operand")); }
+        num reg = 4; num code = 186;
+        if b >> kind == 1 {
+            if b >> width != w { do(bad("bt widths differ")); }
+            do(reg >> ch(b >> reg)); do(code >> ch(163));
+        } else if b >> kind != 0 or b >> value < 0 or b >> value > 255 { do(bad("bt index needs register or u8")); }
+        do(prefix(out, w)); do(rex(out, w, reg, a, 0)); do(emit(out, 15, 1)); do(emit(out, code, 1)); do(modrm(out, reg, a));
+        if code == 186 { do(emit(out, b >> value, 1)); } return;
+    }
+    if op == "test" {
+        num w = width(a, b);
+        do(prefix(out, w));
+        if b >> kind == 0 {
+            do(rex(out, w, 0, a, 0));
+            num code = 247; if w == 8 { do(code >> ch(246)); }
+            if a >> kind == 1 and a >> reg == 0 {
+                do(code >> ch(169)); if w == 8 { do(code >> ch(168)); }
+                do(emit(out, code, 1));
+            } else { do(emit(out, code, 1)); do(modrm(out, 0, a)); }
+            do(imm(out, b >> value, w));
+        } else {
+            Operand rg = b; Operand rm = a;
+            if b >> kind != 1 { do(rg >> ch(a)); do(rm >> ch(b)); }
+            if rg >> kind != 1 { do(bad("invalid test operands")); }
+            do(rex(out, w, rg >> reg, rm, rg >> special));
+            num code = 133; if w == 8 { do(code >> ch(132)); }
+            do(emit(out, code, 1)); do(modrm(out, rg >> reg, rm));
+        }
+        return;
+    }
+    do(binary(out, op, a, b));
 }

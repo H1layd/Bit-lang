@@ -8,6 +8,7 @@ import argparse
 from pathlib import Path
 import subprocess
 import tempfile
+import re
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,6 +48,42 @@ def cases():
         result += [f'push {reg}', f'pop {reg}']
     for value in [-2147483648, -129, -128, 0, 127, 128, 2147483647]:
         result.append(f'push {value}')
+    for registers, width in groups:
+        for reg in registers:
+            for op in ['inc', 'dec', 'neg', 'not', 'mul', 'imul', 'div', 'idiv']:
+                result.append(f'{op} {reg}')
+            for op in ['rol', 'ror', 'shl', 'shr', 'sal', 'sar']:
+                for count in ['0', '1', '8', '255', 'cl']:
+                    result.append(f'{op} {reg}, {count}')
+            result += [f'test {reg}, {reg}', f'test {reg}, 127']
+            if width != 8:
+                result += [f'imul {reg}, {reg}', f'imul {reg}, {reg}, -129',
+                           f'imul {reg}, {reg}, 127', f'bt {reg}, {reg}', f'bt {reg}, 31']
+                for cc in ['o', 'no', 'b', 'ae', 'e', 'ne', 'be', 'a',
+                           's', 'ns', 'p', 'np', 'l', 'ge', 'le', 'g']:
+                    result.append(f'cmov{cc} {reg}, {reg}')
+            else:
+                for cc in ['o', 'no', 'b', 'ae', 'e', 'ne', 'be', 'a',
+                           's', 'ns', 'p', 'np', 'l', 'ge', 'le', 'g']:
+                    result.append(f'set{cc} {reg}')
+    result += ['movzx eax, al', 'movzx eax, ah', 'movzx r8, dil',
+               'movzx rax, word ptr [r13]', 'movsxd rdi, edi',
+               'lea rax, [r12 + 128]', 'lea r8d, [rsp + r8*8 - 1]',
+               'push qword ptr [r13]', 'pop qword ptr [rsp + r12*8]',
+               'call rax', 'call r8', 'jmp r15', 'call qword ptr [r13]',
+               'jmp qword ptr [rdi + 56]']
+    for op in ['movq', 'movsd', 'movaps', 'movups', 'movdqa', 'movdqu']:
+        for reg in ['xmm0', 'xmm8', 'xmm15']:
+            result += [f'{op} {reg}, xmm13', f'{op} {reg}, [rsp + r8*2 + 128]',
+                       f'{op} [r12], {reg}']
+    for op in ['pxor', 'xorpd', 'xorps', 'andps', 'pcmpeqd', 'punpcklqdq',
+               'ucomisd', 'addsd', 'subsd', 'mulsd', 'divsd']:
+        result += [f'{op} xmm0, xmm0', f'{op} xmm13, xmm15',
+                   f'{op} xmm8, [r13 + r9*8 - 128]']
+    result += ['movq xmm0, rbx', 'movq rax, xmm0', 'movq xmm15, r12',
+               'movq r8, xmm12', 'movmskps ecx, xmm0', 'movmskps r8d, xmm15',
+               'shufps xmm1, xmm2, 221', 'shufps xmm14, [r13], 255',
+               'movaps xmmword ptr [rbp - 96], xmm0', 'mov rax, -0x8000000000000000']
     return result
 
 
@@ -54,12 +91,41 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, default=ROOT / 'bitc')
     parser.add_argument('--report', type=Path)
+    parser.add_argument('--assembly', type=Path,
+                        help='also compare distinct emitted instructions; symbols become zero RIP displacements')
     args = parser.parse_args()
     commands = cases()
+    if args.assembly:
+        extra = set()
+        branches = set()
+        for line in args.assembly.read_text().splitlines():
+            line = line.strip()
+            while re.match(r'^[\w.]+:', line):
+                line = line.split(':', 1)[1].strip()
+            if not line or line.startswith(('#', '.')):
+                continue
+            line = line.split('#', 1)[0].strip()
+            op = line.split()[0]
+            if op.startswith('j') or op == 'call':
+                branches.add(line)
+                continue
+            line = re.sub(r'\[rip\s*\+\s*[^\]]+\]', '[rip + 0]', line)
+            extra.add(line)
+        commands += sorted(extra)
+        print(f'emitted instructions: {len(extra)} distinct non-branches; '
+              f'{len(branches)} distinct branches deferred')
     rejected = ['mov ah, r8b', 'mov rax, eax', 'mov [rax], [rcx]',
                 'mov [rax], 1', 'mov rax, [eax]', 'mov rax, [rax*3]',
                 'mov rax, [rax + rsp*2]', 'add rax, 2147483648',
-                'mov al, 256', 'push eax', 'movabs eax, 1', 'unknown rax, rbx']
+                'mov al, 256', 'push eax', 'movabs eax, 1', 'unknown rax, rbx',
+                'mov xmm0, [rax]', 'mov rax, xmm0', 'movdqu xmm0, eax',
+                'movq xmm0, eax', 'movsd xmm0, dword ptr [rax]',
+                'movdqu xmm0, qword ptr [rax]', 'movq xmm0, xmmword ptr [rax]',
+                'ucomisd xmm0, xmmword ptr [rax]', 'shufps xmm0, qword ptr [rax], 2',
+                'add xmmword ptr [rax], 1', 'inc xmmword ptr [rax]',
+                'shl xmmword ptr [rax], 1', 'imul xmmword ptr [rax]',
+                'setl ax', 'movzx rax, eax', 'movzx eax, rax', 'bt al, 3',
+                'movsxd eax, ax', 'call eax']
     with tempfile.TemporaryDirectory(prefix='bit-own-x86-') as name:
         folder = Path(name)
         exe = folder / 'encoder'

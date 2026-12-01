@@ -4,23 +4,31 @@ Work in progress: `bitc build` still uses the system assembler and linker.
 `backend/x86_encode.bit` is the first isolated part of a native x86-64 assembler,
 written in Bit. It contains no calls to external utilities.
 
-The current subset encodes integer `mov`/`movabs`, `add`, `or`, `adc`, `sbb`,
-`and`, `sub`, `xor`, `cmp`, register `push`/`pop`, immediate `push`, `ret`,
-`nop`, `leave`, `cqo`, `syscall`, and `ud2`. Operands include 8/16/32/64-bit
-registers and base/index/scale/displacement memory addresses. Unsupported forms
-fail; there is no fallback to another assembler. Labels, relocations, SSE,
-branches, directives, and ELF output are not implemented yet.
+The encoder covers integer moves and extensions, arithmetic, `test`, shifts,
+rotates, multiply/divide, conditional moves and `setcc`, stack operations and
+indirect calls/jumps. It also covers the SSE forms emitted by the compiler and
+runtime (`movq`, scalar/vector moves, comparisons, arithmetic, masks and shuffles).
+Operands include 8/16/32/64-bit integer and XMM registers, memory with
+base/index/scale/displacement, and numeric RIP-relative addresses. Unsupported
+forms fail; there is no fallback to another assembler. Labels, relocations,
+direct branches, directives, and ELF output are not implemented yet.
 
 On Linux with GNU binutils, run:
 
 ```
 python3 tools/test_own_x86.py --report build/own-x86.tsv
+python3 tools/test_own_x86.py --assembly bootstrap/bitc_x86_64-linux.s --report build/own-x86-compiler.tsv
 ```
 
 The report lists each instruction, our bytes, GNU `as` bytes, and equality.
 GNU `as`, `objcopy`, and `nm` are test oracles only. The test compares complete
 instruction bytes, including immediate selection, prefixes, ModR/M and SIB.
 Invalid forms are tested separately.
+
+`--assembly` additionally checks every distinct non-branch instruction from the
+given assembly file. Symbolic RIP operands are replaced with numeric zero for
+both encoders. This checks instruction encodings, not symbol resolution or
+relocations; direct branches are counted and explicitly deferred.
 
 The agreed ELF design is fixed-address `ET_EXEC` at `0x400000`, eager GOT binding
 (`DT_FLAGS: DF_BIND_NOW`, `DT_FLAGS_1: DF_1_NOW`), simple indirect-jump PLT entries,

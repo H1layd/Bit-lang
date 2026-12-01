@@ -1,0 +1,33 @@
+use "../../backend/x86_encode.bit" as x86;
+host {
+    mas commands = ("lea rax, [rip + 0]", "lea r8d, [rsp + r8*8 - 1]",
+        "movzx eax, ah", "movzx r8, dil", "movzx rax, word ptr [r13]", "movsxd rdi, edi",
+        "test rax, 128", "test byte ptr [rsp], 255", "imul rdx, rdx, 1000000",
+        "imul r8, r13, -1", "imul rax, [rsp + 16]", "inc qword ptr [r12 + 24]",
+        "dec rcx", "neg rax", "idiv rcx", "mul r12", "shl eax, 6", "shr rax, 30",
+        "rol ax, 8", "sal r8, cl", "setae dil", "cmovl r12, rbx", "bt rax, rdx",
+        "call r8", "jmp qword ptr [rdi + 56]", "push qword ptr [r13]", "pop qword ptr [rsp]",
+        "movq xmm0, rbx", "movq rax, xmm0", "movq xmm0, [rsp + 8]",
+        "movsd xmm1, [rsi]", "movaps xmmword ptr [rbp - 96], xmm0",
+        "movups xmmword ptr [r13 + r14], xmm0", "movdqu [rsp], xmm0", "movdqa xmm1, xmm0",
+        "pxor xmm0, xmm0", "xorps xmm0, xmm0", "xorpd xmm0, xmm0", "andps xmm0, xmm1",
+        "pcmpeqd xmm2, xmm1", "punpcklqdq xmm0, xmm1", "ucomisd xmm0, xmm1",
+        "addsd xmm0, [r8 + rcx*8]", "shufps xmm1, xmm2, 221", "movmskps ecx, xmm0");
+    for command in commands {
+        mas code = x86.encode(command);
+        mas hex = code >> each(it >> hex(2));
+        print(hex >> join(""));
+    }
+    mas invalid = ("mov xmm0, [rax]", "mov rax, xmm0", "movdqu xmm0, eax",
+        "movq xmm0, eax", "movsd xmm0, dword ptr [rax]", "movdqu xmm0, qword ptr [rax]",
+        "movq xmm0, xmmword ptr [rax]", "ucomisd xmm0, xmmword ptr [rax]",
+        "shufps xmm0, qword ptr [rax], 2", "add xmmword ptr [rax], 1",
+        "inc xmmword ptr [rax]", "shl xmmword ptr [rax], 1", "imul xmmword ptr [rax]",
+        "setl ax", "movzx rax, eax", "movzx eax, rax", "bt al, 3", "movsxd eax, ax", "call eax");
+    num rejected = 0;
+    for command in invalid {
+        recover { do(x86.encode(command)); }
+        else { do(rejected >> ch(rejected + 1)); }
+    }
+    print("rejected: {rejected}");
+}
