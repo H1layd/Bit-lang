@@ -36,7 +36,7 @@ mas CAP_FN = (num);                 # лямбды с захватом: узел
 mas CAP_NAMES = (string);
 mas CAP_TYPES = (string);
 mas FNV_LABELS = (string);          # статические блоки значений функций без захвата
-mas BUILTIN_METHODS = ("poll", "present", "key", "key_pressed", "key_released", "abs", "accept", "add", "addr", "alive", "append", "bit_and", "bit_not", "bit_or", "bit_xor", "bytes", "ch", "char", "clear", "close", "code", "connect", "contains", "copy", "delete", "dir", "download", "each", "ends", "enter", "exists", "fetch", "file", "find", "first", "fixed", "free", "get", "grab", "has", "hex", "input", "insert", "ip", "join", "keep", "keys", "kill", "last", "leave", "len", "lines", "list", "load", "lower", "make", "maps", "max", "min", "modified", "move", "name", "num", "open", "pad", "pad_left", "paste", "path", "peer", "permissions", "pid", "ping", "pop", "post", "pow", "proc", "read", "read_only", "recv", "recv_bytes", "remove", "remove_all", "repeat", "replace", "run", "save", "scan", "send", "set", "shift_left", "shift_right", "size", "sort", "split", "sqrt", "start", "starts", "sum", "sz", "text", "trim", "udp", "upper", "values", "wait", "walk", "write");
+mas BUILTIN_METHODS = ("shell", "poll", "present", "key", "key_pressed", "key_released", "abs", "accept", "add", "addr", "alive", "append", "bit_and", "bit_not", "bit_or", "bit_xor", "bytes", "ch", "char", "clear", "close", "code", "connect", "contains", "copy", "delete", "dir", "download", "each", "ends", "enter", "exists", "fetch", "file", "find", "first", "fixed", "free", "get", "grab", "has", "hex", "input", "insert", "ip", "join", "keep", "keys", "kill", "last", "leave", "len", "lines", "list", "load", "lower", "make", "maps", "max", "min", "modified", "move", "name", "num", "open", "pad", "pad_left", "paste", "path", "peer", "permissions", "pid", "ping", "pop", "post", "pow", "proc", "read", "read_only", "recv", "recv_bytes", "remove", "remove_all", "repeat", "replace", "run", "save", "scan", "send", "set", "shift_left", "shift_right", "size", "sort", "split", "sqrt", "start", "starts", "sum", "sz", "text", "trim", "udp", "upper", "values", "wait", "walk", "write");
 
 # ───────── токены ─────────
 mas TK = (string);
@@ -425,6 +425,20 @@ fn is_sym1(string s) {
         or s == ":" or s == "+" or s == "-" or s == "*" or s == "/" or s == "%" or s == "<" or s == ">";
 }
 
+# Raw strings preserve bytes: no escapes and no interpolation.
+fn raw_quote_end(mas b, num start, num line) {
+    num quote = b >> get(start, 0);
+    num i = start + 1;
+    while i < b >> sz {
+        num c = b >> get(i, 0);
+        if c == 10 { do(fail("raw string is not closed before the line break", line)); }
+        if c == quote { return i; }
+        do(i >> ch(i + 1));
+    }
+    do(fail("raw string is not closed — missing its closing quote", line));
+    return -1;
+}
+
 fn quote_end(mas b, num start, num line) {
     num q = b >> get(start, 0);
     num i = start + 1;
@@ -446,7 +460,9 @@ fn brace_end(mas b, num start, num line) {
     while i < b >> sz {
         num c = b >> get(i, 0);
         if c == 10 { do(fail("string is not closed — line break inside quotes", line)); }
-        if c == 34 or c == 39 { do(i >> ch(quote_end(b, i, line) + 1)); }
+        if c == 114 and ((b >> get(i + 1, 0)) == 34 or (b >> get(i + 1, 0)) == 39) {
+            do(i >> ch(raw_quote_end(b, i + 1, line) + 1));
+        } else if c == 34 or c == 39 { do(i >> ch(quote_end(b, i, line) + 1)); }
         else if c == 123 { do(depth >> ch(depth + 1)); do(i >> ch(i + 1)); }
         else if c == 125 {
             do(depth >> ch(depth - 1)); do(i >> ch(i + 1));
@@ -543,6 +559,10 @@ fn lex(string src, num line0, bool interpolation) {
             do(i >> ch(j));
         } else if smart_quote(b, i) {
             do(fail("quote {b >> text(i, i + char_len(c))} does not work here — use \" or '", line));
+        } else if c == 114 and ((b >> get(i + 1, 0)) == 34 or (b >> get(i + 1, 0)) == 39) {
+            num end = raw_quote_end(b, i + 1, line);
+            do(tok("str", b >> text(i + 2, end), 1, line));
+            do(i >> ch(end + 1));
         } else if alpha(c) {
             num j = i;
             while j < n and (alpha(b >> get(j, 0)) or digit(b >> get(j, 0))) {
@@ -1976,6 +1996,12 @@ fn primary_p() {
     }
     if k == "str" {
         num t = take();
+        if (TN >> get(t, 0)) == 1 {
+            num n = node("str", line);
+            mas parts = (lit(TV >> get(t, ""), line));
+            do(setl1(n, parts));
+            return n;
+        }
         return interp(TV >> get(t, ""), line);
     }
     if at("none") { do(take()); return node("none", line); }
@@ -6458,7 +6484,7 @@ fn vm(string t, string m) {
         if m == "folder" {
             return vset("", "", "dir", false);
         }
-        if m == "run" {
+        if m == "run" or m == "shell" {
             return vset("_bit_run", "", "string", true);
         }
         if m == "bytes" {
@@ -6548,7 +6574,7 @@ fn am(string t, string m) {
             return aset("_bit_dir_remove", "", true, "");
         }
     }
-    if t == "string" and m == "run" {
+    if t == "string" and (m == "run" or m == "shell") {
         return aset("_bit_run_live", "", false, "");
     }
     if t == "conn" and m == "send" {
@@ -7139,7 +7165,7 @@ fn act_on(num e, string ot, num ov, bool top) {
     bool found = false;
     if mn == "add" or masact or masmut or filemv or masrun {
         do(found >> ch(true));
-    } else if not (ot == "string" and mn == "run" and not top) {
+    } else if not (ot == "string" and (mn == "run" or mn == "shell") and not top) {
         do(found >> ch(am(ot, mn)));
     }
     if not found {

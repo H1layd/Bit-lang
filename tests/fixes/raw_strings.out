@@ -1,0 +1,17 @@
+7
+host { print("test"); }
+it's {raw} \n\t
+C:\new\test\
+{missing}\n
+{{}}
+0
+привет → {世界}
+one/two
+nested: {x}
+path: C:\
+quotes: "}
+host { print("test"); }
+{value}\n
+nested {value}\n
+{first} \second
+0 

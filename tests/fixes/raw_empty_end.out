@@ -1,0 +1,4 @@
+Error in tests/fixes/raw_empty_end.bit, line 1:
+  1 | host { print(r'
+  raw string is not closed before the line break
+1 

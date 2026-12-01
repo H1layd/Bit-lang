@@ -1,0 +1,4 @@
+string value = "module value";
+fn code() { return r'host { print("test"); }'; }
+fn literal() { return r'{value}\n'; }
+fn nested() { return "nested {r'{value}\n'}"; }

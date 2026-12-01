@@ -1,0 +1,22 @@
+use r"rawlib/strings.bit" as rawlib;
+string global_text = r'{missing}\n';
+host {
+    num r = 7;
+    print(r);
+    print(r'host { print("test"); }');
+    print(r"it's {raw} \n\t");
+    print(r'C:\new\test\');
+    print(global_text);
+    print(r'{{}}');
+    print((r'' >> sz) + (r"" >> sz));
+    print(r'привет → {世界}');
+    print(r'one\ntwo' >> split(r'\n') >> join("/"));
+    print("nested: {r'{x}'}");
+    print("path: {r'C:\'}");
+    print("quotes: {r'"}'}");
+    print(rawlib.code());
+    print(rawlib.literal());
+    print(rawlib.nested());
+    mas values = (r'{first}', r'\second');
+    print(values >> join(" "));
+}

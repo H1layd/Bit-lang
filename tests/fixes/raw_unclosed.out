@@ -1,0 +1,4 @@
+Error in tests/fixes/raw_unclosed.bit, line 1:
+  1 | host { print(r'unclosed); }
+  raw string is not closed — missing its closing quote
+1 

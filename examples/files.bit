@@ -30,10 +30,10 @@ host {
     print("в {top >> name}: {top >> list}");
 
     # ── терминал ──
-    string who = "whoami" >> run;          # вывод команды в переменную
+    string who = "whoami" >> shell;          # вывод команды в переменную
     print("я: {who}, дом: {term >> env('HOME')}");
     print("аргументы: {term >> args}");
-    do("echo 'это пишет сама команда'" >> run);   # вывод прямо в терминал
+    do("echo 'это пишет сама команда'" >> shell);   # вывод прямо в терминал
 
     # ── память ──
     num used = mem >> used;

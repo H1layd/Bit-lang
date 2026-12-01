@@ -1,0 +1,15 @@
+host {
+    string command = "echo bit-shell";
+    print(command >> shell);
+    print(command >> run);
+    do("echo live-shell" >> shell);
+    do("echo live-run" >> run);
+    print("echo pipeline | cat" >> shell >> trim);
+    do("exit 3" >> shell);
+    print(term >> status);
+    string result = "echo collected; exit 5" >> shell;
+    print(result >> trim);
+    print(term >> status);
+    mas direct = ("echo", "|", "&&");
+    print(direct >> run >> trim);
+}

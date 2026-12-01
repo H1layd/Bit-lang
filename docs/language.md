@@ -67,6 +67,11 @@ are there on purpose: they are a signature under every change, not noise.
 - **Interpolation**: `{expression}` inside a string inserts a value. A literal brace is `{{` or `}}`.
 - **Escapes**: `\n` (line feed), `\r` (carriage return), `\t` (tab), `\\`, `\"` and `\'`. Escapes also work in string expressions inside interpolation.
 - Quotes inside `{...}` belong to the nested expression and may match the outer quotes: `"x: {f("a")}"`. Nested strings may contain their own interpolations; their ordinary escapes are decoded once.
+- **Raw strings**: `r'host { print("test"); }'` or `r"C:\new\file"` preserve their
+  contents literally: no interpolation, no escapes, no doubled braces. The `r` must
+  touch the opening quote. Raw strings occupy one source line and end at the next
+  matching quote; a backslash never escapes that quote. Choose the other quote
+  delimiter when the text contains one of them. Empty raw strings are allowed.
 - **Numbers**: `152`, `-7`, hex `0xFF`, fractions `1.5`.
 - **Statements** end with `;`.
 - **Blocks** for functions, `if`, `else if`, `else`, `for`, `while` and `recover` can open
@@ -1154,11 +1159,17 @@ checked when the program runs, because another name for the same array may have 
 
 ### Running programs
 
-A shell command is `string >> run`; it returns the output:
+An explicit shell command is `string >> shell`; it returns the output:
 
 ```
-string who = "whoami" >> run;
+string count = "ls | wc -l" >> shell;
+do("echo hello && echo done" >> shell); # output goes directly to the terminal
 ```
+
+`shell` invokes the system shell (`/bin/sh` on macOS/Linux, `cmd.exe` on Windows),
+so pipelines, redirection and `&&` use that shell's syntax. `string >> run` remains
+an equivalent form for compatibility and convenience, including `do(command >> run)`.
+Use `term >> status` for the exit code. This is separate from direct program execution.
 
 A program **directly**, without a shell, is `mas >> run`. The first element is the program, the rest
 are its arguments; each arrives exactly as written, so spaces and quotes break nothing:
