@@ -8,6 +8,8 @@
 #  bitc asm   файл.bit [--arch ...] [--os ...]
 # ═══════════════════════════════════════════════════════════════════
 
+use "backend/float_bits.bit" as ieee;
+
 num MAXV = 9223372036854775807;
 num MINV = -9223372036854775807 - 1;
 
@@ -489,14 +491,25 @@ fn lex(string src, num line0, bool interpolation) {
             do(i >> ch(j));
         } else if digit(c) {
             num j = i;
+            bool fractional = false;
             while j < n and digit(b >> get(j, 0)) {
                 do(j >> ch(j + 1));
             }
             if j + 1 < n and b >> get(j, 0) == 46 and digit(b >> get(j + 1, 0)) {
+                do(fractional >> ch(true));
                 do(j >> ch(j + 1));
                 while j < n and digit(b >> get(j, 0)) {
                     do(j >> ch(j + 1));
                 }
+            }
+            if b >> get(j, 0) == 101 or b >> get(j, 0) == 69 {
+                do(fractional >> ch(true));
+                do(j >> ch(j + 1));
+                if b >> get(j, 0) == 43 or b >> get(j, 0) == 45 { do(j >> ch(j + 1)); }
+                if not digit(b >> get(j, 0)) { do(fail("после e нужна степень с цифрами, например 1e23 или 5e-324", line)); }
+                while j < n and digit(b >> get(j, 0)) { do(j >> ch(j + 1)); }
+            }
+            if fractional {
                 do(tok("dec", b >> text(i, j), 0, line));
             } else {
                 num v = 0;
@@ -8723,7 +8736,10 @@ fn assemble() {
     }
     num di = 0;
     for d in DECS {
-        do(out >> add("Ldec{di}: .double {d}"));
+        string note = "#";
+        if IS_ARM { do(note >> ch("//")); }
+        num bits = ieee.decimal_bits(d, 64);
+        do(out >> add("Ldec{di}: .quad 0x{bits >> hex(16)} {note} {d}"));
         do(di >> ch(di + 1));
     }
     do(out >> add(sec_text()));

@@ -43,5 +43,12 @@ Next: expand instruction coverage and symbol fixups; match GNU branch relaxation
 and compare relocation records by type, symbol and addend; produce a hello ELF;
 then run the complete Arch suite and native self-hosting, measuring time and size.
 
+The compiler now converts decimal constants to IEEE bits itself and emits
+`.quad 0x…` with the original spelling in a comment on all four targets. This
+avoids GNU as decimal-rounding differences at halfway and subnormal boundaries.
+`backend/float_bits.bit` uses integer arithmetic and nearest-even rounding;
+binary64 regression values are checked with Python `struct.pack('<d', float(s))`.
+The runtime input policy remains unchanged; its known differences are in the roadmap.
+
 Encoding reference: [Intel SDM](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
 ELF reference: [gABI dynamic linking](https://gabi.xinuos.com/elf/09-dynamic.html).

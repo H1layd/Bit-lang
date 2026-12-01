@@ -53,6 +53,13 @@ already exist; the agreed rules will apply to them as well.
 
 ## Small additions — cheap, do not touch self-hosting
 
+- [ ] **Decimal input and literal consistency.** The current runtime input uses
+  `strtod` and rejects `ERANGE`. On both macOS architectures, `5e-324` is rejected
+  although the literal has bits `0000000000000001`; `1e309` is rejected although
+  the literal is positive infinity (`7ff0000000000000`). Define underflow/overflow
+  input policy and a string-to-decimal conversion separately. The IEEE literal
+  change deliberately leaves runtime input unchanged. Recheck Linux and Windows.
+
 - [x] **Bit operations** as `>>` methods.
 - [x] **`break` / `next`** (`next` instead of `continue`: shorter, in the style of the language).
 - [x] **Array operations**: `insert(i, v)` / `remove(i)` / `pop`, `first` / `last` with an optional

@@ -1,0 +1,25 @@
+fn bits(dec value) {
+    bytes raw = mem >> take(8);
+    do(raw >> write(0, value, "f64", "little"));
+    num value_bits = raw >> read(0);
+    do(raw >> free);
+    return value_bits >> hex(16);
+}
+host {
+    print(bits(1.00000000000000011102230246251565404236316680908203126));
+    print(bits(1.00000000000000033306690738754696212708950042724609375));
+    print(bits(1.000000059604644775390626));
+    print(bits(1.000000178813934326171875));
+    print(bits(7.006492321624086e-46));
+    print(bits(0.1));
+    print(bits(0.3));
+    print(bits(1e23));
+    print(bits(1E+23));
+    print(bits(9007199254740993));
+    print(bits(9007199254740993.0));
+    print(bits(2.2250738585072014e-308));
+    print(bits(5e-324));
+    print(bits(1.7976931348623157e308));
+    print(bits(-0.0));
+    print(bits(1e309));
+}

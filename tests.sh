@@ -61,6 +61,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_path_alias_depth.py; then pass; else fail "длинная цепочка псевдонимов"; fi
     if python3 tools/test_thread_lifecycle.py; then pass; else fail "ожидание потоков"; fi
     if python3 tools/test_x86_stack_audit.py; then pass; else fail "выравнивание стека x86"; fi
+    if python3 tools/test_ieee_constants.py; then pass; else fail "IEEE-константы на четырёх целях"; fi
     if [ "$(uname -s)" = Linux ]; then
         if python3 tools/test_own_x86.py --assembly bootstrap/bitc_x86_64-linux.s; then pass; else fail "собственные кодировки x86 против GNU as"; fi
     fi

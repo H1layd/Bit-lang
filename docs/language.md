@@ -120,6 +120,13 @@ host {
 
 `all` means "work it out": the compiler takes the real type from the right-hand side.
 
+`dec` constants use IEEE 754 binary64, rounded to the nearest value, with ties
+going to the even significand. Scientific notation is accepted: `1e23`, `1E+23`,
+`5e-324`. Negative zero is preserved; overflow such as `1e309` becomes infinity.
+The compiler emits the final bits on every target, so rounding does not depend
+on the system assembler. Converting a `num` to `dec` may also round, for example
+`9007199254740993` becomes `9007199254740992`.
+
 ---
 
 ## Declaring variables
