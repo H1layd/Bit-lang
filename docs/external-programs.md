@@ -29,7 +29,7 @@ fake `tasklist`. After the fix, `os >> cpus` is checked against the system count
 with a `getconf` trap. `os >> procs` is checked with `ps` and `tasklist` traps
 and must include the current PID.
 The Linux compiler was also checked with GNU `as`: assembly comments accepted
-by Zig but rejected by GNU `as` were fixed, and self-building matched under QEMU.
+by another assembler but rejected by GNU `as` were fixed, and self-building matched under QEMU.
 
 Inspect actual calls rather than just assembly string constants: some unused
 command names remain in the runtime. For example, Windows HTTP does not call

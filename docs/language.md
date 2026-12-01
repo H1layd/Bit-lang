@@ -1181,4 +1181,4 @@ compares the output.
   (`as` + `ld`) and checks that the compiler, building itself, gives the same result.
 - `tools/build_opt.sh` builds an experimental optimizing variant of the compiler into `build/`.
 
-Neither C nor LLVM takes part in the build.
+The build uses only bit itself and the system assembler and linker.

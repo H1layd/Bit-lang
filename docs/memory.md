@@ -192,7 +192,7 @@ afterward. RSS is a peak, not an exact object counter. On Windows, `tests/window
 reported 1,068 handles after 1,000 spawned and joined threads before the fix, and 68 after.
 Run the script in a fresh empty directory next to `thread-handles.exe`, built from
 `tests/rt/thread_handles.bit`. Linux-under-QEMU RSS was not useful for this measurement: a
-control C program using only `pthread_create` / `pthread_join` also added about 60 KB per
+control program using only `pthread_create` / `pthread_join` also added about 60 KB per
 emulated thread. A native Linux memory run remains outstanding.
 
 `python3 tools/test_thread_lifecycle.py` checks repeated and concurrent joins with a child-process

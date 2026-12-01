@@ -62,7 +62,7 @@ The compiler now converts decimal constants to IEEE bits itself and emits
 `.quad 0x…` with the original spelling in a comment on all four targets. This
 avoids GNU as decimal-rounding differences at halfway and subnormal boundaries.
 `backend/float_bits.bit` uses integer arithmetic and nearest-even rounding;
-binary64 regression values are checked with Python `struct.pack('<d', float(s))`.
+binary64 regression values are checked against reference IEEE-754 bit patterns.
 The runtime input policy remains unchanged; its known differences are in the roadmap.
 
 Prototype writer check (static, on macOS/Linux):

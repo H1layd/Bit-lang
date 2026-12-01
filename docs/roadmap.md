@@ -9,7 +9,7 @@ A living document: where the language is going and by which rules. Updated as wo
 1. **Simple control over the system, out of the box.** Files, folders, processes, network, memory
    and the terminal are part of the language, not a library to install. A new feature is worth
    adding when it gives a program more control over its computer with less code.
-2. **Names you can guess the first time.** No assembler or C abbreviations; plain words in the spirit
+2. **Names you can guess the first time.** No cryptic abbreviations; plain words in the spirit
    of `keep` / `each` / `has` / `sort`. Example: bit operations are `shift_left` / `shift_right` /
    `bit_and` / `bit_or` / `bit_xor` / `bit_not`, not `shl` / `shr` / `band`.
 3. **Its own look.** bit has recognizable constructs, including `>>` chains and the `host` entry
@@ -415,7 +415,7 @@ encountered during development. New language mechanisms and names require author
 ## Not now — honestly
 
 - **Windows ACLs** — a separate permissions model; the `read_only` attribute is available for now.
-- **FFI (calling C)** — against the idea that the whole toolchain is its own. That would be another
+- **FFI (calling foreign code)** — against the idea that the whole toolchain is its own. That would be another
   language.
 - **Unicode locales, BSD / wasm, `const`, tuples** — growth in width and comfort; we come back
   when there is a concrete need or real users. Threads, unsigned numbers, dates and time moved
