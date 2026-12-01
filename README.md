@@ -147,3 +147,9 @@ Compiler and runtime messages are currently in Russian.
 | `tests.sh`, `tests/` | test suite (examples and error checks) on arm64 and x86-64; `tests_win.sh host` runs it on a real Windows machine over SSH; `tests_win.sh --stack-check host` also checks stack alignment at calls |
 | `examples/` | example programs |
 | `docs/` | documentation in English (`*.md`) and Russian (`*.ru.md`) |
+
+## License
+
+bit is free to use anywhere, including commercially; programs you write in bit are yours.
+Modified versions may be distributed only with the author's written permission.
+See [LICENSE](LICENSE).

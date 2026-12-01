@@ -1,0 +1,32 @@
+bit License 1.0
+
+Copyright (c) 2026 H1layd. All rights not expressly granted below are reserved.
+
+"bit" means the bit compiler, runtime, tools, documentation and other files in this
+repository, in source or compiled form.
+
+1. Use. You may use, run, copy and redistribute bit free of charge, including for
+   commercial purposes, provided it is unmodified and this license is included.
+
+2. Your programs. Programs written in the bit language, and executables built from them
+   (including the bit runtime embedded in those executables), belong to their authors and
+   may be distributed under any terms, including commercial and closed-source terms.
+
+3. Changes. You may modify bit for your own private use and to prepare changes you send
+   to the author. You may not distribute modified versions of bit, or parts of them,
+   except inside programs under section 2, without the author's prior written permission.
+   To ask, contact the author through the project's GitHub repository.
+
+4. Contributions. By sending changes to the author, you grant the author the perpetual,
+   irrevocable right to use, modify, relicense and distribute them on any terms.
+
+5. Name. The name "bit" and related marks may not be used for other languages, compilers,
+   or modified versions without the author's prior written permission.
+
+6. Packages. Packages published through nibble are distributed under the terms chosen by
+   their authors.
+
+7. No warranty. bit is provided "as is", without warranty of any kind. The author is not
+   liable for any damage arising from its use.
+
+The Russian translation is in LICENSE.ru.md. If the texts differ, this English text prevails.
