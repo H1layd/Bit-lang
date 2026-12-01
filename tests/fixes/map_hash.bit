@@ -1,0 +1,40 @@
+# Большой словарь ищет через хеш-индекс; порядок ключей остаётся порядком добавления.
+record Slot:
+    string name;
+    map(string) tags;
+
+fn fill(num n) {
+    map m = (num);
+    for i in 0:n - 1 {
+        do(m >> set("ключ-{i}", i * 3));
+    }
+    return m;
+}
+
+host {
+    map m = fill(5000);
+    num total = 0;
+    for i in 0:4999 {
+        do(total >> ch(total + m >> get("ключ-{i}", -1)));
+    }
+    print("{m >> sz} {total}");
+    print(m >> get("нет", -7));
+    for i in 0:4999 {
+        if i % 3 != 0 { do(m >> remove("ключ-{i}")); }
+    }
+    print("{m >> sz} {m >> has("ключ-3")} {m >> has("ключ-4")}");
+    do(m >> set("ключ-4", 1) >> set("ключ-3", 2));
+    mas ks = m >> keys;
+    print("{ks >> get(0, "")} {ks >> get(1, "")} {ks >> get((ks >> sz) - 1, "")} {m >> get("ключ-3", 0)}");
+    map alias = m;
+    do(alias >> set("общий", 9));
+    print(m >> get("общий", 0));
+    map t = (string);
+    for i in 0:19 { do(t >> set("t{i}", "v{i}")); }
+    Slot s = Slot("x", t);
+    map inner = s >> tags;
+    print(inner >> get("t17", "?"));
+    for k in m {
+        if k == "ключ-9" { print("обход: {k}"); }
+    }
+}

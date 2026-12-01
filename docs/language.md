@@ -341,7 +341,7 @@ element type such as `mas(string)` or `map(num)`.
 
 A `map` has string keys and one value type. `set` adds or replaces an entry. `remove` ignores a
 missing key. `has` checks for a key and `sz` gives the key count. `get(key)` raises an error for
-a missing key. `get(key, fallback)` computes the fallback only when needed. Lookup is linear.
+a missing key. `get(key, fallback)` computes the fallback only when needed. From 8 keys up, lookup uses a hash index, so `get`, `has` and `set` take about the same time for any size; `remove` rebuilds the index on the next lookup.
 
 `keys` gives the keys as a `mas` of strings and `values` gives the values, both in the order the
 entries were added. `for k in m` walks the keys in the same order, so a map can be printed or

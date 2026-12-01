@@ -27,7 +27,7 @@ NEED = ["_bit_fail", "_bit_mas_join_num", "_bit_mas_join_dec", "_bit_mas_join_va
         "_bit_setjmp", "_bit_longjmp", "_bit_mas_argv", "_bit_procs_add", "_bit_procs_finish",
         "_bit_term_stderr", "_bit_args",
         "_bit_random_seed", "_bit_random_next", "_bit_random_range",
-        "_bit_map_find", "_bit_map_set", "_bit_map_remove",
+        "_bit_map_find", "_bit_map_set", "_bit_map_remove", "_bit_str_hash", "_bit_map_index_build", "_bit_map_index_drop", "_bit_map_index_add",
         "_bit_map_keys", "_bit_map_values", "_bit_key_cmp", "_bit_mas_sort_by",
         "_bit_str_index", "_bit_str_contains", "_bit_str_upper", "_bit_str_lower",
         "_bit_str_code", "_bit_num_char", "_bit_str_pad", "_bit_str_pad_left",

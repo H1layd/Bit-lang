@@ -803,14 +803,18 @@ _bit_map_values:                    // x0=словарь, x1=вид значен
     ldp x29, x30, [sp], #16
     ret
 
-_bit_map_find:                      // map, key -> index or -1
+_bit_map_find:                      // map, key -> index or -1; от 8 записей — через хеш-индекс в [map+24]
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
     stp x21, x22, [sp, #-16]!
+    stp x23, x24, [sp, #-16]!
+    mov x23, x0
     ldr x19, [x0]
     ldr x20, [x0, #8]
     mov x21, x1
+    cmp x20, #8
+    b.ge 5f
     mov x22, #0
 1:  cmp x22, x20
     b.ge 2f
@@ -823,10 +827,141 @@ _bit_map_find:                      // map, key -> index or -1
     b 1b
 2:  mov x22, #-1
 3:  mov x0, x22
+    ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
+5:  ldr x24, [x23, #24]
+    tbz x24, #63, 6f
+    mov x0, x23
+    bl _bit_map_index_build
+    mov x24, x0
+6:  mov x0, x21
+    bl _bit_str_hash
+    ldr x1, [x24]
+    and x22, x0, x1
+7:  add x2, x24, #8
+    ldr x3, [x2, x22, lsl #3]
+    cbz x3, 2b
+    sub x20, x3, #1
+    ldr x0, [x19, x20, lsl #3]
+    ldr x0, [x0]
+    mov x1, x21
+    bl _bit_str_eq
+    cbnz x0, 8f
+    ldr x1, [x24]
+    add x22, x22, #1
+    and x22, x22, x1
+    b 7b
+8:  mov x22, x20
+    b 3b
+
+_bit_str_hash:                      // x0 = строка → 64-битный хеш FNV-1a
+    movz x1, #0x2325
+    movk x1, #0x8422, lsl #16
+    movk x1, #0x9ce4, lsl #32
+    movk x1, #0xcbf2, lsl #48
+    movz x2, #0x01b3
+    movk x2, #0x0100, lsl #32
+1:  ldrb w3, [x0], #1
+    cbz w3, 2f
+    eor x1, x1, x3
+    mul x1, x1, x2
+    b 1b
+2:  eor x0, x1, x1, lsr #29
+    ret
+
+_bit_map_index_build:               // x0 = словарь → новый хеш-индекс: [маска, позиция+1 …]
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    stp x23, x24, [sp, #-16]!
+    mov x19, x0
+    ldr x20, [x19, #8]
+    mov x21, #16
+    lsl x1, x20, #1
+    add x1, x1, #2
+1:  cmp x21, x1
+    b.hs 2f
+    lsl x21, x21, #1
+    b 1b
+2:  add x0, x21, #1
+    mov x1, #8
+    bl _calloc
+    cbnz x0, 3f
+    bl _bit_oom
+3:  mov x22, x0
+    sub x1, x21, #1
+    str x1, [x22]
+    str x22, [x19, #24]
+    mov x23, #0
+4:  cmp x23, x20
+    b.hs 7f
+    ldr x0, [x19]
+    ldr x0, [x0, x23, lsl #3]
+    ldr x0, [x0]
+    bl _bit_str_hash
+    ldr x1, [x22]
+    add x2, x22, #8
+5:  and x0, x0, x1
+    ldr x3, [x2, x0, lsl #3]
+    cbz x3, 6f
+    add x0, x0, #1
+    b 5b
+6:  add x3, x23, #1
+    str x3, [x2, x0, lsl #3]
+    add x23, x23, #1
+    b 4b
+7:  mov x0, x22
+    ldp x23, x24, [sp], #16
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+
+_bit_map_index_drop:                // x0 = словарь: выбросить хеш-индекс, он построится заново
+    ldr x1, [x0, #24]
+    tbnz x1, #63, 1f
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    mov x2, #-1
+    str x2, [x0, #24]
+    mov x0, x1
+    bl _free
+    ldp x29, x30, [sp], #16
+1:  ret
+
+_bit_map_index_add:                 // x0 = словарь: последняя запись — новая, добавить её в индекс
+    ldr x1, [x0, #24]
+    tbnz x1, #63, 9f
+    ldr x2, [x0, #8]
+    ldr x3, [x1]
+    lsl x4, x2, #1
+    cmp x4, x3
+    b.hi _bit_map_index_drop
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
+    sub x20, x2, #1
+    ldr x0, [x0]
+    ldr x0, [x0, x20, lsl #3]
+    ldr x0, [x0]
+    bl _bit_str_hash
+    ldr x1, [x19]
+    add x2, x19, #8
+1:  and x0, x0, x1
+    ldr x3, [x2, x0, lsl #3]
+    cbz x3, 2f
+    add x0, x0, #1
+    b 1b
+2:  add x3, x20, #1
+    str x3, [x2, x0, lsl #3]
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+9:  ret
 
 _bit_value_retain:                   // value, kind: 0 scalar, 1 string, 2 managed object
     cmp x1, #1
@@ -898,6 +1033,8 @@ _bit_map_set:                       // map, key, value, source line
     mov x0, x19
     mov x2, x22
     bl _bit_mas_add
+    mov x0, x19
+    bl _bit_map_index_add
 2:  mov x0, x19
     ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
@@ -919,6 +1056,8 @@ _bit_map_remove:
     mov x0, x19
     mov x1, x20
     bl _bit_mas_remove
+    mov x0, x19
+    bl _bit_map_index_drop
     mov x0, x19
     bl _bit_mas_kind
     mov x1, x21
@@ -2262,13 +2401,17 @@ _bit_mas_release:
 Lmas_release_map_loop:
     ldr x1, [x19, #8]
     cmp x20, x1
-    b.hs 5f
+    b.hs Lmas_release_map_done
     ldr x1, [x19]
     ldr x1, [x1, x20, lsl #3]
     mov x0, x22
     bl _bit_map_entry_release
     add x20, x20, #1
     b Lmas_release_map_loop
+Lmas_release_map_done:
+    mov x0, x19
+    bl _bit_map_index_drop
+    b 5f
 Lmas_release_record:
     ldr x21, [x22]
     mov x20, #0

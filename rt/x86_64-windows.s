@@ -5001,13 +5001,17 @@ _bit_mas_release:
     xor r12d, r12d
 Lmas_release_map_loop:
     cmp r12, [rbx + 8]
-    jae 5f
+    jae Lmas_release_map_done
     mov rax, [rbx]
     mov rsi, [rax + r12*8]
     mov rdi, r14
     call _bit_map_entry_release
     inc r12
     jmp Lmas_release_map_loop
+Lmas_release_map_done:
+    mov rdi, rbx
+    call _bit_map_index_drop
+    jmp 5f
 Lmas_release_record:
     mov r13, [r14]
     xor r12d, r12d
@@ -6605,16 +6609,21 @@ _bit_random_range:                  // Inclusive signed bounds, source line.
 // String ownership registry. Unknown pointers (literals and borrowed values) are ignored.
 // Node layout: payload, references, next. Ownership adoption is explicit and idempotent.
 
-_bit_map_find:                      // map, key -> index or -1
+_bit_map_find:                      // map, key -> index or -1; от 8 записей — через хеш-индекс в [map+24]
     push rbp
     mov rbp, rsp
     push rbx
     push r12
     push r13
     push r14
+    push r15
+    sub rsp, 8
+    mov r15, rdi
     mov rbx, [rdi]
     mov r12, [rdi + 8]
     mov r13, rsi
+    cmp r12, 8
+    jge 5f
     xor r14d, r14d
 1:  cmp r14, r12
     jge 2f
@@ -6628,12 +6637,40 @@ _bit_map_find:                      // map, key -> index or -1
     jmp 1b
 2:  mov r14, -1
 3:  mov rax, r14
+    add rsp, 8
+    pop r15
     pop r14
     pop r13
     pop r12
     pop rbx
     pop rbp
     ret
+5:  mov rax, [r15 + 24]
+    test rax, rax
+    jns 6f
+    mov rdi, r15
+    call _bit_map_index_build
+6:  mov r15, rax
+    mov rdi, r13
+    call _bit_str_hash
+    and rax, [r15]
+    mov r14, rax
+7:  mov rcx, [r15 + r14*8 + 8]
+    test rcx, rcx
+    jz 2b
+    dec rcx
+    mov [rsp], rcx
+    mov rdi, [rbx + rcx*8]
+    mov rdi, [rdi]
+    mov rsi, r13
+    call _bit_str_eq
+    test rax, rax
+    jnz 8f
+    inc r14
+    and r14, [r15]
+    jmp 7b
+8:  mov r14, [rsp]
+    jmp 3b
 
 _bit_map_set:                       // map, key, value, source line
     push rbp
@@ -6681,6 +6718,8 @@ _bit_map_set:                       // map, key, value, source line
     mov rsi, [rsp]
     mov rdx, r14
     call _bit_mas_add
+    mov rdi, rbx
+    call _bit_map_index_add
 2:  mov rax, rbx
     add rsp, 24
     pop r15
@@ -6706,6 +6745,8 @@ _bit_map_remove:
     mov rsi, rax
     call _bit_mas_remove
     mov rdi, rbx
+    call _bit_map_index_drop
+    mov rdi, rbx
     call _bit_mas_kind
     mov rdi, rax
     mov rsi, r12
@@ -6715,6 +6756,116 @@ _bit_map_remove:
     pop rbx
     pop rbp
     ret
+
+_bit_str_hash:                      // rdi = строка → 64-битный хеш FNV-1a
+    mov rax, 0xcbf29ce484222325
+    mov rcx, 0x100000001b3
+1:  movzx edx, byte ptr [rdi]
+    test edx, edx
+    jz 2f
+    xor rax, rdx
+    imul rax, rcx
+    inc rdi
+    jmp 1b
+2:  mov rdx, rax
+    shr rdx, 29
+    xor rax, rdx
+    ret
+
+_bit_map_index_build:               // rdi = словарь → новый хеш-индекс: [маска, позиция+1 …]
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 8
+    mov rbx, rdi
+    mov r12, [rbx + 8]
+    mov r13, 16
+    lea rax, [r12 + r12 + 2]
+1:  cmp r13, rax
+    jae 2f
+    shl r13, 1
+    jmp 1b
+2:  lea rdi, [r13 + 1]
+    mov esi, 8
+    call _w_calloc
+    test rax, rax
+    jnz 3f
+    call _bit_oom
+3:  mov r14, rax
+    lea rcx, [r13 - 1]
+    mov [r14], rcx
+    mov [rbx + 24], r14
+    xor r15d, r15d
+4:  cmp r15, r12
+    jae 7f
+    mov rax, [rbx]
+    mov rdi, [rax + r15*8]
+    mov rdi, [rdi]
+    call _bit_str_hash
+5:  and rax, [r14]
+    cmp qword ptr [r14 + rax*8 + 8], 0
+    je 6f
+    inc rax
+    jmp 5b
+6:  lea rcx, [r15 + 1]
+    mov [r14 + rax*8 + 8], rcx
+    inc r15
+    jmp 4b
+7:  mov rax, r14
+    add rsp, 8
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+_bit_map_index_drop:                // rdi = словарь: выбросить хеш-индекс, он построится заново
+    mov rax, [rdi + 24]
+    test rax, rax
+    js 1f
+    push rbp
+    mov rbp, rsp
+    mov qword ptr [rdi + 24], -1
+    mov rdi, rax
+    call _w_free
+    pop rbp
+1:  ret
+
+_bit_map_index_add:                 // rdi = словарь: последняя запись — новая, добавить её в индекс
+    mov rax, [rdi + 24]
+    test rax, rax
+    js 9f
+    mov rcx, [rdi + 8]
+    lea rdx, [rcx + rcx]
+    cmp rdx, [rax]
+    ja _bit_map_index_drop
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rax
+    lea r12, [rcx - 1]
+    mov rax, [rdi]
+    mov rdi, [rax + r12*8]
+    mov rdi, [rdi]
+    call _bit_str_hash
+1:  and rax, [rbx]
+    cmp qword ptr [rbx + rax*8 + 8], 0
+    je 2f
+    inc rax
+    jmp 1b
+2:  lea rcx, [r12 + 1]
+    mov [rbx + rax*8 + 8], rcx
+    pop r12
+    pop rbx
+    pop rbp
+9:  ret
 
 _bit_map_keys:                      // rdi=словарь, rsi=строка → mas строк
     push rbp
