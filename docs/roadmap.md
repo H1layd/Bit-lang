@@ -354,6 +354,31 @@ configuration. These details do not override the checkpoint before package-manag
   Reproduced with the native compiler on the original nibble `main`; Windows `run`
   is also currently rejected explicitly by the compiler.
 
+### Overlays inside another process (Present hook)
+
+Author decision (2026-12-01): draw your own overlay directly into another program's frames,
+written in bit. The overlay code runs inside the target process and hooks
+`IDXGISwapChain::Present` (Direct3D 11, Windows first), so it works in exclusive fullscreen too.
+
+1. [ ] **DLL output:** `bitc build x.bit --dll -o x.dll` — a PE DLL with `DllMain`, exports and
+   a runtime that starts without `host`; the overlay's `init` runs on attach.
+2. [ ] **Loading into a process:** `p >> load("x.dll")` for `proc` on Windows
+   (`VirtualAllocEx` + `WriteProcessMemory` + `CreateRemoteThread(LoadLibraryW)`), with clear
+   errors for access rights and 32/64-bit mismatch; `p >> unload`.
+3. [ ] **Hooking:** find `Present` through a temporary device and swap chain, patch the vtable
+   entry (first) or the function start with a trampoline (later); restore on unload.
+4. [ ] **Drawing:** inside `Present` — a D3D11 render target on the back buffer, a small batched
+   renderer for lines, rectangles, circles and text with a bitmap font; state saved and restored
+   so the game's own rendering is untouched.
+5. [ ] **`overlay` package API:** `overlay.frame(f)` registers a function called every frame;
+   inside it `d >> line`, `rect`, `fill`, `circle`, `text`; `overlay.size`, `overlay.fps`;
+   keyboard toggle; data shared with the host program through `proc` memory or a pipe.
+6. [ ] Tests on the Windows machine: a sample D3D11 program as the target, attach, draw,
+   unload, repeat 100 times without leaks or crashes.
+
+Online games with anti-cheat treat such hooks as cheating and may ban the account; the docs and
+the package say so plainly. Linux (Vulkan/OpenGL layers) and macOS (Metal) come later.
+
 ### A dedicated IDE for bit
 
 A separate product before the OS milestone. Agree on its name, interface, and graphics
