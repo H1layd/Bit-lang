@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_bad_wrap.bit, line 1:
+  1 | host { mb(num) n = 1.5; }
+  in mb:num n: expected mb(num), found dec
+1 

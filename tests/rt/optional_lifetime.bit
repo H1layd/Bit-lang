@@ -1,0 +1,79 @@
+record Point:
+    string text;
+record Holder:
+    mb(num) number;
+    mb(string) text;
+    mb(Point) child;
+    mb(mas(string)) words;
+mb(string) shared = none;
+fn capture(mb(string) text) { return () -> text; }
+fn check(bool ok) { if not ok { do(term >> fail("optional lifetime check failed")); } }
+fn optional_num(num n) { if n == 0 { return none; } return n; }
+fn failed_point() { print("bad integer" >> num); return Point("never"); }
+fn add_failure(mas values) { do(values >> add(123)); }
+fn exercise(num i) {
+    mb(string) text = "text-{i}";
+    mb(string) alias = text;
+    all saved = capture(text);
+    do(text >> ch(none));
+    do(check((alias >> get) == "text-{i}"));
+    do(check((saved() >> get) == "text-{i}"));
+    mas values = (mb(string));
+    do(values >> add(alias)); do(values >> add(none));
+    mas another = values;
+    mas slice = values >> get(0:1);
+    mas present = values >> keep(it >> has);
+    mas copied = values >> each(it);
+    do(another >> set(0, "changed-{i}"));
+    do(values >> remove(1)); do(values >> pop);
+    do(check((slice >> get(0, none) >> get) == "text-{i}"));
+    do(check((present >> get(0, none) >> get) == "text-{i}"));
+    do(check((copied >> get(0, none) >> get) == "text-{i}"));
+    map table = (mb(string));
+    for key in 0:12 { do(table >> set("key-{key}", alias)); }
+    map table_alias = table;
+    mas held = table >> values;
+    do(table_alias >> set("key-0", none)); do(table >> remove("key-1"));
+    do(check(not (table >> get("key-0") >> has)));
+    mb(map(mb(string))) wrapped_table = table;
+    do(check((wrapped_table >> get >> get("key-2") >> get) == "text-{i}"));
+    do(wrapped_table >> ch(none));
+    mb(num) number = optional_num(i + 1);
+    mb(num) number_alias = number;
+    do(number >> ch(none)); do(check((number_alias >> get) == i + 1));
+    mas numbers = (mb(num));
+    do(numbers >> add(i)); do(numbers >> add(none));
+    do(numbers >> insert(1, i + 1)); do(numbers >> set(0, i + 2));
+    mas ordered = numbers >> sort(it >> get(-1));
+    do(check(not (ordered >> first(none) >> has)));
+    map numeric = (mb(num));
+    do(numeric >> set("number", i)); do(numeric >> set("empty", none));
+    mb(num) extracted = numeric >> get("number"); do(numeric >> remove("number"));
+    do(check((extracted >> get) == i));
+    mas limited(1) = (mb(num)); do(limited >> add(i));
+    recover { do(add_failure(limited)); } else { }
+    Holder h = Holder(number_alias, alias, Point("point-{i}"), ("word-{i}",));
+    Holder same = h;
+    mb(Point) child = h >> child;
+    mb(mas(string)) words = h >> words;
+    do(same >> child(none)); do(same >> words(none)); do(same >> text(none));
+    do(check((child >> get >> text) == "point-{i}"));
+    do(check((words >> get >> get(0, "")) == "word-{i}"));
+    recover {
+        mb(string) failure = "unwind-{i}";
+        mb(num) empty = none;
+        print(empty >> get);
+    } else { do(check((term >> error) == "mb contains none")); }
+    recover { Holder partial = Holder(i, "partial-{i}", failed_point(), ("never",)); } else { }
+}
+host {
+    for i in 0:99 { do(exercise(i)); }
+    thread producer { do(shared >> ch("thread-{42}")); }
+    do(producer >> wait);
+    thread consumer {
+        mb(string) owned = shared;
+        do(shared >> ch(none));
+        do(check((owned >> get) == "thread-42"));
+    }
+    do(consumer >> wait);
+}

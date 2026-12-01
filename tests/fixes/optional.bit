@@ -1,0 +1,81 @@
+enum Color { red; green; }
+record Point:
+    num x;
+record Holder:
+    mb(num) number;
+    mb(string) text;
+fn maybe_num(num n) { if n == 0 { return none; } return n; }
+fn give(mb(num) x) { return x; }
+fn choose(bool flag) { if flag { return () -> 42; } return none; }
+fn mixed(bool flag) { mb(num) n = none; if flag { return n; } return 3; }
+num fallbacks = 0;
+fn fallback() { do(fallbacks >> ch(fallbacks + 1)); return 99; }
+fn keep(mb(string) x) { return () -> x; }
+mb(string) global = none;
+host {
+    mb(num) n = none;
+    print(n >> has);
+    print(n >> get(42));
+    do(n >> ch(0));
+    print(n >> has);
+    print(n >> get);
+    print(n);
+    do(n >> ch(none));
+    print(n);
+    mb(dec) d = 0;
+    print(d >> get);
+    mb(bool) b = false;
+    print(b >> get);
+    mb(Color) c = Color.red;
+    print(c >> get);
+    mb(string) s = "";
+    print(s >> has);
+    do(s >> ch("hello {42}"));
+    all saved = keep(s);
+    do(s >> ch(none));
+    print(saved() >> get);
+    print(give(12) >> get);
+    print(maybe_num(0) >> get(7));
+    print(maybe_num(3) >> get);
+    mb(Point) p = Point(9);
+    print(p >> get >> x);
+    mb(mas(num)) a = (1, 2);
+    print(a >> get);
+    mas nums = (mb(num));
+    do(nums >> add(3));
+    do(nums >> add(none));
+    print(nums >> get(0) >> get);
+    print(nums >> get(1) >> has);
+    map texts = (mb(string));
+    do(texts >> set("x", "hello"));
+    do(texts >> set("empty", none));
+    print(texts >> get("x") >> get);
+    print(texts >> get("empty") >> has);
+    Holder h = Holder(12, "world {1}");
+    print(h >> text >> get);
+    recover { print(n >> get); } else { print(term >> error); }
+    mb(num) max = 9223372036854775807;
+    mb(num) min = -9223372036854775808;
+    print(max >> get);
+    print(min >> get);
+    mb(num) present = 12;
+    print(present >> get(fallback()));
+    print(fallbacks);
+    print(n >> get(fallback()));
+    print(fallbacks);
+    all callable = choose(true) >> get;
+    print(callable());
+    print(choose(false) >> has);
+    print(mixed(false) >> get);
+    mb(Color) empty_color = none;
+    print(empty_color >> has);
+    print(empty_color >> get(Color.green));
+    print(c);
+    mb(file) path = "missing-{42}";
+    mb(dir) folder = "folder-{42}";
+    print(path >> get);
+    print(folder >> get);
+    print(none);
+    print("literal: {none}");
+    print("ok");
+}

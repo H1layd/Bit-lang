@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_unwrap.bit, line 1:
+  1 | host { mb(num) n = 1; num x = n; }
+  in num x: expected num, found mb(num)
+1 

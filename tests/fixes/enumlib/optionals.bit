@@ -1,0 +1,4 @@
+enum State { idle; ready; }
+mb(State) current = State.idle;
+fn read() { return current; }
+fn take(mb(string) x) { return () -> x; }

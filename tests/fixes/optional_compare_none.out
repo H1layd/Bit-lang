@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_compare_none.bit, line 1:
+  1 | host { mb(num) n = none; print(n == none); }
+  test mb presence with >> has; unwrap values with >> get before comparing
+1 

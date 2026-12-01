@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_integer_division.bit, line 1:
+  1 | host { mb(dec) value = 1 / 3; }
+  integer division gives an integer — there is no fractional part. Make one operand fractional, for example 1.0 / 3
+1 

@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_sort.bit, line 1:
+  1 | host { mas a = (mb(num)); do(a >> sort); }
+  sort has no order for mb values; use sort(it >> get(fallback))
+1 

@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_handle.bit, line 1:
+  1 | host { mb(conn) n = none; }
+  mb of numeric OS handles is not supported; use a record containing the handle
+1 

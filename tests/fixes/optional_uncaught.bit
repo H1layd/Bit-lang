@@ -1,0 +1,1 @@
+host { mb(string) n = none; print(n >> get); }

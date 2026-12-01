@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure optional storage models using existing Bit records, before mb is implemented."""
+"""Compare ordinary storage, record boxes and real optional values (--actual)."""
 import argparse
 import json
 from pathlib import Path
@@ -17,15 +17,20 @@ def main():
     parser.add_argument('--count', type=int, default=100000)
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument("--actual", action="store_true", help="also measure implemented mb values")
     args = parser.parse_args()
     if args.count < 1 or args.runs < 1:
         parser.error('count and runs must be positive')
     report = dict(count=args.count, runs=args.runs, models={})
     with tempfile.TemporaryDirectory(prefix='bit-optional-model-') as name:
         folder = Path(name)
-        for model, element, value in [('num', 'num', 'i'),
-                                       ('reference', 'string', '"present"'),
-                                       ('boxed_num', 'ScalarBox', 'ScalarBox(i)')]:
+        models = [('num', 'num', 'i'), ('reference', 'string', '"present"'),
+                  ('boxed_num', 'ScalarBox', 'ScalarBox(i)')]
+        if args.actual:
+            models += [('optional_reference', 'mb(string)', '"present"'),
+                       ('optional_num', 'mb(num)', 'i'),
+                       ('optional_none', 'mb(num)', 'none')]
+        for model, element, value in models:
             source = folder / (model + '.bit')
             source.write_text('record ScalarBox:\n    num value;\nhost {\n'
                               f'    mas values = ({element});\n'

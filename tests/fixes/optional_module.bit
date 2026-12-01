@@ -1,0 +1,9 @@
+use "enumlib/optionals.bit" as options;
+host {
+    print(options.current >> get);
+    print(options.read() >> get);
+    all saved = options.take("module-{42}");
+    print(saved() >> get);
+    all typed = (mb(num) n) -> n >> get(7);
+    print(typed(none));
+}

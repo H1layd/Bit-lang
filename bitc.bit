@@ -333,12 +333,12 @@ fn is_kw(string w) {
         or w == "all" or w == "file" or w == "dir" or w == "bytes" or w == "proc" or w == "conn" or w == "server" or w == "do" or w == "print" or w == "if"
         or w == "else" or w == "while" or w == "for" or w == "in" or w == "return" or w == "true"
         or w == "false" or w == "and" or w == "or" or w == "not" or w == "break" or w == "next" or w == "recover"
-        or w == "pick" or w == "thread" or w == "lock" or w == "enum";
+        or w == "pick" or w == "thread" or w == "lock" or w == "enum" or w == "mb" or w == "none";
 }
 
 fn is_type(string w) {
     return w == "num" or w == "dec" or w == "string" or w == "bool" or w == "mas" or w == "map" or w == "all"
-        or w == "file" or w == "dir" or w == "bytes" or w == "proc" or w == "conn" or w == "server" or w == "lock";
+        or w == "file" or w == "dir" or w == "bytes" or w == "proc" or w == "conn" or w == "server" or w == "lock" or w == "mb";
 }
 
 fn is_base(string w) {
@@ -893,7 +893,7 @@ fn enum_def() {
 }
 
 fn array_element(string ty) {
-    return is_base(ty) or record_by_name(ty) >= 0 or enum_by_name(ty) >= 0;
+    return is_base(ty) or record_by_name(ty) >= 0 or enum_by_name(ty) >= 0 or is_mb(ty);
 }
 
 fn builtin_records() {
@@ -915,8 +915,28 @@ fn builtin_records() {
     do(RECORDS >> add(r));
 }
 
+# Parse a concrete nested type without changing generic mas/map parameters.
+fn read_type() {
+    num line = pl(0);
+    if not declared_type() { do(fail("expected a type", line)); }
+    string t = pv(0); do(take());
+    if t == "mb" or ((t == "mas" or t == "map") and at("(")) {
+        do(expect("(", "mb needs a payload type: mb(num)"));
+        string inner = read_type();
+        do(expect(")", ""));
+        if inner == "all" or inner == "mas" or inner == "map" or inner == "lock" {
+            do(fail("{t} needs a concrete value type", line));
+        }
+        if t == "mb" and is_mb(inner) { do(fail("nested mb(mb(T)) is not supported", line)); }
+        if t == "mb" { do(mb_check(inner, line)); }
+        do(t >> ch(t + ":" + inner));
+        if is_mb(t) and mb_scalar(inner) { do(mb_box(inner)); }
+    }
+    return t;
+}
+
 fn declared_type() {
-    return (pk(0) == "kw" and is_type(pv(0))) or (pk(0) == "id" and (record_by_name(pv(0)) >= 0 or enum_by_name(pv(0)) >= 0));
+    return (pk(0) == "kw" and (is_type(pv(0)) or pv(0) == "mb")) or (pk(0) == "id" and (record_by_name(pv(0)) >= 0 or enum_by_name(pv(0)) >= 0));
 }
 
 fn record_def() {
@@ -942,21 +962,8 @@ fn record_def() {
         if source_indent(line) != width or not declared_type() {
             do(fail("a record field needs a type and the same indentation, for example num x;", line));
         }
-        string ty = pv(0);
-        do(take());
-        if ty == "all" {
-            do(fail("a record field needs an explicit type", line));
-        }
-        if ty == "mas" or ty == "map" {
-            do(expect("(", "the field needs an element type, for example {ty}(num)"));
-            string el = pv(0);
-            if not declared_type() or (ty == "mas" and not array_element(el)) or (ty == "map" and not plain(el)) {
-                do(fail("field {ty} needs a concrete element type", pl(0)));
-            }
-            do(take());
-            do(expect(")", ""));
-            do(ty >> ch(ty + ":" + el));
-        }
+        string ty = read_type();
+        if ty == "all" or ty == "mas" or ty == "map" { do(fail("a record field needs an explicit type", line)); }
         string field = pname("field name");
         if field == "ch" or field == "input" {
             do(fail("field name {field} is taken by a built-in operation", line));
@@ -1063,6 +1070,15 @@ fn rename_module(num first, num last, string alias) {
                 if TK >> get(j, "") == "id" and starts(candidate, enum_name + "__") { do(rn_add(candidate)); }
                 do(j >> ch(j + 1));
             }
+        } else if depth == 0 and k == "kw" and v == "mb" and TV >> get(i + 1, "") == "(" {
+            num j = i + 1; num nesting = 0;
+            while j < last {
+                string token = TV >> get(j, "");
+                if token == "(" { do(nesting >> ch(nesting + 1)); }
+                if token == ")" { do(nesting >> ch(nesting - 1)); if nesting == 0 { break; } }
+                do(j >> ch(j + 1));
+            }
+            if TK >> get(j + 1, "") == "id" { do(rn_add(TV >> get(j + 1, ""))); }
         } else if depth == 0 and k == "kw" and is_type(v) and TK >> get(i + 1, "") == "id" {
             do(rn_add(TV >> get(i + 1, "")));
         } else if depth == 0 and k == "id" and v != "as" and TK >> get(i + 1, "") == "id" and v != "record" {
@@ -1298,8 +1314,7 @@ fn function() {
             if not declared_type() {
                 do(fail("a parameter needs a type: num, dec, string, bool, mas or all", pl(0)));
             }
-            string ty = pv(0);
-            do(take());
+            string ty = read_type();
             num p = node("param", pl(0));
             do(mset(NT, p, ty));
             do(mset(NS, p, pname("parameter name")));
@@ -1585,9 +1600,8 @@ fn if_stmt(bool layout) {
 }
 
 fn decl() {
-    num t = take();
-    string ty = TV >> get(t, "");
-    num dl = TL >> get(t, 0);
+    num dl = pl(0);
+    string ty = read_type();
     mas items = (num);
     bool more = true;
     while more {
@@ -1674,6 +1688,10 @@ fn decl() {
 }
 
 fn map_init() {
+    if at("(") and atk("mb", 1) {
+        num line = pl(0); do(take()); string ty = read_type(); do(expect(")", ""));
+        num n = node("maslit", line); do(mset(NT, n, ty)); return n;
+    }
     if at("(") and (pk(1) == "kw" or pk(1) == "id") and plain(pv(1)) and atk(")", 2) {
         num line = pl(0);
         string ty = pv(1);
@@ -1693,7 +1711,8 @@ fn paren_p(bool array_context) {
     string ty = "";
     mas values = (num);
     bool literal = false;
-    if (pk(0) == "kw" or pk(0) == "id") and array_element(pv(0)) and atk(")", 1) {
+    if at("mb") { do(ty >> ch(read_type())); do(literal >> ch(true)); }
+    else if (pk(0) == "kw" or pk(0) == "id") and array_element(pv(0)) and atk(")", 1) {
         do(ty >> ch(pv(0))); do(take()); do(literal >> ch(true));
     } else if not at(")") {
         do(values >> add(expr_p()));
@@ -1866,8 +1885,7 @@ fn lambda_value(bool typed) {
                 do(fail("an anonymous function parameter needs a type", pl(0)));
             }
             num param = node("param", pl(0));
-            do(mset(NT, param, pv(0)));
-            do(take());
+            do(mset(NT, param, read_type()));
             do(mset(NS, param, pname("parameter name")));
             do(params >> add(param));
             if not at(")") {
@@ -1897,6 +1915,16 @@ fn lambda_value(bool typed) {
     return n;
 }
 
+fn mb_lambda_start() {
+    num i = 1; num depth = 1;
+    while pk(i) != "eof" {
+        if pv(i) == "(" { do(depth >> ch(depth + 1)); }
+        if pv(i) == ")" { do(depth >> ch(depth - 1)); if depth == 0 { return atk("->", i + 1); } }
+        do(i >> ch(i + 1));
+    }
+    return false;
+}
+
 fn primary_p() {
     string k = pk(0);
     num line = pl(0);
@@ -1920,6 +1948,7 @@ fn primary_p() {
         num t = take();
         return interp(TV >> get(t, ""), line);
     }
+    if at("none") { do(take()); return node("none", line); }
     if at("true") or at("false") {
         num n = node("bool", line);
         if at("true") {
@@ -1955,6 +1984,7 @@ fn primary_p() {
     }
     if at("(") {
         if (atk(")", 1) and atk("->", 2))
+            or (atk("mb", 1) and mb_lambda_start())
             or (pk(2) == "id" and ((pk(1) == "kw" and is_type(pv(1))) or record_by_name(pv(1)) >= 0 or enum_by_name(pv(1)) >= 0)) {
             return lambda_value(true);
         }
@@ -2038,6 +2068,22 @@ fn interp(string raw, num line) {
 
 # ═══════════════════════ типы и диапазоны ═══════════════════════
 
+fn is_mb(string t) { return t >> starts("mb:"); }
+fn mb_inner(string t) { return t >> bytes >> text(3, 1000); }
+fn mb_scalar(string t) { return value_kind(t) == 0 and (t == "num" or t == "dec" or t == "bool"); }
+fn string_ref(string t) { return is_path(t) or (is_mb(t) and is_path(mb_inner(t))); }
+fn mb_check(string t, num line) {
+    if t == "conn" or t == "server" or t == "proc" { do(fail("mb of numeric OS handles is not supported; use a record containing the handle", line)); }
+}
+fn mb_box(string t) {
+    string name = "@mb_" + t;
+    num r = record_by_name(name);
+    if r >= 0 { return r; }
+    do(r >> ch(node("record", 1))); do(mset(NS, r, name));
+    num f = node("field", 1); do(mset(NS, f, "@value")); do(mset(NT, f, t));
+    mas fields = (f); do(setl1(r, fields)); do(RECORDS >> add(r)); return r;
+}
+
 fn is_mas(string t) {
     return t >> bytes >> text(0, 4) == "mas:";
 }
@@ -2063,6 +2109,7 @@ fn is_seq(string t) {
 }
 
 fn tn(string t) {
+    if is_mb(t) { return "mb({tn(mb_inner(t))})"; }
     if t == "void" {
         return "nothing";
     }
@@ -3065,38 +3112,39 @@ fn own_local(num start, num count, num v, bool fresh, bool parameter) {
 }
 
 # All managed objects share a registry; record kinds point to static field descriptors.
-fn managed_ref(string t) { return (t != "mas:?" and is_mas(t)) or is_map(t) or is_fn_value(t) or record_by_name(t) >= 0; }
+fn managed_ref(string t) { if (t != "mas:?" and is_mas(t)) or is_map(t) or is_fn_value(t) or record_by_name(t) >= 0 { return true; }
+    if is_mb(t) { string inner = mb_inner(t); return mb_scalar(inner) or managed_ref(inner); } return false; }
 fn reference_kind(string t) {
     if is_map(t) {
-        if is_path(elem(t)) { return 3; }
+        if string_ref(elem(t)) { return 3; }
         if managed_ref(elem(t)) { return 4; }
         return 2;
     }
-    if t == "mas:string" { return 1; }
+    if is_mas(t) and string_ref(elem(t)) { return 1; }
     if is_mas(t) and managed_ref(elem(t)) { return 5; }
     return 0;
 }
 
 fn value_kind(string t) {
-    if is_path(t) { return 1; }
+    if string_ref(t) { return 1; }
     if managed_ref(t) { return 2; }
     return 0;
 }
 fn retain_value(string t) {
-    if is_path(t) { do(op_rt1("_bit_str_retain")); }
+    if string_ref(t) { do(op_rt1("_bit_str_retain")); }
     else if managed_ref(t) { do(op_rt1("_bit_mas_retain")); }
 }
 fn release_value(string t) {
-    if is_path(t) { do(op_rt1("_bit_drop_str")); }
+    if string_ref(t) { do(op_rt1("_bit_drop_str")); }
     else if managed_ref(t) { do(op_rt1("_bit_mas_release")); }
 }
 fn register_array_copy(string t) {
-    if is_path(elem(t)) { do(op_rt1("_bit_mas_register_string_copy")); }
+    if string_ref(elem(t)) { do(op_rt1("_bit_mas_register_string_copy")); }
     else if managed_ref(elem(t)) { do(op_rt1("_bit_mas_register_ref_copy")); }
     else { do(op_acc_to(0)); do(op_imm(pr(1), 0)); do(op_call("_bit_mas_register")); }
 }
 fn element_suffix(string t) {
-    if is_path(t) { return "_str"; }
+    if string_ref(t) { return "_str"; }
     return "_ref";
 }
 
@@ -3164,7 +3212,7 @@ fn iterator_body_summary(num start, num count, string name) {
 }
 
 fn iterator_requires_owner(num node, string t, string name) {
-    if not (is_path(t) or managed_ref(t)) { return false; }
+    if not (string_ref(t) or managed_ref(t)) { return false; }
     string key = "{node}";
     num cached = ITERATOR_OWNERS >> get(key, -1);
     if cached >= 0 { return cached == 1; }
@@ -3178,13 +3226,13 @@ fn iterator_requires_owner(num node, string t, string name) {
 }
 
 fn own_iterator(num v, string t, bool needed) {
-    if not needed or not (is_path(t) or managed_ref(t)) { return; }
+    if not needed or not (string_ref(t) or managed_ref(t)) { return; }
     do(op_imm(acc(), 0)); do(op_st(acc(), vslot(v)));
-    if is_path(t) { do(own_local(0, 0, v, true, false)); }
+    if string_ref(t) { do(own_local(0, 0, v, true, false)); }
     else { do(own_num_mas(v, true, false)); }
 }
 fn store_iterator(num v, string t) {
-    if is_path(t) { do(store_string(v, false)); }
+    if string_ref(t) { do(store_string(v, false)); }
     else if managed_ref(t) { do(store_num_mas(v, false)); }
     else { do(op_st(acc(), vslot(v))); }
 }
@@ -3298,6 +3346,25 @@ fn coerce(string t, string target, num line, string what) {
     if t == "?" or target == "?" or t == target {
         return;
     }
+    if is_mb(target) {
+        string inner = mb_inner(target);
+        if t == "none" { do(op_imm(acc(), 0)); do(res(target)); return; }
+        if t != inner and not (is_path(t) and is_path(inner)) and not (t == "num" and inner == "dec") {
+            do(fail("{what}: expected {tn(target)}, found {tn(t)}", line));
+        }
+        if t == "num" and inner == "dec" { do(num_to_dec()); }
+        if enum_by_name(inner) >= 0 {
+            if IS_ARM { do(em("add x0, x0, #1")); } else { do(em("add rax, 1")); }
+            do(res(target));
+        } else if mb_scalar(inner) {
+            num saved = slot(); num object = slot(); do(op_st(acc(), saved));
+            do(op_imm(pr(0), 8)); do(op_call("_bit_alloc")); do(op_st(acc(), object));
+            do(op_acc_to(0)); do(op_addr(pr(1), "Lrecord_{mangle(fs(mb_box(inner)))}")); do(op_call("_bit_mas_register"));
+            do(op_ld(acc(), saved)); do(op_ld(cr("x1"), object)); do(record_store(0)); do(op_ld(acc(), object));
+            do(res(target)); do(RFRESH >> ch(true));
+        } else { do(RT >> ch(target)); do(RV >> ch(-1)); do(RLK >> ch(false)); do(RHK >> ch(false)); }
+        return;
+    }
     if is_path(target) and is_path(t) {
         return;
     }
@@ -3309,6 +3376,7 @@ fn coerce(string t, string target, num line, string what) {
 }
 
 fn int_div_check(num e, string target, num line) {
+    if is_mb(target) { do(target >> ch(mb_inner(target))); }
     if target != "dec" {
         return;
     }
@@ -3333,7 +3401,7 @@ fn decl_item(num it, num rest, num count) {
     if mode == "empty" {
         num v = declare(name, ty, line, -1, 0);
         do(op_stz(vslot(v)));
-        if is_path(ty) and count > 0 {
+        if string_ref(ty) and count > 0 {
             do(op_ld(acc(), vslot(v)));
             do(own_local(rest, count, v, false, false));
         }
@@ -3349,11 +3417,11 @@ fn decl_item(num it, num rest, num count) {
         bool hk = RHK;
         num h = RH;
         bool fresh = RFRESH;
-        bool owned = is_path(t) and count > 0;
+        bool owned = string_ref(t) and count > 0;
         if t == "void" {
             do(fail("there is no value here — the function returns nothing", line));
         }
-        if is_mas(t) and ty != "all" {
+        if is_mas(t) and ty != "all" and t != ty and not is_mb(ty) {
             do(fail("{tn(t)} cannot be stored in {ty} {name}", line));
         }
         string vt = ty;
@@ -3361,6 +3429,7 @@ fn decl_item(num it, num rest, num count) {
             do(int_div_check(fa(it), ty, line));
         }
         if ty == "all" {
+            if t == "none" { do(fail("none needs an explicit mb(T) type", line)); }
             if t == "mas:?" {
                 do(fail("the array has no elements yet — its type is unknown", line));
             }
@@ -3368,13 +3437,14 @@ fn decl_item(num it, num rest, num count) {
         } else {
             do(coerce(t, ty, line, "in {ty} {name}"));
         }
+        do(fresh >> ch(RFRESH)); do(owned >> ch(string_ref(vt) and count > 0));
         num v = declare(name, vt, line, -1, 0);
         do(op_st(acc(), vslot(v)));
         if owned {
             do(own_local(rest, count, v, fresh, false));
         } else if managed_ref(vt) {
             do(own_decl_mas(v, fresh, false, count));
-        } else if is_path(vt) and count == 0 and not fresh {
+        } else if string_ref(vt) and count == 0 and not fresh {
             do(op_rt1("_bit_str_retain"));
         }
         do(assigned(v, lk, l, hk, h));
@@ -3519,7 +3589,7 @@ fn decl_mas(num it, num count) {
         }
     }
     do(mset(VT, v, "mas:" + el));
-    if is_path(el) or managed_ref(el) {
+    if string_ref(el) or managed_ref(el) {
         do(load_var(cr("x1"), v));
         do(op_field(cr("x1"), cr("x1"), 0));
         for k in 0:ec - 1 {
@@ -3660,9 +3730,9 @@ fn dec_cmp(string a, string b) {
     if starts(a, "-") {
         do(ma >> ch(a >> bytes >> text(1, 1000)));
     }
-    string mb = b;
+    string magnitude_b = b;
     if starts(b, "-") {
-        do(mb >> ch(b >> bytes >> text(1, 1000)));
+        do(magnitude_b >> ch(b >> bytes >> text(1, 1000)));
     }
     if na != nb {
         if na {
@@ -3670,7 +3740,7 @@ fn dec_cmp(string a, string b) {
         }
         return 1;
     }
-    num c = mag_cmp(ma, mb);
+    num c = mag_cmp(ma, magnitude_b);
     if na {
         return 0 - c;
     }
@@ -3758,7 +3828,7 @@ fn s_do(num s) {
     string k = kind(e);
     if k == "call" {
         do(expr(e));
-        if is_path(RT) and RFRESH {
+        if string_ref(RT) and RFRESH {
             do(op_rt1("_bit_drop_str"));
         } else if managed_ref(RT) and RFRESH {
             do(op_rt1("_bit_mas_release"));
@@ -3789,7 +3859,7 @@ fn s_do(num s) {
     num um = user_method(t, mn);
     if um >= 0 {
         do(call_user(um, fs(um), line, e, 1));
-        if is_path(RT) and RFRESH {
+        if string_ref(RT) and RFRESH {
             do(op_rt1("_bit_drop_str"));
         } else if managed_ref(RT) and RFRESH {
             do(op_rt1("_bit_mas_release"));
@@ -3851,7 +3921,7 @@ fn action(num e) {
         return;
     }
     do(coerce(t, vty(v), line, "in {vty(v)} {VN >> get(v, '')}"));
-    if is_path(vty(v)) {
+    if string_ref(vty(v)) {
         do(store_string(v, RFRESH));
     } else if managed_ref(vty(v)) {
         do(store_num_mas(v, RFRESH));
@@ -3898,9 +3968,10 @@ fn add_item(string ot, num ov, num e, num line) {
     } else {
         string el = elem(ot);
         do(coerce(t, el, line, "in an array of " + el));
+        do(t >> ch(el));
     }
     mas held = (num);
-    bool string_value = t == "string" or ot == "mas:string";
+    bool string_value = string_ref(t);
     if string_value or managed_ref(t) { do(hold_call_string(arg(e, 0), t, held)); }
     do(op_acc_to(1));
     do(pop(pr(0)));
@@ -4444,8 +4515,9 @@ fn s_return(num s) {
             do(fail("this function has return without a value", line));
         }
         do(coerce(t, ret, line, "the function returns " + tn(ret)));
+        do(t >> ch(ret));
     }
-    if is_path(t) and not RFRESH {
+    if string_ref(t) and not RFRESH {
         do(op_rt1("_bit_str_retain"));
     }
     if managed_ref(t) and not RFRESH { do(op_rt1("_bit_mas_retain")); }
@@ -4618,6 +4690,18 @@ fn narrow_cmp(num l, string op, num r, mas st) {
 # ═══════════════════════ выражения: результат в x0 / rax ═══════════════════════
 
 fn to_str(string t, num line) {
+    if t == "none" { do(op_lstr(acc(), "none")); do(RFRESH >> ch(false)); return; }
+    if is_mb(t) {
+        mas held = (num); if RFRESH { do(hold_call_string(-1, t, held)); }
+        string absent = newlab("mbprintnone"); string end = newlab("mbprintend"); do(op_jz(absent));
+        string inner = mb_inner(t); if mb_scalar(inner) { do(op_field(acc(), acc(), 0)); }
+        else if enum_by_name(inner) >= 0 { if IS_ARM { do(em("sub x0, x0, #1")); } else { do(em("sub rax, 1")); } }
+        do(RFRESH >> ch(false)); do(to_str(inner, line));
+        if not RFRESH { do(op_rt1("_bit_str_retain")); }
+        do(op_jmp(end)); do(emlab(absent)); do(op_lstr(acc(), "none")); do(emlab(end));
+        do(drop_call_strings(held)); do(RFRESH >> ch(true)); return;
+    }
+    if (is_mas(t) or is_map(t)) and is_mb(elem(t)) { do(fail("print individual mb elements with >> get", line)); }
     if enum_by_name(t) >= 0 {
         do(op_acc_to(0)); do(op_addr(pr(1), "Lenum_{enum_by_name(t)}")); do(op_call("_bit_to_str"));
         do(RFRESH >> ch(false)); return;
@@ -4689,7 +4773,8 @@ fn to_str(string t, num line) {
 
 fn expr(num n) {
     string k = kind(n);
-    if k == "num" {
+    if k == "none" { do(op_imm(acc(), 0)); do(res("none"));
+    } else if k == "num" {
         do(op_imm(acc(), fv(n)));
         do(res("num"));
         do(rng(true, fv(n), true, fv(n)));
@@ -5349,6 +5434,7 @@ fn e_bin(num n, string false_label) {
             do(res("bool"));
             return;
         }
+        if lt == "none" or rt == "none" or is_mb(lt) or is_mb(rt) { do(fail("test mb presence with >> has; unwrap values with >> get before comparing", line)); }
         if op != "==" and op != "!=" {
             do(fail("{op} works only with numbers, found {tn(lt)} and {tn(rt)}", line));
         }
@@ -5750,7 +5836,7 @@ fn record_pipe(num r, num ov, num e, bool writing) {
                 if IS_ARM and offset > 32760 { do(op_imm("x16", offset)); do(em("ldr x0, [x0, x16]")); }
                 else { do(op_field(acc(), acc(), offset)); }
                 do(retain_value(ft(f))); do(drop_call_strings(owner));
-                do(res(ft(f))); do(RFRESH >> ch(is_path(RT) or managed_ref(RT)));
+                do(res(ft(f))); do(RFRESH >> ch(string_ref(RT) or managed_ref(RT)));
                 return;
             }
             if not writing or c1(e) != 1 { do(fail("read a field: p >> {field}; change it: do(p >> {field}(value));", ln(e))); }
@@ -5785,7 +5871,7 @@ fn hold_call_string(num argument, string ty, mas strings) {
         do(strings >> add(held_array));
         return;
     }
-    if is_path(ty) {
+    if string_ref(ty) {
         if kind(argument) == "str" and c1(argument) == 1 {
             if kind(arg(argument, 0)) == "lit" {
                 return;
@@ -5903,7 +5989,7 @@ fn fn_value_call(num n, string ty) {
     do(drop_extra_args(extra));
     do(drop_call_strings(strings));
     do(res(FN_VALUE_RET >> get(sig, "")));
-    do(RFRESH >> ch(is_path(RT) or managed_ref(RT)));
+    do(RFRESH >> ch(string_ref(RT) or managed_ref(RT)));
 }
 
 fn drop_extra_args(num extra) {
@@ -5944,10 +6030,10 @@ fn user_method(string ot, string mn) {
     if starts(mn, "_") {
         return -1;
     }
-    mas mb = mn >> bytes;
+    mas method_bytes = mn >> bytes;
     num i = 1;
-    while i + 1 < mb >> sz {
-        if (mb >> get(i, 0)) == 95 and (mb >> get(i + 1, 0)) == 95 {
+    while i + 1 < method_bytes >> sz {
+        if (method_bytes >> get(i, 0)) == 95 and (method_bytes >> get(i + 1, 0)) == 95 {
             num f = fn_by_name(mn);
             if method_fits(f, ot) {
                 return f;
@@ -6133,7 +6219,7 @@ fn call_user(num f, string name, num line, num n, num shift) {
     do(drop_extra_args(extra));
     do(drop_call_strings(strings));
     do(res(r));
-    do(RFRESH >> ch(is_path(r) or managed_ref(r)));
+    do(RFRESH >> ch(string_ref(r) or managed_ref(r)));
 }
 
 # ── действия через >> ──
@@ -6598,7 +6684,7 @@ fn mas_mut(string ot, num ov, num known, num e, string mn, num line) {
         if c1(e) > 0 {
             do(fail("pop is written without parentheses: do(a >> pop)", line));
         }
-        if (el == "string" or managed_ref(el)) {
+        if (string_ref(el) or managed_ref(el)) {
             do(op_acc_to(0));
             do(op_call("_bit_mas_pop" + element_suffix(el)));
             if ov >= 0 and msz_of(ov) > 0 { do(sset(ST, ov, 5, msz_of(ov) - 1)); }
@@ -6638,7 +6724,7 @@ fn mas_mut(string ot, num ov, num known, num e, string mn, num line) {
         do(op_acc_to(1));
         do(pop(pr(0)));
         do(seq_check(pr(0), pr(1), line));
-        if (el == "string" or managed_ref(el)) { do(op_call("_bit_mas_remove" + element_suffix(el))); }
+        if (string_ref(el) or managed_ref(el)) { do(op_call("_bit_mas_remove" + element_suffix(el))); }
         else { do(op_call("_bit_mas_remove")); }
         if ov >= 0 and msz_of(ov) > 0 {
             do(sset(ST, ov, 5, msz_of(ov) - 1));
@@ -6660,13 +6746,13 @@ fn mas_mut(string ot, num ov, num known, num e, string mn, num line) {
     do(expr(arg(e, 1)));
     do(coerce(RT, el, line, "value in insert"));
     mas held = (num);
-    if (el == "string" or managed_ref(el)) { do(hold_call_string(arg(e, 1), el, held)); }
+    if (string_ref(el) or managed_ref(el)) { do(hold_call_string(arg(e, 1), el, held)); }
     do(op_acc_to(2));
     do(pop(pr(1)));
     do(pop(pr(0)));
     do(seq_check(pr(0), pr(1), line));
     do(op_imm(pr(3), source_line(line)));
-    if (el == "string" or managed_ref(el)) { do(op_call("_bit_mas_insert" + element_suffix(el))); }
+    if (string_ref(el) or managed_ref(el)) { do(op_call("_bit_mas_insert" + element_suffix(el))); }
     else { do(op_call("_bit_mas_insert")); }
     do(drop_call_strings(held));
     if ov >= 0 {
@@ -6712,7 +6798,7 @@ fn mas_end(string ot, num ov, num known, num n, string mn, num line, bool tempor
         }
         if temporary_array { do(retain_value(el)); }
         do(res(el));
-        if temporary_array and (is_path(el) or managed_ref(el)) { do(RFRESH >> ch(true)); }
+        if temporary_array and (string_ref(el) or managed_ref(el)) { do(RFRESH >> ch(true)); }
         return;
     }
     if c1(n) != 1 or kind(arg(n, 0)) == "range" {
@@ -6761,7 +6847,7 @@ fn mas_end(string ot, num ov, num known, num n, string mn, num line, bool tempor
     do(ST >> ch(merge2(before, after)));
     do(emlab(le));
     do(res(el));
-    if is_path(el) or managed_ref(el) { do(RFRESH >> ch(true)); }
+    if string_ref(el) or managed_ref(el) { do(RFRESH >> ch(true)); }
 }
 
 fn prove_nonempty(num ov, num known, string mn, num line) {
@@ -6903,6 +6989,7 @@ fn sort_pipe(string ot, num ov, num e, bool in_do) {
     if record_by_name(elem(ot)) >= 0 {
         do(fail("sort has no order for records; name a field: sort(it >> field)", line));
     }
+    if is_mb(elem(ot)) { do(fail("sort has no order for mb values; use sort(it >> get(fallback))", line)); }
     num known = RMSZ;
     if not in_do {
         do(known >> ch(seq_min(ov, known)));
@@ -7102,6 +7189,7 @@ fn it_loop(num n, string ot, string mn) {
     mas search_value_refs = (num);
     if own_source { do(hold_call_string(fa(n), ot, keep_source_refs)); }
     string el = elem(ot);
+    if is_mb(el) and not withit { do(fail("compare unwrapped mb values in >> keep; test presence with >> has", line)); }
     num a0 = arg(n, 0);
     num sm = slot();
     num sr = slot();
@@ -7126,7 +7214,7 @@ fn it_loop(num n, string ot, string mn) {
     } else {
         do(expr(a0));
         do(coerce(RT, el, line, "{mn}(...)"));
-        if is_path(el) { do(hold_call_string(a0, el, search_value_refs)); }
+        if string_ref(el) { do(hold_call_string(a0, el, search_value_refs)); }
         do(op_st(acc(), sv));
         do(op_imm(acc(), -1));
         do(op_st(acc(), sr));
@@ -7168,11 +7256,11 @@ fn it_loop(num n, string ot, string mn) {
         do(expr(a0));
         string t = RT;
         mas each_value_refs = (num);
-        if mn == "each" and (t == "string" or managed_ref(t)) {
+        if mn == "each" and (string_ref(t) or managed_ref(t)) {
             do(hold_call_string(a0, t, each_value_refs));
             do(push());
             do(op_ld(pr(0), sr));
-            if t == "string" { do(op_call("_bit_mas_set_strings")); }
+            if string_ref(t) { do(op_call("_bit_mas_set_strings")); }
             else { do(op_call("_bit_mas_set_refs")); }
             do(pop(acc()));
         }
@@ -7193,7 +7281,7 @@ fn it_loop(num n, string ot, string mn) {
         }
         do(op_ld(pr(0), sr));
         do(op_imm(pr(2), source_line(line)));
-        if own_keep and ((mn == "keep" and el == "string") or (mn == "each" and t == "string")) {
+        if own_keep and ((mn == "keep" and string_ref(el)) or (mn == "each" and string_ref(t))) {
             do(op_call("_bit_mas_add_str"));
         } else if own_keep and ((mn == "keep" and managed_ref(el)) or (mn == "each" and managed_ref(t))) {
             do(op_call("_bit_mas_add_ref"));
@@ -8106,7 +8194,7 @@ fn map_value(string ot, num n) {
         do(em("mov rdx, [rdx + rax*8]"));
         do(em("mov rax, [rdx + 8]"));
     }
-    if is_path(elem(ot)) { do(op_rt1("_bit_str_retain")); }
+    if string_ref(elem(ot)) { do(op_rt1("_bit_str_retain")); }
     if managed_ref(elem(ot)) { do(op_rt1("_bit_mas_retain")); }
     if c1(n) == 2 {
         string end = newlab("mapend");
@@ -8116,14 +8204,42 @@ fn map_value(string ot, num n) {
         do(ST >> ch(scopy(before)));
         do(expr(arg(n, 1)));
         do(coerce(RT, elem(ot), line, "map fallback value"));
-        if not RFRESH and is_path(elem(ot)) { do(op_rt1("_bit_str_retain")); }
+        if not RFRESH and string_ref(elem(ot)) { do(op_rt1("_bit_str_retain")); }
         if not RFRESH and managed_ref(elem(ot)) { do(op_rt1("_bit_mas_retain")); }
         do(ST >> ch(merge2(before, ST)));
         do(emlab(end));
     }
     do(drop_call_strings(held));
     do(res(elem(ot)));
-    do(RFRESH >> ch(is_path(RT) or managed_ref(RT)));
+    do(RFRESH >> ch(string_ref(RT) or managed_ref(RT)));
+}
+
+fn mb_value(string ot, num n) {
+    string mn = fs(n); num line = ln(n); string inner = mb_inner(ot);
+    if (mn != "get" and mn != "has") or (mn == "has" and c1(n) > 0) or (mn == "get" and c1(n) > 1) {
+        do(fail("mb supports >> has, >> get and >> get(fallback)", line));
+    }
+    mas held = (num);
+    if RFRESH or (mn == "get" and c1(n) > 0) { do(hold_call_string(fa(n), ot, held)); }
+    string absent = newlab("mbnone"); string end = newlab("mbend");
+    do(op_jz(absent));
+    if mn == "has" { do(op_imm(acc(), 1)); }
+    else {
+        if mb_scalar(inner) { do(op_field(acc(), acc(), 0)); }
+        else if enum_by_name(inner) >= 0 { if IS_ARM { do(em("sub x0, x0, #1")); } else { do(em("sub rax, 1")); } }
+        do(retain_value(inner));
+    }
+    do(op_jmp(end)); do(emlab(absent));
+    if mn == "has" { do(op_imm(acc(), 0)); }
+    else if c1(n) == 0 { do(op_jmp(die_stub("mb contains none", line))); }
+    else {
+        all before = ST; do(ST >> ch(scopy(before)));
+        do(expr(arg(n, 0))); do(coerce(RT, inner, line, "mb fallback value"));
+        if not RFRESH { do(retain_value(inner)); }
+        do(ST >> ch(merge2(before, ST)));
+    }
+    do(emlab(end)); do(drop_call_strings(held));
+    if mn == "has" { do(res("bool")); } else { do(res(inner)); do(RFRESH >> ch(string_ref(inner) or managed_ref(inner))); }
 }
 
 fn e_pipe(num n, bool in_do) {
@@ -8151,6 +8267,7 @@ fn e_pipe(num n, bool in_do) {
         do(call_user(um, fs(um), line, n, 1));
         return;
     }
+    if is_mb(ot) { do(mb_value(ot, n)); return; }
     num record_id = record_by_name(ot);
     if record_id >= 0 {
         do(record_pipe(record_id, ov, n, in_do and c1(n) > 0));
@@ -8329,7 +8446,7 @@ fn e_pipe(num n, bool in_do) {
         string r = MR;
         bool lf = MLF;
         mas receiver_refs = (num);
-        if ((is_path(ot) and (RFRESH or receiver_args_may_call(n))) or (managed_ref(ot) and (RFRESH or receiver_args_may_call(n)))) and f != "" and f != "join" {
+        if ((string_ref(ot) and (RFRESH or receiver_args_may_call(n))) or (managed_ref(ot) and (RFRESH or receiver_args_may_call(n)))) and f != "" and f != "join" {
             do(hold_call_string(obj, ot, receiver_refs));
         }
         if f == "" {
@@ -8533,7 +8650,7 @@ fn e_pipe(num n, bool in_do) {
         if temporary_array { do(retain_value(elem(ot))); }
         do(drop_call_strings(array_receiver_refs));
         do(res(elem(ot)));
-        if temporary_array and (is_path(elem(ot)) or managed_ref(elem(ot))) { do(RFRESH >> ch(true)); }
+        if temporary_array and (string_ref(elem(ot)) or managed_ref(elem(ot))) { do(RFRESH >> ch(true)); }
         return;
     }
     do(fail("unknown action {mn}. Available: get, add, set, ch, sz, input, keep, each, find, has, sum, sort", line));
@@ -8586,7 +8703,7 @@ fn get_or(string ot, num m, num line, bool temporary_array) {
     do(ST >> ch(merge2(before, after)));
     do(emlab(le));
     do(res(el));
-    if is_path(el) or managed_ref(el) { do(RFRESH >> ch(true)); }
+    if string_ref(el) or managed_ref(el) { do(RFRESH >> ch(true)); }
 }
 
 fn set_item(string ot, num ov, num known, num m, num line) {
@@ -8608,7 +8725,7 @@ fn set_item(string ot, num ov, num known, num m, num line) {
     do(push());
     do(expr(arg(m, 1)));
     do(coerce(RT, el, line, "value in set"));
-    if el == "string" or managed_ref(el) {
+    if string_ref(el) or managed_ref(el) {
         mas held = (num);
         do(hold_call_string(arg(m, 1), el, held));
         do(op_acc_to(2));
@@ -8781,7 +8898,7 @@ fn gen(num id, bool dry) {
     for k in 0:c1(f) - 1 {
         num p = item(l1(f), k);
         num v = find(fs(p));
-        if is_path(vty(v)) {
+        if string_ref(vty(v)) {
             do(load_var(acc(), v));
             do(own_local(l2(f), c2(f), v, false, true));
         } else if managed_ref(vty(v)) {
@@ -8800,7 +8917,7 @@ fn gen(num id, bool dry) {
             do(op_ld(acc(), envslot));
             do(op_field(acc(), acc(), (ck + 1) * 8));
             do(op_st(acc(), vslot(cv)));
-            if is_path(cty) {
+            if string_ref(cty) {
                 do(load_var(acc(), cv));
                 do(own_local(l2(f), c2(f), cv, false, true));
             } else if managed_ref(cty) {
@@ -8880,11 +8997,26 @@ fn instance(num f, string key) {
     } else if ds >> sz == 2 and ((ds >> get(0, "") == "num" and ds >> get(1, "") == "dec") or (ds >> get(0, "") == "dec" and ds >> get(1, "") == "num")) {
         do(ret >> ch("dec"));
     } else {
-        mas names = (string);
+        string payload = ""; bool nullable = false; bool mismatch = false;
         for d in ds {
-            do(names >> add(tn(d)));
+            string inner = d;
+            if inner == "none" { do(nullable >> ch(true)); }
+            else {
+                if is_mb(inner) { do(nullable >> ch(true)); do(inner >> ch(mb_inner(inner))); }
+                if payload == "" { do(payload >> ch(inner)); }
+                else if payload != inner {
+                    if is_numt(payload) and is_numt(inner) { do(payload >> ch("dec")); }
+                    else { do(mismatch >> ch(true)); }
+                }
+            }
         }
-        do(fail("function {fs(f)} returns different types: {names >> join(', ')}", ln(f)));
+        if nullable and payload != "void" and payload != "" and not mismatch {
+            do(mb_check(payload, ln(f))); do(ret >> ch("mb:" + payload));
+            if mb_scalar(payload) { do(mb_box(payload)); }
+        } else {
+            mas names = (string); for d in ds { do(names >> add(tn(d))); }
+            do(fail("function {fs(f)} returns different types: {names >> join(', ')}", ln(f)));
+        }
     }
     do(mset(IRET, id, ret));
     do(QUEUE >> add(id));
@@ -8981,7 +9113,7 @@ fn check_fns() {
 
 fn plain(string t) {
     return is_base(t) or t == "file" or t == "dir" or t == "bytes" or t == "proc" or t == "conn"
-        or t == "server" or record_by_name(t) >= 0 or enum_by_name(t) >= 0;
+        or t == "server" or record_by_name(t) >= 0 or enum_by_name(t) >= 0 or is_mb(t);
 }
 
 fn assemble() {
@@ -9369,8 +9501,8 @@ fn nib_lines(string text) {
 fn nib_file_lines(string path) {
     file f = path;
     if not (f >> exists) {
-        mas none = (string);
-        return none;
+        mas no_entries = (string);
+        return no_entries;
     }
     string text = "";
     recover {

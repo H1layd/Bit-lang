@@ -359,6 +359,42 @@ A module can export an enum (`colors.Color`, `colors.Color.green`). A module ali
 an enum declared in the same scope cannot share a name; `Color.Color.green` is valid
 when the module alias is `Color` and the enum is inside that module.
 
+## Optional values: `mb(T)`
+
+```bit
+mb(num) count = none;
+print(count >> has);       # false
+print(count >> get(10));   # 10
+do(count >> ch(0));
+print(count >> has);       # true: zero is a value
+print(count >> get);       # 0
+```
+
+Only `mb` is a type name; there is no `maybe` alias. Ordinary values wrap implicitly
+when stored in an `mb(T)` variable, field, array element, map value, or parameter.
+Unwrapping requires `>> get`. Without a fallback, reading `none` fails with
+`mb contains none`, which `recover` catches. A fallback is evaluated only when empty.
+Presence is tested with `>> has`; comparisons involving `none` or `mb` are rejected.
+Compare the unwrapped values instead. Direct `mb(mb(T))` nesting is rejected.
+A function returning `T` on one path and `none` on another infers `mb(T)`; returning
+an existing `mb(T)` and a plain `T` is supported too.
+
+Every optional occupies one machine word. Strings, files, directories, arrays, maps,
+records and function values use their existing pointer, with zero for `none`; wrapping
+adds no allocation. Present `num`, `dec`, and `bool` use an owned eight-byte box, keeping
+all payload bit patterns distinct from `none`. Enum ordinals are shifted by one inside
+`mb`, so enums need no box either. Numeric OS handles (`conn`, `server`, `proc`) are
+not supported as direct optional payloads; a record containing a handle can be optional.
+`mb(bytes)` uses the buffer pointer but keeps the usual explicit `free` rule.
+See [the storage experiment](optional-model.md) for the cost of scalar boxes.
+
+Ownership follows the payload: aliases, fields, containers, closures, thread transfer
+under synchronization, and cleanup during `recover` retain and release the appropriate
+string or object. Wrapping a reference preserves sharing. `print` displays `none` or
+the present value. For arrays/maps containing optional values, print individual elements.
+Array `keep(it >> has)` selects present elements; use a predicate on unwrapped values
+instead of array `find`/`has` on optional elements. The words `mb` and `none` are reserved.
+
 ## Records, maps and function values
 
 `record` declares a record. The constructor takes values in field order. `p >> x` reads a field,

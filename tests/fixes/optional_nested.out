@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_nested.bit, line 1:
+  1 | host { mb(mb(num)) n = none; }
+  nested mb(mb(T)) is not supported
+1 

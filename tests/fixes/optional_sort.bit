@@ -1,0 +1,1 @@
+host { mas a = (mb(num)); do(a >> sort); }

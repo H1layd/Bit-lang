@@ -1,0 +1,1 @@
+host { mb(num) n = none; print(n >> get("bad")); }

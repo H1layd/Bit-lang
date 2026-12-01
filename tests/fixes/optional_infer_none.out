@@ -1,0 +1,4 @@
+Error in tests/fixes/optional_infer_none.bit, line 1:
+  1 | host { all n = none; }
+  none needs an explicit mb(T) type
+1 

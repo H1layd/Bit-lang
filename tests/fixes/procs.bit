@@ -9,10 +9,10 @@ host {
     print("тот же по pid: {q >> pid == p >> pid}");
     do(p >> kill);
     print("после kill код {p >> wait}, работает {p >> alive}");
-    proc none = "нет_такого_процесса_bit" >> proc;
-    print("нет: pid {none >> pid}, работает {none >> alive}, имя '{none >> name}', wait {none >> wait}");
+    proc missing = "нет_такого_процесса_bit" >> proc;
+    print("нет: pid {missing >> pid}, работает {missing >> alive}, имя '{missing >> name}', wait {missing >> wait}");
     recover {
-        do(none >> kill);
+        do(missing >> kill);
     } else {
         print("сбой: {term >> error}");
     }

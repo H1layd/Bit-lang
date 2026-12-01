@@ -57,6 +57,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_mas_lifetime.py; then pass; else fail "array and nested string ownership"; fi
     if python3 tools/test_map_lifetime.py; then pass; else fail "map and nested string ownership"; fi
     if python3 tools/test_record_lifetime.py; then pass; else fail "record and nested container ownership"; fi
+    if python3 tools/test_string_refs.py --only-unwind --check-arrays --lifetime-source tests/rt/optional_lifetime.bit; then pass; else fail "optional payload ownership"; fi
     if python3 tools/test_string_refs.py --only-unwind --check-arrays --lifetime-source tests/rt/language_expressions_lifetime.bit; then pass; else fail "literal and expression chain ownership"; fi
     if python3 tools/test_path_alias_depth.py; then pass; else fail "long alias chain"; fi
     if python3 tools/test_thread_lifecycle.py; then pass; else fail "thread waiting"; fi

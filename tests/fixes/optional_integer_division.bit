@@ -1,0 +1,1 @@
+host { mb(dec) value = 1 / 3; }
