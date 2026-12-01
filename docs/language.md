@@ -1177,6 +1177,10 @@ On Windows two worker threads read the output streams.
 
 ### Network
 
+Native `fetch`, `post` and `download` requests identify themselves with
+`User-Agent: bit/1.0`, including after redirects. No external HTTP utility is used.
+
+
 On Windows, `fetch`, `post`, and `download` use system WinHTTP; on macOS and Linux they use
 the libcurl library. No external program is launched. Linux requires the shared library
 `libcurl.so.4`; if unavailable, the operation raises an error for `recover`. HTTPS verifies the certificate

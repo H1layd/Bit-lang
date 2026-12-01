@@ -169,6 +169,7 @@ static char *http_request(const char *url, const char *post, const char *path, l
     }
 #define SET(option, value) do { if (easy_setopt_fn(easy, option, value) != CURLE_OK) goto done; } while (0)
     SET(CURLOPT_URL, url);
+    SET(CURLOPT_USERAGENT, "bit/1.0");
     SET(CURLOPT_FOLLOWLOCATION, 1L);
     SET(CURLOPT_MAXREDIRS, 20L);
     SET(CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));

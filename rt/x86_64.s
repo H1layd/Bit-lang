@@ -8661,7 +8661,7 @@ _http_request:                          ## @http_request
 	movaps	xmmword ptr [rbp - 112], xmm0
 	movaps	xmmword ptr [rbp - 128], xmm0
 	mov	qword ptr [rbp - 80], 0
-	lea	rsi, [rip + L_.str.3]
+	lea	rsi, [rip + L_.str.4]
 	mov	r15d, 8
 	mov	edx, 8
 	call	_strncasecmp
@@ -8669,7 +8669,7 @@ _http_request:                          ## @http_request
 	mov	qword ptr [rbp - 72], r12       ## 8-byte Spill
 	je	LBB1_3
 ## %bb.1:
-	lea	rsi, [rip + L_.str.4]
+	lea	rsi, [rip + L_.str.5]
 	mov	r15d, 7
 	mov	edx, 7
 	mov	rdi, rbx
@@ -8734,7 +8734,7 @@ LBB1_16:
 LBB1_17:
 	mov	rax, qword ptr [rbp - 128]
 	test	r13b, r13b
-	jne	LBB1_63
+	jne	LBB1_64
 ## %bb.18:
 	add	rsp, 88
 	pop	rbx
@@ -8757,7 +8757,7 @@ LBB1_21:
 	lea	rsi, [rip + _http_initialize]
 	call	_pthread_once
 	cmp	byte ptr [rip + _http_available], 0
-	je	LBB1_70
+	je	LBB1_71
 ## %bb.23:
 	call	qword ptr [rip + _easy_init_fn]
 	test	rax, rax
@@ -8798,7 +8798,7 @@ LBB1_21:
 	call	_mkstemp
 	mov	r14d, eax
 	test	eax, eax
-	js	LBB1_62
+	js	LBB1_63
 ## %bb.28:
 	lea	rsi, [rip + L_.str.1]
 	mov	edi, r14d
@@ -8903,156 +8903,164 @@ LBB1_49:
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
+	jne	LBB1_62
 ## %bb.50:
+	lea	rdx, [rip + L_.str.2]
+	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
+	mov	esi, 10018
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_62
+## %bb.51:
 	mov	edx, 1
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 52
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.51:
+	jne	LBB1_62
+## %bb.52:
 	mov	edx, 20
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 68
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.52:
+	jne	LBB1_62
+## %bb.53:
 	mov	edx, 3
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 181
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.53:
+	jne	LBB1_62
+## %bb.54:
 	mov	edx, 3
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 182
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.54:
+	jne	LBB1_62
+## %bb.55:
 	mov	edx, 1
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 99
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.55:
+	jne	LBB1_62
+## %bb.56:
 	mov	edx, 1
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 64
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.56:
+	jne	LBB1_62
+## %bb.57:
 	mov	edx, 2
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 81
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.57:
+	jne	LBB1_62
+## %bb.58:
 	lea	rdx, [rip + _http_body]
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 20011
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.58:
+	jne	LBB1_62
+## %bb.59:
 	lea	rdx, [rbp - 128]
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 10001
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.59:
+	jne	LBB1_62
+## %bb.60:
 	lea	rdx, [rip + _http_header]
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 20079
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.60:
+	jne	LBB1_62
+## %bb.61:
 	lea	rdx, [rbp - 128]
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 10029
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	je	LBB1_64
-LBB1_61:
+	je	LBB1_65
+LBB1_62:
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	jmp	LBB1_7
-LBB1_62:
+LBB1_63:
 	xor	r15d, r15d
 	jmp	LBB1_46
-LBB1_63:
+LBB1_64:
 	mov	rdi, rax
 	call	_free
-	lea	rdi, [rip + L_.str.2]
+	lea	rdi, [rip + L_.str.3]
 	mov	rsi, qword ptr [rbp - 72]       ## 8-byte Reload
 	call	_bit_die
-LBB1_64:
+LBB1_65:
 	cmp	qword ptr [rbp - 64], 0         ## 8-byte Folded Reload
-	je	LBB1_66
-## %bb.65:
+	je	LBB1_67
+## %bb.66:
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	mov	esi, 10015
 	mov	rdx, qword ptr [rbp - 64]       ## 8-byte Reload
 	xor	eax, eax
 	call	qword ptr [rip + _easy_setopt_fn]
 	test	eax, eax
-	jne	LBB1_61
-LBB1_66:
+	jne	LBB1_62
+LBB1_67:
 	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
 	call	qword ptr [rip + _easy_perform_fn]
 	test	eax, eax
-	jne	LBB1_61
-## %bb.67:
+	jne	LBB1_62
+## %bb.68:
 	mov	rdi, qword ptr [rbp - 96]
 	test	rdi, rdi
-	je	LBB1_71
-## %bb.68:
+	je	LBB1_72
+## %bb.69:
 	call	_fclose
 	mov	qword ptr [rbp - 96], 0
 	test	eax, eax
-	jne	LBB1_61
-## %bb.69:
+	jne	LBB1_62
+## %bb.70:
 	mov	rdi, r12
 	mov	rsi, qword ptr [rbp - 56]       ## 8-byte Reload
 	call	_rename
 	test	eax, eax
-	jne	LBB1_61
-	jmp	LBB1_73
-LBB1_70:
+	jne	LBB1_62
+	jmp	LBB1_74
+LBB1_71:
 	lea	rdi, [rip + L_.str]
 	mov	rsi, r12
 	call	_bit_die
-LBB1_71:
+LBB1_72:
 	cmp	qword ptr [rbp - 128], 0
-	jne	LBB1_73
-## %bb.72:
+	jne	LBB1_74
+## %bb.73:
 	mov	edi, 1
 	mov	esi, 1
 	call	_calloc
 	mov	qword ptr [rbp - 128], rax
 	test	rax, rax
-	je	LBB1_61
-LBB1_73:
+	je	LBB1_62
+LBB1_74:
 	xor	r13d, r13d
-	jmp	LBB1_61
+	jmp	LBB1_62
                                         ## -- End function
 	.globl	_bit_http_post                  ## -- Begin function bit_http_post
 	.p2align	4
@@ -9084,30 +9092,30 @@ _http_initialize:                       ## @http_initialize
 	mov	rbp, rsp
 	push	r14
 	push	rbx
-	lea	rdi, [rip + L_.str.5]
+	lea	rdi, [rip + L_.str.6]
 	mov	esi, 6
 	call	_dlopen
 	test	rax, rax
 	je	LBB4_4
 ## %bb.1:
 	mov	r14, rax
-	lea	rsi, [rip + L_.str.6]
+	lea	rsi, [rip + L_.str.7]
 	mov	rdi, rax
 	call	_dlsym
 	mov	rbx, rax
-	lea	rsi, [rip + L_.str.7]
-	mov	rdi, r14
-	call	_dlsym
-	mov	qword ptr [rip + _easy_init_fn], rax
 	lea	rsi, [rip + L_.str.8]
 	mov	rdi, r14
 	call	_dlsym
-	mov	qword ptr [rip + _easy_setopt_fn], rax
+	mov	qword ptr [rip + _easy_init_fn], rax
 	lea	rsi, [rip + L_.str.9]
 	mov	rdi, r14
 	call	_dlsym
-	mov	qword ptr [rip + _easy_perform_fn], rax
+	mov	qword ptr [rip + _easy_setopt_fn], rax
 	lea	rsi, [rip + L_.str.10]
+	mov	rdi, r14
+	call	_dlsym
+	mov	qword ptr [rip + _easy_perform_fn], rax
+	lea	rsi, [rip + L_.str.11]
 	mov	rdi, r14
 	call	_dlsym
 	test	rbx, rbx
@@ -9285,7 +9293,7 @@ LBB6_7:
 	cmp	byte ptr [rdi + 14], 58
 	jne	LBB6_13
 ## %bb.9:
-	lea	rsi, [rip + L_.str.12]
+	lea	rsi, [rip + L_.str.13]
 	mov	edx, 14
 	mov	rdi, r14
 	call	_strncasecmp
@@ -9299,7 +9307,7 @@ LBB6_13:
 	cmp	byte ptr [rdi + 17], 58
 	jne	LBB6_30
 ## %bb.15:
-	lea	rsi, [rip + L_.str.13]
+	lea	rsi, [rip + L_.str.14]
 	mov	edx, 17
 	mov	rdi, r14
 	call	_strncasecmp
@@ -9307,7 +9315,7 @@ LBB6_13:
 	test	eax, eax
 	je	LBB6_16
 LBB6_30:
-	lea	rdx, [rip + L_.str.15]
+	lea	rdx, [rip + L_.str.16]
 	mov	rsi, rbx
 	call	_header_name
 	test	eax, eax
@@ -9370,7 +9378,7 @@ LBB6_40:
 	cmp	r15, 7
 	jl	LBB6_43
 ## %bb.41:
-	lea	rsi, [rip + L_.str.4]
+	lea	rsi, [rip + L_.str.5]
 	mov	edx, 7
 	mov	r12, rcx
 	mov	rdi, r14
@@ -9382,7 +9390,7 @@ LBB6_43:
 	cmp	r15, 8
 	jl	LBB6_44
 ## %bb.45:
-	lea	rsi, [rip + L_.str.3]
+	lea	rsi, [rip + L_.str.4]
 	mov	edx, 8
 	mov	r15, rcx
 	mov	rdi, r14
@@ -9452,7 +9460,7 @@ LBB6_28:
 	cmp	rdi, 7
 	jne	LBB6_12
 ## %bb.29:
-	lea	rsi, [rip + L_.str.14]
+	lea	rsi, [rip + L_.str.15]
 	mov	edx, 7
 	mov	rdi, rax
 	call	_strncasecmp
@@ -9548,48 +9556,51 @@ L_.str.1:                               ## @.str.1
 	.asciz	"wb"
 
 .zerofill __DATA,__bss,_easy_setopt_fn,8,3 ## @easy_setopt_fn
+L_.str.2:                               ## @.str.2
+	.asciz	"bit/1.0"
+
 .zerofill __DATA,__bss,_easy_perform_fn,8,3 ## @easy_perform_fn
 .zerofill __DATA,__bss,_easy_cleanup_fn,8,3 ## @easy_cleanup_fn
-L_.str.2:                               ## @.str.2
+L_.str.3:                               ## @.str.3
 	.asciz	"HTTP request error"
 
-L_.str.3:                               ## @.str.3
+L_.str.4:                               ## @.str.4
 	.asciz	"https://"
 
-L_.str.4:                               ## @.str.4
+L_.str.5:                               ## @.str.5
 	.asciz	"http://"
 
-L_.str.5:                               ## @.str.5
+L_.str.6:                               ## @.str.6
 	.asciz	"/usr/lib/libcurl.4.dylib"
 
-L_.str.6:                               ## @.str.6
+L_.str.7:                               ## @.str.7
 	.asciz	"curl_global_init"
 
-L_.str.7:                               ## @.str.7
+L_.str.8:                               ## @.str.8
 	.asciz	"curl_easy_init"
 
-L_.str.8:                               ## @.str.8
+L_.str.9:                               ## @.str.9
 	.asciz	"curl_easy_setopt"
 
-L_.str.9:                               ## @.str.9
+L_.str.10:                              ## @.str.10
 	.asciz	"curl_easy_perform"
 
-L_.str.10:                              ## @.str.10
+L_.str.11:                              ## @.str.11
 	.asciz	"curl_easy_cleanup"
 
-L_.str.11:                              ## @.str.11
+L_.str.12:                              ## @.str.12
 	.asciz	"HTTP/"
 
-L_.str.12:                              ## @.str.12
+L_.str.13:                              ## @.str.13
 	.asciz	"content-length"
 
-L_.str.13:                              ## @.str.13
+L_.str.14:                              ## @.str.14
 	.asciz	"transfer-encoding"
 
-L_.str.14:                              ## @.str.14
+L_.str.15:                              ## @.str.15
 	.asciz	"chunked"
 
-L_.str.15:                              ## @.str.15
+L_.str.16:                              ## @.str.16
 	.asciz	"location"
 // END GENERATED MACOS HTTP BRIDGE
 

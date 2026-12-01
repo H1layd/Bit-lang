@@ -31,7 +31,20 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         super().end_headers()
 
+    def identified(self):
+        # GitHub's API rejects requests without an identifying User-Agent.
+        if self.headers.get('User-Agent') == 'bit/1.0':
+            return True
+        body = b'User-Agent required'
+        self.send_response(403)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return False
+
     def do_GET(self):
+        if not self.identified():
+            return
         if self.path == '/redirect':
             self.send_response(302)
             self.send_header('Location', '/plain')
@@ -123,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if not self.identified():
+            return
         n = int(self.headers.get('Content-Length', '0'))
         body = self.rfile.read(n)
         if self.path == '/post-redirect':
