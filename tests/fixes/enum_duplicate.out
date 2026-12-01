@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_duplicate.bit, line 1:
+  1 | enum Color { red; red; }
+  enum member red is declared twice
+1 

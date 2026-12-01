@@ -1,0 +1,3 @@
+enum First { same; }
+enum Second { same; }
+host { First value = Second.same; }

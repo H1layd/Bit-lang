@@ -1,0 +1,2 @@
+enum Color { red; green; }
+host { print(Color.red + Color.green); }

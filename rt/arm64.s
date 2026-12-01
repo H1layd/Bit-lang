@@ -1424,12 +1424,17 @@ _bit_string_str:
     ret
 
 _bit_to_str:                        // x0 = значение, x1 = вид (0 num, 1 dec, 2 string, 3 bool)
+    cmp x1, #16
+    b.hs Lto_str_enum
     cmp x1, #0
     b.eq _bit_num_str
     cmp x1, #1
     b.eq _bit_dec_str
     cmp x1, #3
     b.eq _bit_bool_str
+    ret
+Lto_str_enum:
+    ldr x0, [x1, x0, lsl #3]
     ret
 
 _bit_cat:                           // x0 = a, x1 = b → новая строка a+b

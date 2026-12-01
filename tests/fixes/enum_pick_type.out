@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_pick_type.bit, line 2:
+  2 | host { pick Color.red { "red" { print("wrong"); } } }
+  the pick value is string, but the choice is by Color
+1 

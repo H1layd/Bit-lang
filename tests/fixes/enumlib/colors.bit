@@ -1,0 +1,4 @@
+num red = 7;
+enum Color { red; green; }
+fn choose() { return Color.green; }
+fn check(Color value) { return value == Color.green; }

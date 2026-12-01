@@ -1,0 +1,2 @@
+enum Color { red; }
+host { num value = Color.red; }

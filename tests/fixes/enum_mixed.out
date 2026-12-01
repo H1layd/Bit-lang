@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_mixed.bit, line 3:
+  3 | host { First value = Second.same; }
+  in First value: expected First, found Second
+1 

@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_namespace_first.bit, line 2:
+  2 | use "enumlib/colors.bit" as Color;
+  module name Color is already an enum name
+1 

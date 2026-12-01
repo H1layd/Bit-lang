@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_arithmetic.bit, line 2:
+  2 | host { print(Color.red + Color.green); }
+  + works only with numbers, found Color and Color
+1 

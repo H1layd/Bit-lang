@@ -1,0 +1,2 @@
+enum Color { red; red; }
+host { }

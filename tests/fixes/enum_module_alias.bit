@@ -1,0 +1,6 @@
+use "enumlib/colors.bit" as Color;
+host {
+    Color.Color value = Color.Color.green;
+    print(value);
+    print(Color.check(value));
+}

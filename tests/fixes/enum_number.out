@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_number.bit, line 2:
+  2 | host { num value = Color.red; }
+  in num value: expected num, found Color
+1 

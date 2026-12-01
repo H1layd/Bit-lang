@@ -1,0 +1,14 @@
+use "enumlib/colors.bit" as colors;
+record Holder:
+    colors.Color value;
+fn copy(colors.Color value) { return value; }
+host {
+    colors.Color color = colors.Color.red;
+    print(copy(color));
+    do(color >> ch(colors.choose()));
+    print(colors.check(color));
+    Holder holder = Holder(color);
+    print(holder >> value);
+    print("module: {colors.Color.green}");
+    print(colors.red);
+}

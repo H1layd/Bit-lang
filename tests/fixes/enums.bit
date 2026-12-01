@@ -1,0 +1,48 @@
+enum Color { red; green; blue; }
+enum Traffic:
+    red;
+    green;
+record Paint:
+    Color color;
+Color chosen = Color.red;
+fn advance(Color value) {
+    if value == Color.red { return Color.green; }
+    return Color.blue;
+}
+fn label(Color value) {
+    pick value {
+        Color.red { return "warm"; }
+        Color.green, Color.blue { return "cool"; }
+        else { return "unreachable"; }
+    }
+}
+fn capture(Color color) { return () -> color; }
+host {
+    print("{chosen}: {label(chosen)}");
+    do(chosen >> ch(chosen >> advance));
+    print("{chosen}: {label(chosen)}");
+    print(chosen == Color.green);
+    print(Color.red != Color.blue);
+    print(Traffic.red);
+    mas colors = (Color.red, Color.blue);
+    do(colors >> add(Color.green));
+    print(colors);
+    print(colors >> get(1, Color.red));
+    mas empty = (Color);
+    do(empty >> add(Color.blue));
+    print(empty);
+    map palette = (Color);
+    for i in 0:15 { do(palette >> set("k{i}", Color.green)); }
+    print(palette >> get("k12"));
+    print(palette >> get("missing", Color.red));
+    Paint paint = Paint(chosen);
+    do(paint >> color(Color.blue));
+    print(paint >> color);
+    all saved = capture(chosen);
+    do(chosen >> ch(Color.red));
+    print(saved());
+    all constant = () -> Color.blue;
+    print(constant());
+    all typed = (Color value) -> value == Color.red;
+    print(typed(chosen));
+}

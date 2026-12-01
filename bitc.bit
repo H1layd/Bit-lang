@@ -61,6 +61,7 @@ mas LST = (num);
 mas FNS = (num);
 mas GLOBS = (num);
 mas RECORDS = (num);
+mas ENUMS = (num);
 mas FN_VALUE_ARGS = (string);
 mas FN_VALUE_RET = (string);
 
@@ -332,7 +333,7 @@ fn is_kw(string w) {
         or w == "all" or w == "file" or w == "dir" or w == "bytes" or w == "proc" or w == "conn" or w == "server" or w == "do" or w == "print" or w == "if"
         or w == "else" or w == "while" or w == "for" or w == "in" or w == "return" or w == "true"
         or w == "false" or w == "and" or w == "or" or w == "not" or w == "break" or w == "next" or w == "recover"
-        or w == "pick" or w == "thread" or w == "lock";
+        or w == "pick" or w == "thread" or w == "lock" or w == "enum";
 }
 
 fn is_type(string w) {
@@ -834,8 +835,65 @@ fn record_by_name(string name) {
     return -1;
 }
 
+fn enum_by_name(string name) {
+    for e in ENUMS { if fs(e) == name { return e; } }
+    return -1;
+}
+fn enum_member(string name) {
+    for e in ENUMS {
+        string prefix = fs(e) + "__";
+        if starts(name, prefix) {
+            for i in 0:c1(e) - 1 {
+                num member = item(l1(e), i);
+                if prefix + fs(member) == name { return member; }
+            }
+        }
+    }
+    return -1;
+}
+fn enum_def() {
+    num header = pl(0);
+    do(take());
+    string name = pname("enum name");
+    if name == "host" or name == "main" or enum_by_name(name) >= 0 or record_by_name(name) >= 0 or fn_by_name(name) >= 0 or MOD_ALIAS >> has(name) {
+        do(fail("enum name {name} is already taken", header));
+    }
+    num e = node("enum", header);
+    do(mset(NS, e, name));
+    bool braces = at("{{");
+    num base = source_indent(header);
+    num width = 0;
+    if braces { do(take()); }
+    else {
+        do(expect(":", "enum name must be followed by '{{' or ':'"));
+        do(width >> ch(source_indent(pl(0))));
+        if pk(0) == "eof" or pl(0) <= header or width <= base { do(fail("an enum needs indented members", header)); }
+    }
+    mas members = (num);
+    bool more = true;
+    while more {
+        if braces and at("}}") { do(more >> ch(false)); }
+        else if not braces and (pk(0) == "eof" or source_indent(pl(0)) <= base) { do(more >> ch(false)); }
+        else {
+            num line = pl(0);
+            if not braces and source_indent(line) != width { do(fail("enum members need the same indentation", line)); }
+            string value = pname("enum member");
+            for m in members { if fs(m) == value { do(fail("enum member {value} is declared twice", line)); } }
+            if at("=") { do(fail("enum members have names, not numeric values", line)); }
+            if at(",") { do(take()); } else { do(pend()); }
+            num m = node("enum_member", line);
+            do(mset(NS, m, value)); do(mset(NT, m, name));
+            do(mset(NV, m, members >> sz));
+            do(members >> add(m));
+        }
+    }
+    if braces { do(expect("}}", "")); }
+    if members >> sz == 0 { do(fail("an enum needs at least one member", header)); }
+    do(setl1(e, members)); do(ENUMS >> add(e));
+}
+
 fn array_element(string ty) {
-    return is_base(ty) or record_by_name(ty) >= 0;
+    return is_base(ty) or record_by_name(ty) >= 0 or enum_by_name(ty) >= 0;
 }
 
 fn builtin_records() {
@@ -858,7 +916,7 @@ fn builtin_records() {
 }
 
 fn declared_type() {
-    return (pk(0) == "kw" and is_type(pv(0))) or (pk(0) == "id" and record_by_name(pv(0)) >= 0);
+    return (pk(0) == "kw" and is_type(pv(0))) or (pk(0) == "id" and (record_by_name(pv(0)) >= 0 or enum_by_name(pv(0)) >= 0));
 }
 
 fn record_def() {
@@ -866,7 +924,7 @@ fn record_def() {
     do(take());
     string name = pname("record name");
     if name == "main" or name == "host" or name == "record" or name == "use"
-        or record_by_name(name) >= 0 or fn_by_name(name) >= 0 {
+        or record_by_name(name) >= 0 or enum_by_name(name) >= 0 or fn_by_name(name) >= 0 {
         do(fail("record name {name} is already taken", header));
     }
     num r = node("record", header);
@@ -986,6 +1044,25 @@ fn rename_module(num first, num last, string alias) {
             }
         } else if depth == 0 and k == "kw" and v == "fn" and TK >> get(i + 1, "") == "id" {
             do(rn_add(TV >> get(i + 1, "")));
+        } else if depth == 0 and k == "kw" and v == "enum" and TK >> get(i + 1, "") == "id" {
+            # The lexer folds Color.red into Color__red before renaming.
+            string enum_name = TV >> get(i + 1, "");
+            do(rn_add(enum_name));
+            num field = i + 3;
+            bool braces = TV >> get(i + 2, "") == "{{";
+            num header = TL >> get(i, 1);
+            while field < last and TK >> get(field, "eof") != "eof" {
+                if braces and TV >> get(field, "") == "}}" { break; }
+                if not braces and TL >> get(field, 1) != header and source_indent(TL >> get(field, 1)) <= source_indent(header) { break; }
+                if TK >> get(field, "") == "id" { do(NOREN >> add(field)); }
+                do(field >> ch(field + 1));
+            }
+            num j = first;
+            while j < last {
+                string candidate = TV >> get(j, "");
+                if TK >> get(j, "") == "id" and starts(candidate, enum_name + "__") { do(rn_add(candidate)); }
+                do(j >> ch(j + 1));
+            }
         } else if depth == 0 and k == "kw" and is_type(v) and TK >> get(i + 1, "") == "id" {
             do(rn_add(TV >> get(i + 1, "")));
         } else if depth == 0 and k == "id" and v != "as" and TK >> get(i + 1, "") == "id" and v != "record" {
@@ -1086,6 +1163,7 @@ fn source_use(string parent) {
         }
     }
     do(pend());
+    if alias != "" and enum_by_name(alias) >= 0 { do(fail("module name {alias} is already an enum name", line)); }
     if pkg != "" {
         if alias == "" {
             if nib_has(pkg, "-") {
@@ -1178,6 +1256,8 @@ fn program(string path, bool entry) {
             do(source_use(path));
         } else if pk(0) == "id" and pv(0) == "record" {
             do(record_def());
+        } else if at("enum") {
+            do(enum_def());
         } else if declared_type() {
             do(GLOBS >> add(decl()));
         } else {
@@ -1207,8 +1287,8 @@ fn function() {
     if fnm == "main" {
         do(fail("the entry point is written as host {{ }}, not fn main", line));
     }
-    if record_by_name(fnm) >= 0 {
-        do(fail("name {fnm} is already taken by a record", line));
+    if record_by_name(fnm) >= 0 or enum_by_name(fnm) >= 0 or enum_member(fnm) >= 0 {
+        do(fail("name {fnm} is already taken by a type or enum member", line));
     }
     do(mset(NS, n, fnm));
     mas ps = (num);
@@ -1875,7 +1955,7 @@ fn primary_p() {
     }
     if at("(") {
         if (atk(")", 1) and atk("->", 2))
-            or (pk(2) == "id" and ((pk(1) == "kw" and is_type(pv(1))) or record_by_name(pv(1)) >= 0)) {
+            or (pk(2) == "id" and ((pk(1) == "kw" and is_type(pv(1))) or record_by_name(pv(1)) >= 0 or enum_by_name(pv(1)) >= 0)) {
             return lambda_value(true);
         }
         return paren_p(false);
@@ -2004,7 +2084,7 @@ fn is_numt(string t) {
 }
 
 fn kind_of(string e) {
-    if e == "num" {
+    if e == "num" or enum_by_name(e) >= 0 {
         return 0;
     }
     if e == "dec" {
@@ -2419,6 +2499,8 @@ fn new_var(string name, string ty, num line, num limit, num loop) {
 }
 
 fn declare(string name, string ty, num line, num limit, num loop) {
+    num member = enum_member(name);
+    if member >= 0 { do(fail("name {shown(ft(member))}.{fs(member)} is an enum member", line)); }
     if name == "term" or name == "mem" {
         do(fail("name {name} is taken — it is the built-in {name}", line));
     }
@@ -3919,8 +4001,8 @@ fn s_pick(num s) {
     num line = ln(s);
     do(expr(fa(s)));
     string ty = RT;
-    if ty != "num" and ty != "string" {
-        do(fail("pick works with num and string, found {tn(ty)}", line));
+    if ty != "num" and ty != "string" and enum_by_name(ty) < 0 {
+        do(fail("pick works with num, string and enum, found {tn(ty)}", line));
     }
     num sv = slot();
     do(op_st(acc(), sv));
@@ -4536,6 +4618,10 @@ fn narrow_cmp(num l, string op, num r, mas st) {
 # ═══════════════════════ выражения: результат в x0 / rax ═══════════════════════
 
 fn to_str(string t, num line) {
+    if enum_by_name(t) >= 0 {
+        do(op_acc_to(0)); do(op_addr(pr(1), "Lenum_{enum_by_name(t)}")); do(op_call("_bit_to_str"));
+        do(RFRESH >> ch(false)); return;
+    }
     if record_by_name(t) >= 0 or (is_mas(t) and record_by_name(elem(t)) >= 0) {
         do(fail("print the fields you need from a record or an array of records", line));
     }
@@ -4579,7 +4665,8 @@ fn to_str(string t, num line) {
         mas print_receiver_refs = (num);
         if managed_ref(t) and RFRESH { do(hold_call_string(-1, t, print_receiver_refs)); }
         do(op_acc_to(0));
-        do(op_imm(pr(1), kind_of(elem(t))));
+        if enum_by_name(elem(t)) >= 0 { do(op_addr(pr(1), "Lenum_{enum_by_name(elem(t))}")); }
+        else { do(op_imm(pr(1), kind_of(elem(t)))); }
         do(op_call("_bit_mas_str"));
         do(op_rt1("_bit_str_adopt"));
         do(drop_call_strings(print_receiver_refs));
@@ -4857,6 +4944,8 @@ fn e_var(num n) {
     }
     num v = find(name);
     if v < 0 {
+        num member = enum_member(name);
+        if member >= 0 { do(op_imm(acc(), fv(member))); do(res(ft(member))); return; }
         num f = fn_by_name(name);
         if f >= 0 {
             do(fn_value_ref(f, line));
@@ -4964,6 +5053,8 @@ fn simple_x1(num n) {
         if (name == "term" or name == "mem") and find(name) < 0 {
             return false;
         }
+        num member = enum_member(name);
+        if member >= 0 { do(op_imm(cr("x1"), fv(member))); do(res(ft(member))); return true; }
         num v = lookup(name, ln(n));
         bool glob = VGLOB >> get(v, 0) == 1;
         if not glob and sget(ST, v, 0) == 0 {
@@ -5279,7 +5370,7 @@ fn e_bin(num n, string false_label) {
             if false_label != "" {
                 do(op_jz(false_label));
             }
-        } else if lt == "bool" {
+        } else if lt == "bool" or enum_by_name(lt) >= 0 {
             do(icmp(op, false_label));
         } else {
             do(fail("arrays cannot be compared yet", line));
@@ -8871,6 +8962,7 @@ fn init_globals() {
 fn check_fns() {
     mas seen = (string);
     for f in FNS {
+        if enum_member(fs(f)) >= 0 { do(fail("function name {shown(fs(f))} is an enum member", ln(f))); }
         for s in seen {
             if s == fs(f) {
                 do(fail("function {fs(f)} is declared twice", ln(f)));
@@ -8889,7 +8981,7 @@ fn check_fns() {
 
 fn plain(string t) {
     return is_base(t) or t == "file" or t == "dir" or t == "bytes" or t == "proc" or t == "conn"
-        or t == "server" or record_by_name(t) >= 0;
+        or t == "server" or record_by_name(t) >= 0 or enum_by_name(t) >= 0;
 }
 
 fn assemble() {
@@ -8993,6 +9085,10 @@ fn assemble() {
     for r in RECORDS {
         do(out >> add("Lrecord_{mangle(fs(r))}: .quad {c1(r)}"));
         for i in 0:c1(r) - 1 { num field = item(l1(r), i); do(out >> add("    .quad {value_kind(ft(field))}")); }
+    }
+    for e in ENUMS {
+        do(out >> add("Lenum_{e}:"));
+        for i in 0:c1(e) - 1 { do(out >> add("    .quad {strlab(fs(item(l1(e), i)))}")); }
     }
     num di = 0;
     for d in DECS {
@@ -11423,12 +11519,17 @@ fn rt_arm(mas o) {
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_to_str:                        // x0 = значение, x1 = вид (0 num, 1 dec, 2 string, 3 bool)"));
+    do(o >> add("    cmp x1, #16"));
+    do(o >> add("    b.hs Lto_str_enum"));
     do(o >> add("    cmp x1, #0"));
     do(o >> add("    b.eq _bit_num_str"));
     do(o >> add("    cmp x1, #1"));
     do(o >> add("    b.eq _bit_dec_str"));
     do(o >> add("    cmp x1, #3"));
     do(o >> add("    b.eq _bit_bool_str"));
+    do(o >> add("    ret"));
+    do(o >> add("Lto_str_enum:"));
+    do(o >> add("    ldr x0, [x1, x0, lsl #3]"));
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_cat:                           // x0 = a, x1 = b → новая строка a+b"));
@@ -20534,6 +20635,8 @@ fn rt_x86(mas o) {
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_to_str:                        // rdi = значение, rsi = вид (0 num, 1 dec, 2 string, 3 bool)"));
+    do(o >> add("    cmp rsi, 16"));
+    do(o >> add("    jae Lto_str_enum"));
     do(o >> add("    cmp rsi, 0"));
     do(o >> add("    je _bit_num_str"));
     do(o >> add("    cmp rsi, 1"));
@@ -20541,6 +20644,9 @@ fn rt_x86(mas o) {
     do(o >> add("    cmp rsi, 3"));
     do(o >> add("    je _bit_bool_str"));
     do(o >> add("    mov rax, rdi"));
+    do(o >> add("    ret"));
+    do(o >> add("Lto_str_enum:"));
+    do(o >> add("    mov rax, [rsi + rdi*8]"));
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_cat:                           // rdi = a, rsi = b → новая строка a+b"));
@@ -30110,6 +30216,8 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_to_str:                        # rdi = значение, rsi = вид (0 num, 1 dec, 2 string, 3 bool)"));
+    do(o >> add("    cmp rsi, 16"));
+    do(o >> add("    jae Lto_str_enum"));
     do(o >> add("    cmp rsi, 0"));
     do(o >> add("    je _bit_num_str"));
     do(o >> add("    cmp rsi, 1"));
@@ -30117,6 +30225,9 @@ fn rt_x86_linux(mas o) {
     do(o >> add("    cmp rsi, 3"));
     do(o >> add("    je _bit_bool_str"));
     do(o >> add("    mov rax, rdi"));
+    do(o >> add("    ret"));
+    do(o >> add("Lto_str_enum:"));
+    do(o >> add("    mov rax, [rsi + rdi*8]"));
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_cat:                           # rdi = a, rsi = b → новая строка a+b"));
@@ -43764,6 +43875,8 @@ fn rt_x86_windows(mas o) {
     do(o >> add("3:  ret"));
     do(o >> add(""));
     do(o >> add("_bit_to_str:                        // rdi = значение, rsi = вид (0 num, 1 dec, 2 string, 3 bool)"));
+    do(o >> add("    cmp rsi, 16"));
+    do(o >> add("    jae Lto_str_enum"));
     do(o >> add("    cmp rsi, 0"));
     do(o >> add("    je _bit_num_str"));
     do(o >> add("    cmp rsi, 1"));
@@ -43771,6 +43884,9 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    cmp rsi, 3"));
     do(o >> add("    je _bit_bool_str"));
     do(o >> add("    mov rax, rdi"));
+    do(o >> add("    ret"));
+    do(o >> add("Lto_str_enum:"));
+    do(o >> add("    mov rax, [rsi + rdi*8]"));
     do(o >> add("    ret"));
     do(o >> add(""));
     do(o >> add("_bit_mas_new:                       // rdi = лимит, rsi = сколько элементов"));

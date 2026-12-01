@@ -5207,6 +5207,8 @@ _bit_str_release:
 3:  ret
 
 _bit_to_str:                        // rdi = значение, rsi = вид (0 num, 1 dec, 2 string, 3 bool)
+    cmp rsi, 16
+    jae Lto_str_enum
     cmp rsi, 0
     je _bit_num_str
     cmp rsi, 1
@@ -5214,6 +5216,9 @@ _bit_to_str:                        // rdi = значение, rsi = вид (0 n
     cmp rsi, 3
     je _bit_bool_str
     mov rax, rdi
+    ret
+Lto_str_enum:
+    mov rax, [rsi + rdi*8]
     ret
 
 _bit_mas_new:                       // rdi = лимит, rsi = сколько элементов

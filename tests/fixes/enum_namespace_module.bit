@@ -1,0 +1,3 @@
+use "enumlib/colors.bit" as Color;
+enum Color { red; }
+host { }

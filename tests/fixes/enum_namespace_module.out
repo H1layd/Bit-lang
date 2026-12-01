@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_namespace_module.bit, line 2:
+  2 | enum Color { red; }
+  enum name Color is already taken
+1 

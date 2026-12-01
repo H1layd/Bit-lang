@@ -332,6 +332,33 @@ Parameters are `type name`, separated by commas. `return` returns a value. A fun
 
 ---
 
+## Enums
+
+An enum declares distinct named values:
+
+```bit
+enum Color { red; green; blue; }
+Color c = Color.green;
+pick c {
+    Color.red { print("warm"); }
+    Color.green, Color.blue { print(c); }
+}
+```
+
+The indented form `enum Color:` is also supported, with one member per line.
+An enum must contain at least one member. Members cannot have explicit numeric values.
+Each value occupies one `num` slot, numbered from zero in declaration order; there is
+no allocation or reference counting per value. This representation is internal:
+implicit conversion to or from `num`, arithmetic, and ordering comparisons are rejected.
+Equality and inequality require the same enum type. `print(c)` prints the member name
+(`green`), and arrays of enum values print member names too.
+
+Enum types work in record fields, `mas(Color)`, `map(Color)`, function parameters and
+return values, including anonymous functions. `pick` requires cases of the same enum.
+A module can export an enum (`colors.Color`, `colors.Color.green`). A module alias and
+an enum declared in the same scope cannot share a name; `Color.Color.green` is valid
+when the module alias is `Color` and the enum is inside that module.
+
 ## Records, maps and function values
 
 `record` declares a record. The constructor takes values in field order. `p >> x` reads a field,

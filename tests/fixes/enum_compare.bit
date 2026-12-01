@@ -1,0 +1,3 @@
+enum First { same; }
+enum Second { same; }
+host { print(First.same == Second.same); }

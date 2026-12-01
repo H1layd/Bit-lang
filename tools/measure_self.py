@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import statistics
+import shutil
 import subprocess
 import time
 
@@ -15,6 +16,7 @@ def main():
     parser.add_argument("--label", required=True)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--compiler", default="bitc")
+    parser.add_argument("--source", type=Path, help="source snapshot for before/after measurements")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.label):
         parser.error("--label must contain only letters, digits, underscores, or hyphens")
@@ -22,18 +24,19 @@ def main():
         parser.error("--runs must be positive")
     root = Path(__file__).resolve().parent.parent
     compiler = (root / args.compiler).resolve()
-    source = (root / "bitc.bit").read_text()
-    anchor = '        print("готово: {exe}");\n        return;'
+    source = (args.source if args.source else root / "bitc.bit").read_text()
+    anchor = '        print("done: {exe}");\n        return;'
     if source.count(anchor) != 1:
         parser.error("cannot locate the build completion point in bitc.bit")
     measured = source.replace(
         anchor, '        print("BIT_SELF_MEMORY:{mem >> used}");\n' + anchor
     )
-    work = root / "build/memory-profile/work"
+    work = root / "build/memory-profile/work" / args.label
     output = root / "build/memory-profile" / args.label
     if (output / "metrics.json").exists():
         parser.error("this label already has measurements; choose a new label")
     work.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(root / "backend", work / "backend", dirs_exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
     input_path = work / "bitc-measured.bit"
     binary_path = work / "bitc-measured"

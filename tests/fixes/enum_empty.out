@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_empty.bit, line 1:
+  1 | enum Color { }
+  an enum needs at least one member
+1 

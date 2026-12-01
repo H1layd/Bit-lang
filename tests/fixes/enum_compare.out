@@ -1,0 +1,4 @@
+Error in tests/fixes/enum_compare.bit, line 3:
+  3 | host { print(First.same == Second.same); }
+  cannot compare First and Second
+1 
