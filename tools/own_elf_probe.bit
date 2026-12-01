@@ -1,0 +1,11 @@
+use "../backend/elf.bit" as elf;
+host {
+    mas args = term >> args;
+    file source = args >> get(0, "");
+    file output = args >> get(1, "");
+    bytes data = elf.link(source >> read);
+    recover { do(output >> save(data)); }
+    else { do(data >> free); do(term >> fail(term >> error)); }
+    print("ELF bytes: {data >> sz}");
+    do(data >> free);
+}

@@ -12,8 +12,10 @@ Operands include 8/16/32/64-bit integer and XMM registers, memory with
 base/index/scale/displacement, and numeric RIP-relative addresses. Unsupported
 forms fail; there is no fallback to another assembler. `backend/assemble.bit`
 adds sections, symbolic and numeric labels, direct branches with relaxation,
-data directives and ELF relocation records in memory. ELF file output and integration with `bitc build` are the next step.
-The system build path remains unchanged.
+data directives and ELF relocation records in memory. `backend/elf.bit` is a
+prototype ELF writer with its own `_start`, dynamic tables, hash, eager GOT and
+six-byte PLT entries. It is not connected to `bitc build` yet and has not been
+executed on Linux. The system build path remains unchanged.
 
 On Linux with GNU binutils, run:
 
@@ -41,9 +43,9 @@ align the stack and call `__libc_start_main`. The system path remains the defaul
 until native self-hosting converges. libc replacement and other targets are
 outside this stage.
 
-Next: implement the ELF writer, execute hello on Arch, then connect it to
-`BIT_LINKER=own|system`. System remains the default until the complete Arch
-suite and native self-hosting pass.
+Next: execute the hello ELF on Arch, connect the writer and executable-file mode
+to `BIT_LINKER=own|system`, then run the complete Arch suite and native
+self-hosting, measuring time and file size. System remains the default.
 
 Whole-section comparison (GNU ELF binutils; use `--as-tool x86_64-elf-as` on macOS):
 
@@ -62,6 +64,18 @@ avoids GNU as decimal-rounding differences at halfway and subnormal boundaries.
 `backend/float_bits.bit` uses integer arithmetic and nearest-even rounding;
 binary64 regression values are checked with Python `struct.pack('<d', float(s))`.
 The runtime input policy remains unchanged; its known differences are in the roadmap.
+
+Prototype writer check (static, on macOS/Linux):
+
+```
+python3 tools/test_own_elf.py --output build/own-hello.elf
+```
+
+The probe builds its writer once using the existing compiler, then runs the writer
+with `as`/`ld` traps. The test checks ELF headers, dynamic dependencies, hash chains,
+GLOB_DAT relocations, local GOT values, startup bytes and PLT targets. This does
+not replace an actual Linux execution test. The probe currently writes raw bytes;
+setting executable file mode will be part of the compiler integration.
 
 Encoding reference: [Intel SDM](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
 ELF reference: [gABI dynamic linking](https://gabi.xinuos.com/elf/09-dynamic.html).

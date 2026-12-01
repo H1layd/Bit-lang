@@ -1,0 +1,315 @@
+# Fixed-address Linux ELF64, eager GOT binding. No as, ld, crt objects or shell.
+use "assemble.bit" as asm;
+num BASE = 4194304;
+record Header:
+    string name;
+    num kind;
+    num flags;
+    num offset;
+    num address;
+    num size;
+    num link;
+    num info;
+    num alignment;
+    num entsize;
+fn bad(string reason) { do(term >> fail("ELF writer: {reason}")); }
+fn align(num offset, num boundary) { return offset + (boundary - offset % boundary) % boundary; }
+fn reserve(mas out, num size) { while out >> sz < size { do(out >> add(0)); } }
+fn set(mas out, num index, num value) {
+    if index >= 0 and index < out >> sz { do(out >> set(index, value)); }
+    else { do(bad("internal array index")); }
+}
+fn put(mas out, num offset, num value, num size) {
+    if offset < 0 { do(bad("negative output offset")); }
+    do(reserve(out, offset + size));
+    num i = 0;
+    while i < size {
+        do(set(out, offset + i, value >> bit_and(255)));
+        do(value >> ch(value >> shift_right(8))); do(i >> ch(i + 1));
+    }
+}
+fn append_string(mas out, string text) {
+    if text == "" { return 0; }
+    num offset = out >> sz;
+    for c in text >> bytes { do(out >> add(c)); }
+    do(out >> add(0));
+    return offset;
+}
+fn copy(mas out, num offset, mas data) {
+    do(reserve(out, offset + data >> sz));
+    num i = 0;
+    for c in data { do(set(out, offset + i, c)); do(i >> ch(i + 1)); }
+}
+fn hash(string name) {
+    num h = 0;
+    for c in name >> bytes {
+        do(h >> ch((h * 16 + c) >> bit_and(4294967295)));
+        num g = h >> bit_and(4026531840);
+        do(h >> ch(h >> bit_xor(g >> shift_right(24)) >> bit_and(g >> bit_not)));
+    }
+    return h;
+}
+fn header(mas rows, string name, num kind, num flags, num offset, num address,
+          num size, num link, num info, num alignment, num entsize) {
+    num id = rows >> sz;
+    do(rows >> add(Header(name, kind, flags, offset, address, size, link, info, alignment, entsize)));
+    return id;
+}
+fn program_header(mas out, num id, num kind, num flags, num offset, num address, num filesz, num memsz, num alignment) {
+    num at = 64 + id * 56;
+    do(put(out, at, kind, 4)); do(put(out, at + 4, flags, 4));
+    do(put(out, at + 8, offset, 8)); do(put(out, at + 16, address, 8)); do(put(out, at + 24, address, 8));
+    do(put(out, at + 32, filesz, 8)); do(put(out, at + 40, memsz, 8)); do(put(out, at + 48, alignment, 8));
+}
+fn dynamic(mas out, num offset, num tag, num value) {
+    do(put(out, offset, tag, 8)); do(put(out, offset + 8, value, 8));
+}
+fn startup() {
+    mas lines = (".intel_syntax noprefix", ".text", ".globl _start", "_start:",
+        "xor ebp, ebp", "mov r9, rdx", "pop rsi", "mov rdx, rsp", "and rsp, -16",
+        "push rax", "push rsp", "xor r8d, r8d", "xor ecx, ecx", "lea rdi, [rip + main]",
+        "call qword ptr [rip + __libc_start_main@GOTPCREL]", "ud2");
+    return lines >> join("\n") + "\n";
+}
+fn link(string source) {
+    asm.Object o = asm.assemble(startup() + source);
+    if not (o >> ids >> has("main")) { do(bad("missing main")); }
+    asm.Symbol main = asm.symbol_at(o, o >> ids >> get("main"));
+    if not (main >> defined) { do(bad("main is undefined")); }
+    mas imports = (string);
+    map import_ids = (num);
+    mas local_got = (num);
+    map local_got_ids = (num);
+    for f in o >> fixups {
+        asm.Symbol sym = asm.symbol_at(o, f >> symbol);
+        if sym >> defined {
+            if f >> kind == 9 or f >> kind == 41 or f >> kind == 42 {
+                if not (local_got_ids >> has(sym >> name)) {
+                    do(local_got_ids >> set(sym >> name, local_got >> sz)); do(local_got >> add(f >> symbol));
+                }
+            }
+        } else {
+            if not (f >> kind == 4 or f >> kind == 9 or f >> kind == 41 or f >> kind == 42) {
+                do(bad("external symbol {sym >> name} must use PLT/GOT"));
+            }
+            if not (import_ids >> has(sym >> name)) {
+                do(import_ids >> set(sym >> name, imports >> sz)); do(imports >> add(sym >> name));
+            }
+        }
+    }
+    num count = imports >> sz;
+    mas dynstr = (0);
+    mas needed = (num);
+    for name in ("libdl.so.2", "libpthread.so.0", "libc.so.6") { do(needed >> add(append_string(dynstr, name))); }
+    mas names = (num);
+    for name in imports { do(names >> add(append_string(dynstr, name))); }
+    mas interp = "/lib64/ld-linux-x86-64.so.2" >> bytes;
+    do(interp >> add(0));
+    num interp_off = 64 + 6 * 56;
+    num hash_off = align(interp_off + interp >> sz, 4);
+    num hash_size = (2 + 97 + count + 1) * 4;
+    num dynsym_off = align(hash_off + hash_size, 8);
+    num dynstr_off = dynsym_off + (count + 1) * 24;
+    num rela_off = align(dynstr_off + dynstr >> sz, 8);
+    num cursor = rela_off + count * 24;
+    mas offsets = (num); mas addresses = (num); mas indices = (num);
+    for sec in o >> sections { do(offsets >> add(0)); do(addresses >> add(0)); do(indices >> add(0)); }
+    mas rows = (Header);
+    do(header(rows, "", 0, 0, 0, 0, 0, 0, 0, 0, 0));
+    do(header(rows, ".interp", 1, 2, interp_off, BASE + interp_off, interp >> sz, 0, 0, 1, 0));
+    do(header(rows, ".hash", 5, 2, hash_off, BASE + hash_off, hash_size, 3, 0, 4, 4));
+    do(header(rows, ".dynsym", 11, 2, dynsym_off, BASE + dynsym_off, (count + 1) * 24, 4, 1, 8, 24));
+    do(header(rows, ".dynstr", 3, 2, dynstr_off, BASE + dynstr_off, dynstr >> sz, 0, 0, 1, 0));
+    do(header(rows, ".rela.dyn", 4, 2, rela_off, BASE + rela_off, count * 24, 3, 0, 8, 24));
+    num id = 0;
+    for sec in o >> sections {
+        if sec >> name == ".text" {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(set(indices, id, header(rows, sec >> name, 1, 6, cursor, BASE + cursor, sec >> size, 0, 0, sec >> alignment, 0)));
+            do(cursor >> ch(cursor + sec >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+    num plt_off = align(cursor, 16);
+    do(header(rows, ".plt", 1, 6, plt_off, BASE + plt_off, count * 6, 0, 0, 16, 0));
+    do(cursor >> ch(plt_off + count * 6));
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name >> starts(".rodata") {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(set(indices, id, header(rows, sec >> name, 1, 2, cursor, BASE + cursor, sec >> size, 0, 0, sec >> alignment, 0)));
+            do(cursor >> ch(cursor + sec >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+    num rx_end = cursor;
+    num rw_start = align(cursor, 4096);
+    num dynamic_off = rw_start;
+    num dynamic_size = 15 * 16;
+    do(header(rows, ".dynamic", 6, 3, dynamic_off, BASE + dynamic_off, dynamic_size, 4, 0, 8, 16));
+    num got_off = dynamic_off + dynamic_size;
+    num got_size = (count + local_got >> sz) * 8;
+    do(header(rows, ".got", 1, 3, got_off, BASE + got_off, got_size, 0, 0, 8, 8));
+    do(cursor >> ch(got_off + got_size));
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name == ".data" {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(set(indices, id, header(rows, sec >> name, 1, 3, cursor, BASE + cursor, sec >> size, 0, 0, sec >> alignment, 0)));
+            do(cursor >> ch(cursor + sec >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+    num file_end = cursor;
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name == ".bss" {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(set(indices, id, header(rows, sec >> name, 8, 3, cursor, BASE + cursor, sec >> size, 0, 0, sec >> alignment, 0)));
+            do(cursor >> ch(cursor + sec >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+    num memory_end = cursor;
+    # Resolve all program relocations at the fixed base. Only GOT imports are
+    # left for ld.so; imported data is never implemented through COPY relocations.
+    for f in o >> fixups {
+        asm.Node n = asm.node_at(o, f >> node);
+        asm.Symbol sym = asm.symbol_at(o, f >> symbol);
+        num value = 0;
+        if sym >> defined {
+            if f >> kind == 9 or f >> kind == 41 or f >> kind == 42 {
+                do(value >> ch(BASE + got_off + (count + local_got_ids >> get(sym >> name)) * 8));
+            } else { do(value >> ch(addresses >> get(sym >> section, 0) + sym >> value)); }
+        } else {
+            num index = import_ids >> get(sym >> name);
+            if f >> kind == 4 { do(value >> ch(BASE + plt_off + index * 6)); }
+            else { do(value >> ch(BASE + got_off + index * 8)); }
+        }
+        do(value >> ch(value + f >> addend));
+        if f >> kind != 1 { do(value >> ch(value - (addresses >> get(n >> section, 0) + n >> offset + f >> delta))); }
+        if f >> width == 4 and (value < -2147483648 or value > 2147483647) { do(bad("relocation exceeds signed i32")); }
+        do(asm.patch(asm.section_at(o, n >> section) >> data, n >> offset + f >> delta, value, f >> width));
+    }
+    mas out = (num);
+    do(reserve(out, file_end));
+    do(copy(out, interp_off, interp)); do(copy(out, dynstr_off, dynstr));
+    num slot = count;
+    for symbol_id in local_got {
+        asm.Symbol sym = asm.symbol_at(o, symbol_id);
+        do(put(out, got_off + slot * 8, addresses >> get(sym >> section, 0) + sym >> value, 8));
+        do(slot >> ch(slot + 1));
+    }
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if indices >> get(id, 0) != 0 and sec >> name != ".bss" { do(copy(out, offsets >> get(id, 0), sec >> data)); }
+        do(id >> ch(id + 1));
+    }
+    mas buckets = (num); mas chains = (num);
+    num i = 0;
+    while i < 97 { do(buckets >> add(0)); do(i >> ch(i + 1)); }
+    do(i >> ch(0));
+    while i <= count { do(chains >> add(0)); do(i >> ch(i + 1)); }
+    do(i >> ch(0));
+    for name in imports {
+        num bucket = hash(name) % 97;
+        do(set(chains, i + 1, buckets >> get(bucket, 0))); do(set(buckets, bucket, i + 1));
+        num at = dynsym_off + (i + 1) * 24;
+        do(put(out, at, names >> get(i, 0), 4)); do(put(out, at + 4, 16, 1));
+        do(put(out, rela_off + i * 24, BASE + got_off + i * 8, 8));
+        do(put(out, rela_off + i * 24 + 8, ((i + 1) >> shift_left(32)) >> bit_or(6), 8));
+        num stub = plt_off + i * 6;
+        do(put(out, stub, 255, 1)); do(put(out, stub + 1, 37, 1));
+        do(put(out, stub + 2, got_off + i * 8 - (stub + 6), 4));
+        do(i >> ch(i + 1));
+    }
+    do(put(out, hash_off, 97, 4)); do(put(out, hash_off + 4, count + 1, 4));
+    do(i >> ch(0));
+    for value in buckets { do(put(out, hash_off + 8 + i * 4, value, 4)); do(i >> ch(i + 1)); }
+    for value in chains { do(put(out, hash_off + 8 + i * 4, value, 4)); do(i >> ch(i + 1)); }
+    num at = dynamic_off;
+    for value in needed { do(dynamic(out, at, 1, value)); do(at >> ch(at + 16)); }
+    do(dynamic(out, at, 4, BASE + hash_off)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 5, BASE + dynstr_off)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 6, BASE + dynsym_off)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 10, dynstr >> sz)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 11, 24)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 7, BASE + rela_off)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 8, count * 24)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 9, 24)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 30, 8)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 1879048187, 1)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 21, 0)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 0, 0)); do(at >> ch(at + 16));
+    if at != dynamic_off + dynamic_size { do(bad("dynamic table size mismatch")); }
+    # Keep a conventional static symbol table for readelf/nm and diagnostics.
+    mas strings = (0); mas symbol_bytes = (num);
+    do(reserve(symbol_bytes, 24));
+    num first_global = 1;
+    num pass = 0;
+    while pass < 2 {
+        for sym in o >> symbols {
+            bool global = sym >> global or not (sym >> defined);
+            if (pass == 0 and not global) or (pass == 1 and global) {
+                num start = symbol_bytes >> sz;
+                do(reserve(symbol_bytes, start + 24));
+                do(put(symbol_bytes, start, append_string(strings, sym >> name), 4));
+                if global { do(put(symbol_bytes, start + 4, 16, 1)); }
+                if sym >> defined {
+                    do(put(symbol_bytes, start + 6, indices >> get(sym >> section, 0), 2));
+                    do(put(symbol_bytes, start + 8, addresses >> get(sym >> section, 0) + sym >> value, 8));
+                }
+            }
+        }
+        if pass == 0 { do(first_global >> ch(symbol_bytes >> sz / 24)); }
+        do(pass >> ch(pass + 1));
+    }
+    num symtab_off = align(file_end, 8);
+    num symtab_index = rows >> sz;
+    do(header(rows, ".symtab", 2, 0, symtab_off, 0, symbol_bytes >> sz, symtab_index + 1, first_global, 8, 24));
+    num strtab_off = symtab_off + symbol_bytes >> sz;
+    do(header(rows, ".strtab", 3, 0, strtab_off, 0, strings >> sz, 0, 0, 1, 0));
+    mas shstr = (0); mas shnames = (num);
+    for row in rows { do(shnames >> add(append_string(shstr, row >> name))); }
+    num shstr_index = rows >> sz;
+    do(shnames >> add(append_string(shstr, ".shstrtab")));
+    num shstr_off = strtab_off + strings >> sz;
+    do(header(rows, ".shstrtab", 3, 0, shstr_off, 0, shstr >> sz, 0, 0, 1, 0));
+    do(copy(out, symtab_off, symbol_bytes)); do(copy(out, strtab_off, strings)); do(copy(out, shstr_off, shstr));
+    num shoff = align(shstr_off + shstr >> sz, 8);
+    do(reserve(out, shoff + rows >> sz * 64));
+    do(i >> ch(0));
+    for row in rows {
+        num start = shoff + i * 64;
+        do(put(out, start, shnames >> get(i, 0), 4)); do(put(out, start + 4, row >> kind, 4));
+        do(put(out, start + 8, row >> flags, 8)); do(put(out, start + 16, row >> address, 8));
+        do(put(out, start + 24, row >> offset, 8)); do(put(out, start + 32, row >> size, 8));
+        do(put(out, start + 40, row >> link, 4)); do(put(out, start + 44, row >> info, 4));
+        do(put(out, start + 48, row >> alignment, 8)); do(put(out, start + 56, row >> entsize, 8));
+        do(i >> ch(i + 1));
+    }
+    do(put(out, 0, 1179403647, 4)); do(put(out, 4, 2, 1)); do(put(out, 5, 1, 1)); do(put(out, 6, 1, 1));
+    do(put(out, 16, 2, 2)); do(put(out, 18, 62, 2)); do(put(out, 20, 1, 4));
+    asm.Symbol entry = asm.symbol_at(o, o >> ids >> get("_start"));
+    do(put(out, 24, addresses >> get(entry >> section, 0) + entry >> value, 8));
+    do(put(out, 32, 64, 8)); do(put(out, 40, shoff, 8)); do(put(out, 52, 64, 2));
+    do(put(out, 54, 56, 2)); do(put(out, 56, 6, 2)); do(put(out, 58, 64, 2));
+    do(put(out, 60, rows >> sz, 2)); do(put(out, 62, shstr_index, 2));
+    do(program_header(out, 0, 6, 4, 64, BASE + 64, 6 * 56, 6 * 56, 8));
+    do(program_header(out, 1, 3, 4, interp_off, BASE + interp_off, interp >> sz, interp >> sz, 1));
+    do(program_header(out, 2, 1, 5, 0, BASE, rx_end, rx_end, 4096));
+    do(program_header(out, 3, 1, 6, rw_start, BASE + rw_start, file_end - rw_start, memory_end - rw_start, 4096));
+    do(program_header(out, 4, 2, 6, dynamic_off, BASE + dynamic_off, dynamic_size, dynamic_size, 8));
+    do(program_header(out, 5, 1685382481, 6, 0, 0, 0, 0, 16));
+    bytes result = mem >> take(out >> sz);
+    do(i >> ch(0));
+    for value in out {
+        if i >= 0 and i < result >> sz { do(result >> set(i, value)); }
+        do(i >> ch(i + 1));
+    }
+    return result;
+}
