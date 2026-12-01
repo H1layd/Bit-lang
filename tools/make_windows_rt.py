@@ -5296,7 +5296,7 @@ Lrt_icmp_send: .asciz "IcmpSendEcho"
 Lrt_icmp_close: .asciz "IcmpCloseHandle"
 Lrt_icmp6_create: .asciz "Icmp6CreateFile"
 Lrt_icmp6_send: .asciz "Icmp6SendEcho2"
-Lrt_die: .asciz "\nOshibka vypolneniya (stroka %lld): %s\n"
+Lrt_die: .asciz "\nRuntime error (line %lld): %s\n"
 Lrt_lld: .asciz "%lld"
 Lrt_g: .asciz "%.17g"
 Lrt_decch: .asciz ".eni"
@@ -5308,15 +5308,15 @@ Lrt_rpar: .asciz ")"
 Lrt_comma: .asciz ", "
 Lrt_hex: .asciz "0123456789abcdef"
 Lrt_empty: .asciz ""
-Lrt_full: .asciz "massiv zapolnen do limita"
+Lrt_full: .asciz "the array is full — it already holds as many elements as its limit"
 Lrt_ovf: .asciz "perepolnenie num"
 Lrt_e8: .asciz "v bytes net 8 bajt s etogo nomera"
-Lrt_enet: .asciz "ne mogu podklyuchitsya"
-Lrt_elisten: .asciz "ne mogu otkryt port"
-Lrt_eaccept: .asciz "oshibka priyoma podklyucheniya"
-Lrt_esend: .asciz "oshibka otpravki"
-Lrt_erecv: .asciz "oshibka priyoma"
-Lrt_edns: .asciz "ne mogu najti adres hosta"
+Lrt_enet: .asciz "cannot connect"
+Lrt_elisten: .asciz "cannot open the port"
+Lrt_eaccept: .asciz "error accepting a connection"
+Lrt_esend: .asciz "send error"
+Lrt_erecv: .asciz "receive error"
+Lrt_edns: .asciz "cannot resolve the host address"
 """
 
 NEWSTR = {
@@ -5344,22 +5344,22 @@ NEWSTR = {
     "Lrt_eprocs": "os >> procs: cannot list processes",
     "Lrt_etmp": "cannot create temporary directory",
     "Lrt_tmpalphabet": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_",
-    "Lrt_eof": "vvod zakonchilsya",
-    "Lrt_numr": "nuzhno chislo ot %lld do %lld\n", "Lrt_num": "nuzhno chislo\n",
-    "Lrt_decr": "nuzhno drob ot %g do %g\n", "Lrt_dec": "nuzhno drob\n",
-    "Lrt_boolm": "napishite da ili net (da/net/1/0)\n",
+    "Lrt_eof": "input ended while the program was waiting for a value",
+    "Lrt_numr": "a whole number from %lld to %lld is needed, try again: ", "Lrt_num": "a whole number is needed, try again: ",
+    "Lrt_decr": "a number from %g to %g is needed, try again: ", "Lrt_dec": "a number is needed, try again: ",
+    "Lrt_boolm": "true or false (yes/no) is needed, try again: ",
     "Lrt_da": "yes", "Lrt_net": "no", "Lrt_1": "1", "Lrt_0": "0",
-    "Lrt_eopen": "ne mogu otkryt fajl: ", "Lrt_eread": "ne mogu prochitat fajl: ",
-    "Lrt_ewrite": "ne mogu zapisat fajl: ", "Lrt_enotfile": "eto ne fajl: ",
-    "Lrt_echunk": "smeshenie i razmer dolzhny byt neotricatelnymi",
-    "Lrt_erecv_timeout": "isteklo vremya ozhidaniya recv",
+    "Lrt_eopen": "cannot open file: ", "Lrt_eread": "cannot read file: ",
+    "Lrt_ewrite": "cannot write to file: ", "Lrt_enotfile": "not a file: ",
+    "Lrt_echunk": "offset and size must not be negative",
+    "Lrt_erecv_timeout": "recv timed out",
     "Lrt_erecv_args": "recv: razmer 1..2147483647, ozhidanie 0..2147483647 ms",
-    "Lrt_econn_timeout": "isteklo vremya ozhidaniya podklyucheniya",
-    "Lrt_econn_args": "connect: tajmaut ot 0 do 2147483647 ms",
-    "Lrt_enotdir": "eto ne papka: ", "Lrt_erm": "ne mogu udalit: ",
-    "Lrt_emv": "ne mogu peremestit: ", "Lrt_emk": "ne mogu sozdat papku: ",
-    "Lrt_edir": "ne mogu prochitat papku: ", "Lrt_slash": "/",
-    "Lrt_w": "wb", "Lrt_a": "ab", "Lrt_erun": "ne mogu zapustit komandu: ",
+    "Lrt_econn_timeout": "connection timed out",
+    "Lrt_econn_args": "connect: timeout from 0 to 2147483647 ms",
+    "Lrt_enotdir": "not a folder: ", "Lrt_erm": "cannot delete: ",
+    "Lrt_emv": "cannot move: ", "Lrt_emk": "cannot create folder: ",
+    "Lrt_edir": "cannot open folder: ", "Lrt_slash": "/",
+    "Lrt_w": "wb", "Lrt_a": "ab", "Lrt_erun": "cannot run command: ",
     "Lrt_cls": "\x1b[2J\x1b[H", "Lrt_dashdash": " -- ", "Lrt_gp": "%.*g",
     "Lrt_fp": "%.*f",
     "Lrt_ecode_empty": "code: empty string",
