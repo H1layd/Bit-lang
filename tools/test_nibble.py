@@ -27,8 +27,17 @@ def main():
         env = dict(os.environ, BIT_HOME=str(work / 'home'), BIT_NIBBLE_INDEX=str(ROOT / 'tests/nibble/index'))
 
         def bit(*cmd, ok=True, cwd=project):
+            # Native Windows supports build; its CLI intentionally rejects run.
+            # Exercise the same package compilation and output through an exe.
+            program = None
+            if os.name == 'nt' and cmd[0] == 'run':
+                program = work / 'nibble-run.exe'
+                cmd = ('build', cmd[1], '-o', str(program))
             r = subprocess.run([bitc, *cmd], cwd=cwd, env=env, capture_output=True, text=True,
                                encoding='utf-8', errors='replace')
+            if program is not None and not r.returncode:
+                r = subprocess.run([str(program)], cwd=cwd, env=env, capture_output=True,
+                                   encoding='utf-8', errors='replace')
             out = (r.stdout + r.stderr).strip()
             if ok and r.returncode:
                 raise RuntimeError(f'{cmd}: rc={r.returncode}\n{out}')
@@ -43,21 +52,21 @@ def main():
         expect(bit('search') == 'greet 2.0.0\nmathy 0.3.0\nstrict 0.1.0', 'search')
         expect(bit('search', 'ma') == 'mathy 0.3.0', 'search ma')
         expect(bit('add', 'mathy') == 'mathy 0.3.0\ngreet 1.1.0', 'add mathy')
-        lock = (project / 'bit.lock').read_text()
+        lock = (project / 'bit.lock').read_text(encoding='utf-8')
         expect(GREET_11 in lock, 'lock: ' + lock)
-        expect((project / 'bit.deps').read_text() == 'mathy\n', 'deps')
-        (nested / 'main.bit').write_text(MAIN)
+        expect((project / 'bit.deps').read_text(encoding='utf-8') == 'mathy\n', 'deps')
+        (nested / 'main.bit').write_text(MAIN, encoding='utf-8')
         want = '42\nпривет, mathy (greet 1.1)\nпривет, мир (greet 1.1)'
         expect(bit('run', 'src/main.bit') == want, 'run')
 
         shutil.rmtree(work / 'home')
         expect(bit('run', 'src/main.bit') == want, 'run downloads missing packages')
         expect(bit('add', 'mathy') == 'mathy 0.3.0\ngreet 1.1.0', 'repeat add')
-        expect((project / 'bit.lock').read_text() == lock, 'lock is reproducible')
+        expect((project / 'bit.lock').read_text(encoding='utf-8') == lock, 'lock is reproducible')
 
         out = bit('add', 'strict', ok=False)
         expect('version conflict for greet' in out, out)
-        expect((project / 'bit.deps').read_text() == 'mathy\n', 'failed add keeps deps')
+        expect((project / 'bit.deps').read_text(encoding='utf-8') == 'mathy\n', 'failed add keeps deps')
 
         expect(bit('add', 'greet', '1.0') == 'mathy 0.3.0\ngreet 1.0.0', 'pin greet 1.0')
         expect('(greet 1.0)' in bit('run', 'src/main.bit'), 'pinned version is used')
@@ -65,7 +74,7 @@ def main():
         expect(bit('add', 'greet', '1') == 'mathy 0.3.0\ngreet 1.1.0', 'widen greet')
         expect(bit('remove', 'greet') == 'mathy 0.3.0\ngreet 1.1.0', 'remove keeps nested dep')
         expect(bit('remove', 'mathy') == 'no packages', 'remove last')
-        expect((project / 'bit.lock').read_text() == '', 'empty lock')
+        expect((project / 'bit.lock').read_text(encoding='utf-8') == '', 'empty lock')
 
         for cmd, text in [(('add', 'Bad'), 'bad package name'), (('add', 'zzz'), 'not found in the index'),
                           (('add', 'greet', '9'), 'has no version 9'), (('add', 'greet', 'x.1'), 'bad version'),
@@ -75,21 +84,21 @@ def main():
 
         out = bit('run', 'src/main.bit', ok=False)
         expect('package mathy is not in' in out, out)
-        (project / 'bit.lock').write_text(GREET_11.replace('2222', 'zz22', 1) + '\n')
-        (nested / 'one.bit').write_text('use greet;\nhost {\n    print(greet.hello("x"));\n}\n')
+        (project / 'bit.lock').write_text(GREET_11.replace('2222', 'zz22', 1) + '\n', encoding='utf-8')
+        (nested / 'one.bit').write_text('use greet;\nhost {\n    print(greet.hello("x"));\n}\n', encoding='utf-8')
         out = bit('run', 'src/one.bit', ok=False)
         expect('broken bit.lock line' in out, out)
         (project / 'bit.lock').unlink()
         out = bit('run', 'src/one.bit', ok=False)
         expect('no bit.lock' in out, out)
-        (nested / 'two.bit').write_text('use date-time;\nhost { }\n')
+        (nested / 'two.bit').write_text('use date-time;\nhost { }\n', encoding='utf-8')
         out = bit('run', 'src/two.bit', ok=False)
         expect('a package with a hyphen needs a name' in out, out)
 
         bit('add', 'greet', '1.0')
         stale = next((work / 'home/nibble/greet').glob('1.0.0-*'))
         (stale / '.ok').unlink()
-        (stale / 'lib.bit').write_text('сломано')
+        (stale / 'lib.bit').write_text('сломано', encoding='utf-8')
         expect('(greet 1.0)' in bit('run', 'src/one.bit'), 'half-written cache is downloaded again')
 
         # Both index sources and package subdirectories may contain spaces.
@@ -101,26 +110,26 @@ def main():
         spaced_index.mkdir()
         quote = lambda value: json.dumps(str(value), ensure_ascii=False)
         (spaced_index / 'greet').write_text(
-            '1.0.0 ' + quote(spaced_source) + ' ' + '1' * 40 + ' ' + quote('package with space') + '\n')
+            '1.0.0 ' + quote(spaced_source) + ' ' + '1' * 40 + ' ' + quote('package with space') + '\n', encoding='utf-8')
         env['BIT_NIBBLE_INDEX'] = str(spaced_index)
         spaced_project = work / 'quoted-lock-project'
         spaced_project.mkdir()
         bit('add', 'greet', '1.0', cwd=spaced_project)
-        encoded_lock = (spaced_project / 'bit.lock').read_text()
+        encoded_lock = (spaced_project / 'bit.lock').read_text(encoding='utf-8')
         fields = shlex.split(encoded_lock)
         expect(fields == ['greet', '1.0.0', str(spaced_source), '1' * 40, 'package with space'], encoded_lock)
-        (spaced_project / 'main.bit').write_text('use greet;\nhost { print(greet.hello("spaces")); }\n')
+        (spaced_project / 'main.bit').write_text('use greet;\nhost { print(greet.hello("spaces")); }\n', encoding='utf-8')
         shutil.rmtree(work / 'home')
         expect('greet 1.0' in bit('run', 'main.bit', cwd=spaced_project), 'quoted lock restores cache')
         bit('update', cwd=spaced_project)
-        expect((spaced_project / 'bit.lock').read_text() == encoded_lock, 'quoted lock is reproducible')
-        (spaced_index / 'greet').write_text('1.0.0 "unterminated source\n')
+        expect((spaced_project / 'bit.lock').read_text(encoding='utf-8') == encoded_lock, 'quoted lock is reproducible')
+        (spaced_index / 'greet').write_text('1.0.0 "unterminated source\n', encoding='utf-8')
         expect('quotes' in bit('update', cwd=spaced_project, ok=False), 'reject unterminated field')
         env['BIT_NIBBLE_INDEX'] = str(ROOT / 'tests/nibble/index')
 
         bad_index = work / 'index'
         shutil.copytree(ROOT / 'tests/nibble/index', bad_index)
-        (bad_index / 'greet').write_text('1.0.0 ../../escape 1111111111111111111111111111111111111111 ../x\n')
+        (bad_index / 'greet').write_text('1.0.0 ../../escape 1111111111111111111111111111111111111111 ../x\n', encoding='utf-8')
         env['BIT_NIBBLE_INDEX'] = str(bad_index)
         out = bit('update', ok=False)
         expect('broken path' in out, out)

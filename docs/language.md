@@ -528,6 +528,9 @@ and record fields keep their meaning and cannot be replaced.
 ## Including files
 
 `use "lib/math.bit";` resolves paths relative to the file that contains the directive.
+Absolute source/module paths are preserved. On Windows, drive paths (`C:/...` or
+`C:\\...`) and UNC paths retain their roots; both slash styles are normalized for
+module lookup. On POSIX, a backslash remains an ordinary filename character.
 Included files share a namespace. Each path is loaded once, and cycles are errors.
 Only the entry file can contain `host { }`.
 

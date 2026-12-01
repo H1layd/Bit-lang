@@ -91,6 +91,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_compiler_no_helpers.py; then pass; else fail "build without helper utilities"; fi
     if python3 tools/test_compiler_macos_sdk.py; then pass; else fail "macOS SDK lookup"; fi
     if python3 tools/test_mkdtemp_native.py; then pass; else fail "temporary folder creation"; fi
+    if python3 tools/test_source_paths.py --compiler ./bitc; then pass; else fail "native source paths"; fi
     if python3 tools/test_nibble_fields.py; then pass; else fail "nibble fields with spaces"; fi
     if python3 tools/test_nibble.py; then pass; else fail "nibble packages"; fi
 else

@@ -984,16 +984,31 @@ fn record_def() {
     do(RECORDS >> add(r));
 }
 
+fn source_absolute(string path) {
+    if starts(path, "/") { return true; }
+    if _bitc_host_os() != "windows" { return false; }
+    string p = path >> replace("\\", "/");
+    if starts(p, "/") { return true; }
+    mas b = p >> bytes;
+    return b >> sz >= 3 and b >> get(1, 0) == 58 and b >> get(2, 0) == 47;
+}
+
 fn normalize_source_path(string path) {
-    mas parts = (string);
-    for part in split(path, 47) {
-        if part == ".." {
-            do(parts >> pop);
-        } else if part != "" and part != "." {
-            do(parts >> add(part));
-        }
+    string p = path;
+    string root = "/";
+    if _bitc_host_os() == "windows" {
+        do(p >> ch(path >> replace("\\", "/")));
+        mas b = p >> bytes;
+        if b >> sz >= 3 and b >> get(1, 0) == 58 and b >> get(2, 0) == 47 {
+            do(root >> ch(b >> text(0, 3))); do(p >> ch(b >> text(3, 1000000)));
+        } else if starts(p, "//") { do(root >> ch("//")); }
     }
-    return "/" + (parts >> join("/"));
+    mas parts = (string);
+    for part in split(p, 47) {
+        if part == ".." { do(parts >> pop); }
+        else if part != "" and part != "." { do(parts >> add(part)); }
+    }
+    return root + (parts >> join("/"));
 }
 
 fn source_folder(string path) {
@@ -1191,7 +1206,7 @@ fn source_use(string parent) {
         do(shown_path >> ch(pkg));
         do(path >> ch(nib_use_path(pkg, line)));
     }
-    if not starts(path, "/") {
+    if not source_absolute(path) {
         do(path >> ch(source_folder(parent) + path));
     }
     do(path >> ch(normalize_source_path(path)));
@@ -10234,7 +10249,7 @@ host {
     }
     string src = f >> read;
     string full = PATH;
-    if not starts(full, "/") {
+    if not source_absolute(full) {
         dir folder = term >> folder;
         do(full >> ch((folder >> path) + "/" + full));
     }

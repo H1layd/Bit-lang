@@ -38,6 +38,7 @@ argument-induced replacement of the last external owner, and recover cleanup.
 | --- | ---: | ---: |
 | Before channels (`ca1e288`) | 8.120 | 143,540,224 |
 | Channels, including scaled-address parsing | 8.823 | 148,389,888 |
+| Channels plus Windows source-path normalization | 9.015 | 147,931,136 |
 | Control: channel type checks, embedded channel code replaced by unused destructor stubs | 8.180 | 144,310,272 |
 
 The control is an isolated experiment, not a usable channel runtime or shipped source.
