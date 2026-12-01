@@ -1,0 +1,4 @@
+Error in tests/fixes/channel_capacity_type.bit, line 1:
+  1 | host { chan(num) q(1.5); }
+  channel capacity: expected num, found dec
+1 

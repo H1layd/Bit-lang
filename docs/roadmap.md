@@ -260,8 +260,8 @@ and new language decisions.
    parameters is already implemented and tested.
    Syntax and new names are decisions for the language author.
 5. **Features for any program.** Threads, locks, and raw terminal input are already
-   available, as are enums. Optional values (`mb`) are available too. Next: channels between
-   threads. Binary socket
+   available, as are enums. Optional values (`mb`) are available too. Bounded channels for scalar values are available. Reference payloads
+   are the next channel stage. Binary socket
    exchange, and talking to a running process (write stdin, read stdout). HTTP and TLS
    with an in-project HTTP transport and unsigned numbers where needed also remain.
    Every new name and syntax is agreed with the author.

@@ -101,6 +101,14 @@ fn operand(string raw) {
             if part != "" {
                 mas parts = part >> split("*");
                 Operand reg = register(parts >> get(0, ""));
+                if parts >> sz == 2 and reg >> kind != 1 {
+                    Operand right = register(parts >> get(1, ""));
+                    if right >> kind == 1 {
+                        string scale = parts >> get(0, "");
+                        do(parts >> set(0, parts >> get(1, "")));
+                        do(parts >> set(1, scale)); do(reg >> ch(right));
+                    }
+                }
                 if reg >> kind == 1 {
                     if reg >> width != 64 { do(bad("memory address needs a 64-bit register")); }
                     if parts >> sz == 1 and r >> base < 0 { do(r >> base(reg >> reg)); }

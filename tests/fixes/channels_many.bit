@@ -1,0 +1,43 @@
+chan(num) queue(3);
+map seen = (bool);
+lock seen_guard;
+num count_a = 0, count_b = 0, count_c = 0;
+num sum_a = 0, sum_b = 0, sum_c = 0;
+num square_a = 0, square_b = 0, square_c = 0;
+fn produce(num start) { for i in start:start + 999 { do(queue >> send(i)); } }
+fn consume(num slot) {
+    num count = 0, sum = 0, squares = 0;
+    while true {
+        mb(num) item = queue >> recv;
+        if not (item >> has) { break; }
+        num value = item >> get;
+        do(seen_guard >> enter);
+        if value < 0 or value >= 4000 { do(term >> fail("channel produced an out-of-range element")); }
+        string key = "{value}";
+        if seen >> has(key) { do(term >> fail("channel duplicated an element")); }
+        do(seen >> set(key, true));
+        do(seen_guard >> leave);
+        do(count >> ch(count + 1)); do(sum >> ch(sum + value)); do(squares >> ch(squares + value * value));
+    }
+    pick slot {
+        0 { do(count_a >> ch(count)); do(sum_a >> ch(sum)); do(square_a >> ch(squares)); }
+        1 { do(count_b >> ch(count)); do(sum_b >> ch(sum)); do(square_b >> ch(squares)); }
+        2 { do(count_c >> ch(count)); do(sum_c >> ch(sum)); do(square_c >> ch(squares)); }
+    }
+}
+host {
+    thread p1 { do(produce(0)); }
+    thread p2 { do(produce(1000)); }
+    thread p3 { do(produce(2000)); }
+    thread p4 { do(produce(3000)); }
+    thread c1 { do(consume(0)); }
+    thread c2 { do(consume(1)); }
+    thread c3 { do(consume(2)); }
+    do(p1 >> wait); do(p2 >> wait); do(p3 >> wait); do(p4 >> wait);
+    do(queue >> close);
+    do(c1 >> wait); do(c2 >> wait); do(c3 >> wait);
+    if seen >> sz != 4000 { do(term >> fail("channel lost an element")); }
+    print(count_a + count_b + count_c);
+    print(sum_a + sum_b + sum_c);
+    print(square_a + square_b + square_c);
+}

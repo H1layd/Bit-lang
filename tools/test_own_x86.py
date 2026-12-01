@@ -31,7 +31,8 @@ def cases():
                            f'cmp {reg}, {value}']
             for address in ['rax', 'rsp', 'rbp', 'r12', 'r13', 'rax + 127',
                             'rax - 128', 'rax + 128', 'rax - 129',
-                            'r12 + r13*4 - 128', 'r9*8 + 4096', '1234']:
+                            'r12 + r13*4 - 128', 'r9*8 + 4096', '1234',
+                            '8*r12', 'rcx + 8*rdx', 'r12 + 4*r13 - 128']:
                 result += [f'mov {reg}, [{address}]',
                            f'mov [{address}], {reg}',
                            f'add {prefix} ptr [{address}], 127']

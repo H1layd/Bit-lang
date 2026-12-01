@@ -395,6 +395,42 @@ the present value. For arrays/maps containing optional values, print individual 
 Array `keep(it >> has)` selects present elements; use a predicate on unwrapped values
 instead of array `find`/`has` on optional elements. The words `mb` and `none` are reserved.
 
+## Channels between threads
+
+```bit
+chan(num) queue(64);
+host {
+    thread producer {
+        do(queue >> send(42));
+        do(queue >> close);
+    }
+    mb(num) item = queue >> recv;
+    print(item >> get);
+    print(queue >> recv >> has);  # false after the buffer is drained
+    do(producer >> wait);
+}
+```
+
+`chan(T) name(capacity)` creates a bounded FIFO queue. Capacity is a positive `num`
+expression; invalid sizes and allocation failures fail through `recover`. This first
+stage accepts `num`, `dec`, `bool`, and enum payloads. Reference payloads and
+`chan(mb(T))` are deferred. Enum types stay distinct; there is no channel-type conversion.
+
+`do(q >> send(value))` blocks while the buffer is full. `q >> recv` blocks while empty,
+and returns `mb(T)`. Zero, false and the first enum member remain present values.
+`do(q >> close)` is idempotent: it wakes waiting senders and receivers. Buffered values
+are still received in FIFO order; once drained, `recv` returns `none`. A send after
+close fails with `cannot send to a closed channel`, catchable by `recover`.
+Ordering between different producers and fairness between waiting threads are unspecified.
+
+Channels share their queue through aliases, function parameters/returns, record fields,
+arrays, maps and closures. Active operations hold an owner even while blocked; the last
+owner releases the native synchronization objects and buffer. Scope exit does not
+implicitly close a channel: arrange a close before waiting for consumers that need an
+end-of-stream signal. Queue operations synchronize themselves. Reassigning a shared
+variable holding a channel still needs the ordinary shared-variable synchronization.
+Channels cannot be printed; sorting an array of channels requires an explicit key.
+
 ## Records, maps and function values
 
 `record` declares a record. The constructor takes values in field order. `p >> x` reads a field,

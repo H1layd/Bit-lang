@@ -18,6 +18,13 @@ if begin in t:
     linux_http = '// LINUX_HTTP_BRIDGE_PLACEHOLDER'
     start = t.index(begin)
     t = t[:start] + linux_http + t[t.index(end) + len(end):]
+# Channel code is generated directly for each ABI, rather than translated.
+channel_begin = '// BEGIN GENERATED CHANNELS'
+channel_end = '// END GENERATED CHANNELS'
+if channel_begin in t:
+    assert t.count(channel_begin) == t.count(channel_end) == 1
+    start = t.index(channel_begin)
+    t = t[:start] + '// LINUX_CHANNELS_PLACEHOLDER' + t[t.index(channel_end) + len(channel_end):]
 # процессы macOS (libproc) Linux не нужны: ниже свой блок PROC через /proc
 t = re.sub(r"// ── proc \(macOS\).*?// ── конец proc \(macOS\) ──\n", "", t, flags=re.S)
 t = t.replace(".section __TEXT,__text,regular,pure_instructions", ".text")
@@ -885,6 +892,7 @@ strs = {"Lrt_colon": ": ", "Lrt_sh": "sh", "Lrt_dashc": "-c", "Lrt_binsh": "/bin
 t = t.replace(".section .rodata\n", ".section .rodata\n" + "".join(f"{k}: .asciz {octal(v)}\n" for k, v in strs.items()), 1)
 if '// LINUX_HTTP_BRIDGE_PLACEHOLDER' in t:
     t = t.replace('// LINUX_HTTP_BRIDGE_PLACEHOLDER', open('rt/http/linux_native.s').read(), 1)
+t = t.replace('// LINUX_CHANNELS_PLACEHOLDER', open('rt/channel/linux.s').read(), 1)
 t += '\n.section .note.GNU-stack,"",@progbits\n'
 
 # Darwin's assembler accepts // comments. GNU as treats inline // as a

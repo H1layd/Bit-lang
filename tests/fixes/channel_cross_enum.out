@@ -1,0 +1,4 @@
+Error in tests/fixes/channel_cross_enum.bit, line 3:
+  3 | host { chan(A) q(1); do(q >> send(B.b)); }
+  channel element: expected A, found B
+1 

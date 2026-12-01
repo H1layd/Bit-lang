@@ -1,0 +1,3 @@
+enum State { idle; ready; }
+chan(State) states(1);
+fn emit(chan(State) out) { do(out >> send(State.idle)); do(out >> close); }

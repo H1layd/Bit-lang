@@ -1,0 +1,1 @@
+host { chan(string) q(1); }

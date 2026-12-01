@@ -1,0 +1,64 @@
+record Holder:
+    chan(num) queue;
+record Partial:
+    chan(num) queue;
+    num later;
+chan(num) shared(1);
+chan(num) empty(1);
+chan(num) full(1);
+num closed_senders = 0;
+lock sender_guard;
+num closed_receivers = 0;
+lock receiver_guard;
+fn check(bool ok) { if not ok { do(term >> fail("channel lifetime check failed")); } }
+fn make(num capacity) { chan(num) q(capacity); return q; }
+fn capture(chan(num) q) { return () -> q; }
+fn replace() { do(shared >> ch(make(1))); return 42; }
+fn closed_writer() {
+    recover { do(full >> send(99)); }
+    else {
+        do(check((term >> error) == "cannot send to a closed channel"));
+        do(sender_guard >> enter); do(closed_senders >> ch(closed_senders + 1)); do(sender_guard >> leave);
+    }
+}
+fn closed_reader() {
+    mb(num) result = empty >> recv;
+    do(check(not (result >> has)));
+    do(receiver_guard >> enter); do(closed_receivers >> ch(closed_receivers + 1)); do(receiver_guard >> leave);
+}
+fn exercise(num i) {
+    all first = make(2);
+    chan(num) alias = first;
+    Holder holder = Holder(first);
+    all saved = capture(first);
+    mas queues = (first,);
+    map lookup = (chan(num)); do(lookup >> set("x", first));
+    mas views = lookup >> values;
+    do(first >> ch(make(1)));
+    do(saved() >> send(i)); do(alias >> send(i + 1)); do(alias >> close);
+    mb(num) retained = holder >> queue >> recv;
+    do(check((retained >> get) == i));
+    do(check((views >> get(0, alias) >> recv >> get) == i + 1));
+    do(check(not (queues >> get(0, alias) >> recv >> has)));
+    recover {
+        chan(num) closed(1); do(closed >> close); do(closed >> send(0));
+    } else { do(check((term >> error) == "cannot send to a closed channel")); }
+    recover { chan(num) invalid(0); } else { }
+    recover { chan(num) invalid(-1); } else { }
+    recover { chan(num) invalid(9223372036854775807); } else { }
+    recover { Partial partial = Partial(make(1), "bad integer" >> num); } else { }
+    do(shared >> send(replace()));
+}
+host {
+    for i in 0:99 { do(exercise(i)); }
+    do(full >> send(1));
+    thread w1 { do(closed_writer()); }
+    thread w2 { do(closed_writer()); }
+    thread r1 { do(closed_reader()); }
+    thread r2 { do(closed_reader()); }
+    do(term >> wait(20));
+    do(full >> close); do(empty >> close);
+    do(w1 >> wait); do(w2 >> wait); do(r1 >> wait); do(r2 >> wait);
+    do(check(closed_senders == 2 and closed_receivers == 2));
+    do(full >> close); do(empty >> close); do(shared >> close);
+}

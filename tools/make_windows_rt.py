@@ -5405,9 +5405,11 @@ FOOT_HEAD = re.sub(r'^(Lrt_\w+): \.asciz "[^"\n]*"$', head_line, FOOT_HEAD, flag
 FOOT = FOOT_HEAD + "".join("%s: .asciz %s\n" % (k, octal(v)) for k, v in NEWSTR.items()) + ".text\n"
 
 out = CORE + GENW + "\n" + WINEXTRA + NET_WRAPPERS + "\n" + transformed + "\n" + files_asm + WINPROC + FOOT
+channel_asm = open("rt/channel/windows.s").read()
+out += "\n" + channel_asm
 open("rt/x86_64-windows.s", "w").write(out)
 
-defined = set(re.findall(r"^(_[a-z_0-9]+):", CORE + GENW + WINEXTRA + NET_WRAPPERS + transformed + files_asm + WINPROC, re.M))
+defined = set(re.findall(r"^(_[a-z_0-9]+):", CORE + GENW + WINEXTRA + NET_WRAPPERS + transformed + files_asm + WINPROC + channel_asm, re.M))
 left = sorted(set(re.findall(r"call ([a-z_][a-z_0-9]*)", transformed + files_asm)) - defined)
 print("перенесено: массивы", len(NEED), "| сеть", len(NET), "| файлы/ввод/ОС", len(FILES))
 print("неразрешённые вызовы (должны быть только libc/WinAPI):", left)

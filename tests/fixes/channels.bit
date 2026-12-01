@@ -1,0 +1,21 @@
+enum Color { red; green; }
+chan(num) q(2);
+fn relay(chan(num) c) { do(c >> send(42)); do(c >> close); }
+host {
+    thread producer { do(relay(q)); }
+    mb(num) first = q >> recv;
+    print(first >> get);
+    print(q >> recv >> has);
+    do(producer >> wait);
+    do(q >> close);
+    recover { do(q >> send(3)); } else { print(term >> error); }
+    chan(bool) flags(1);
+    do(flags >> send(false)); do(flags >> close);
+    print(flags >> recv >> get);
+    print(flags >> recv >> has);
+    chan(dec) floats(1); do(floats >> send(0.5)); print(floats >> recv >> get);
+    chan(Color) colors(1); do(colors >> send(Color.red)); do(colors >> close);
+    print(colors >> recv >> get);
+    print(colors >> recv >> has);
+    recover { chan(num) bad(0); } else { print(term >> error); }
+}

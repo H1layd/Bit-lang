@@ -2396,6 +2396,8 @@ _bit_mas_release:
     bl _bit_unlock
     mov x0, x21
     bl _free
+    cmp x22, #6
+    b.eq Lmas_release_channel
     cmp x22, #16
     b.hs Lmas_release_record
     cmp x22, #2
@@ -2417,6 +2419,10 @@ Lmas_release_map_done:
     mov x0, x19
     bl _bit_map_index_drop
     b 5f
+Lmas_release_channel:
+    mov x0, x19
+    bl _bit_chan_destroy
+    b 6f
 Lmas_release_record:
     ldr x21, [x22]
     mov x20, #0
@@ -9046,3 +9052,366 @@ l_.str.14:                              ; @.str.14
 l_.str.15:                              ; @.str.15
 	.asciz	"location"
 // END GENERATED MACOS HTTP BRIDGE
+
+// BEGIN GENERATED CHANNELS
+	.section	__TEXT,__text,regular,pure_instructions
+	.globl	_bit_chan_destroy               ; -- Begin function bit_chan_destroy
+	.p2align	2
+_bit_chan_destroy:                      ; @bit_chan_destroy
+; %bb.0:
+	stp	x20, x19, [sp, #-32]!           ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #16]             ; 16-byte Folded Spill
+	add	x29, sp, #16
+	mov	x19, x0
+	ldr	x8, [x0, #48]
+	cmp	x8, #3
+	b.lo	Lbit_chan_BB0_2
+; %bb.1:
+	add	x0, x19, #200
+	bl	_pthread_cond_destroy
+Lbit_chan_BB0_2:
+	ldr	x8, [x19, #48]
+	cmp	x8, #2
+	b.lo	Lbit_chan_BB0_4
+; %bb.3:
+	add	x0, x19, #136
+	bl	_pthread_cond_destroy
+Lbit_chan_BB0_4:
+	ldr	x8, [x19, #48]
+	cbz	x8, Lbit_chan_BB0_6
+; %bb.5:
+	add	x0, x19, #56
+	bl	_pthread_mutex_destroy
+Lbit_chan_BB0_6:
+	ldr	x0, [x19]
+	bl	_free
+	mov	x0, x19
+	ldp	x29, x30, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp], #32             ; 16-byte Folded Reload
+	b	_free
+                                        ; -- End function
+	.globl	_bit_chan_new                   ; -- Begin function bit_chan_new
+	.p2align	2
+_bit_chan_new:                          ; @bit_chan_new
+; %bb.0:
+	stp	x22, x21, [sp, #-48]!           ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #16]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #32]             ; 16-byte Folded Spill
+	add	x29, sp, #32
+	mov	x19, x2
+	mov	x8, #-1152921504606846976       ; =0xf000000000000000
+	add	x9, x0, x8
+	cmp	x9, x8
+	b.ls	Lbit_chan_BB1_8
+; %bb.1:
+	mov	x21, x1
+	mov	x22, x0
+	mov	w0, #1                          ; =0x1
+	mov	w1, #264                        ; =0x108
+	bl	_calloc
+	cbz	x0, Lbit_chan_BB1_9
+; %bb.2:
+	mov	x20, x0
+	lsl	x0, x22, #3
+	bl	_malloc
+	str	x0, [x20]
+	cbz	x0, Lbit_chan_BB1_10
+; %bb.3:
+	str	x22, [x20, #8]
+	str	x21, [x20, #40]
+	add	x0, x20, #56
+	mov	x1, #0                          ; =0x0
+	bl	_pthread_mutex_init
+	cbnz	w0, Lbit_chan_BB1_7
+; %bb.4:
+	mov	w8, #1                          ; =0x1
+	str	x8, [x20, #48]
+	add	x0, x20, #136
+	mov	x1, #0                          ; =0x0
+	bl	_pthread_cond_init
+	cbnz	w0, Lbit_chan_BB1_7
+; %bb.5:
+	mov	w8, #2                          ; =0x2
+	str	x8, [x20, #48]
+	add	x0, x20, #200
+	mov	x1, #0                          ; =0x0
+	bl	_pthread_cond_init
+	cbnz	w0, Lbit_chan_BB1_7
+; %bb.6:
+	mov	w8, #3                          ; =0x3
+	str	x8, [x20, #48]
+	mov	x0, x20
+	mov	w1, #6                          ; =0x6
+	ldp	x29, x30, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp], #48             ; 16-byte Folded Reload
+	b	_bit_mas_register
+Lbit_chan_BB1_7:
+	mov	x0, x20
+	bl	_bit_chan_destroy
+Lbit_chan_loh0:
+	adrp	x0, l_bit_chan_.str.3@PAGE
+Lbit_chan_loh1:
+	add	x0, x0, l_bit_chan_.str.3@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_chan_BB1_8:
+Lbit_chan_loh2:
+	adrp	x0, l_bit_chan_.str@PAGE
+Lbit_chan_loh3:
+	add	x0, x0, l_bit_chan_.str@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_chan_BB1_9:
+Lbit_chan_loh4:
+	adrp	x0, l_bit_chan_.str.1@PAGE
+Lbit_chan_loh5:
+	add	x0, x0, l_bit_chan_.str.1@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_chan_BB1_10:
+	mov	x0, x20
+	bl	_free
+Lbit_chan_loh6:
+	adrp	x0, l_bit_chan_.str.2@PAGE
+Lbit_chan_loh7:
+	add	x0, x0, l_bit_chan_.str.2@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+	.loh AdrpAdd	Lbit_chan_loh0, Lbit_chan_loh1
+	.loh AdrpAdd	Lbit_chan_loh2, Lbit_chan_loh3
+	.loh AdrpAdd	Lbit_chan_loh4, Lbit_chan_loh5
+	.loh AdrpAdd	Lbit_chan_loh6, Lbit_chan_loh7
+                                        ; -- End function
+	.globl	_bit_chan_send                  ; -- Begin function bit_chan_send
+	.p2align	2
+_bit_chan_send:                         ; @bit_chan_send
+; %bb.0:
+	stp	x22, x21, [sp, #-48]!           ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #16]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #32]             ; 16-byte Folded Spill
+	add	x29, sp, #32
+	mov	x20, x2
+	mov	x21, x1
+	mov	x19, x0
+	add	x0, x0, #56
+	bl	_pthread_mutex_lock
+Lbit_chan_BB2_1:                                 ; =>This Inner Loop Header: Depth=1
+	ldp	x8, x9, [x19, #8]
+	cmp	x9, x8
+	b.ne	Lbit_chan_BB2_5
+; %bb.2:                                ;   in Loop: Header=BB2_1 Depth=1
+	ldr	x10, [x19, #32]
+	cbnz	x10, Lbit_chan_BB2_5
+; %bb.3:                                ;   in Loop: Header=BB2_1 Depth=1
+	add	x0, x19, #200
+	add	x1, x19, #56
+	bl	_pthread_cond_wait
+	cbz	w0, Lbit_chan_BB2_1
+; %bb.4:
+	add	x0, x19, #56
+	bl	_unlock
+Lbit_chan_loh8:
+	adrp	x0, l_bit_chan_.str.4@PAGE
+Lbit_chan_loh9:
+	add	x0, x0, l_bit_chan_.str.4@PAGEOFF
+	mov	x1, x20
+	bl	_bit_die
+Lbit_chan_BB2_5:
+	ldr	x10, [x19, #32]
+	cbnz	x10, Lbit_chan_BB2_7
+; %bb.6:
+	ldr	x10, [x19, #24]
+	add	x9, x10, x9
+	cmp	x9, x8
+	csel	x8, xzr, x8, lo
+	sub	x8, x9, x8
+	ldr	x9, [x19]
+	str	x21, [x9, x8, lsl #3]
+	ldr	x8, [x19, #16]
+	add	x8, x8, #1
+	str	x8, [x19, #16]
+	add	x0, x19, #136
+	bl	_pthread_cond_signal
+	add	x0, x19, #56
+	ldp	x29, x30, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp], #48             ; 16-byte Folded Reload
+	b	_pthread_mutex_unlock
+Lbit_chan_BB2_7:
+	add	x0, x19, #56
+	bl	_unlock
+Lbit_chan_loh10:
+	adrp	x0, l_bit_chan_.str.5@PAGE
+Lbit_chan_loh11:
+	add	x0, x0, l_bit_chan_.str.5@PAGEOFF
+	mov	x1, x20
+	bl	_bit_die
+	.loh AdrpAdd	Lbit_chan_loh8, Lbit_chan_loh9
+	.loh AdrpAdd	Lbit_chan_loh10, Lbit_chan_loh11
+                                        ; -- End function
+	.p2align	2                               ; -- Begin function unlock
+_unlock:                                ; @unlock
+; %bb.0:
+	b	_pthread_mutex_unlock
+                                        ; -- End function
+	.globl	_bit_chan_recv                  ; -- Begin function bit_chan_recv
+	.p2align	2
+_bit_chan_recv:                         ; @bit_chan_recv
+; %bb.0:
+	stp	x22, x21, [sp, #-48]!           ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #16]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #32]             ; 16-byte Folded Spill
+	add	x29, sp, #32
+	mov	x21, x1
+	mov	x20, x0
+	add	x0, x0, #56
+	bl	_pthread_mutex_lock
+	mov	x19, #0                         ; =0x0
+Lbit_chan_loh12:
+	adrp	x22, _chan_scalar_kind@PAGE
+Lbit_chan_loh13:
+	add	x22, x22, _chan_scalar_kind@PAGEOFF
+Lbit_chan_BB4_1:                                 ; =>This Inner Loop Header: Depth=1
+	ldr	x8, [x20, #16]
+	cbnz	x8, Lbit_chan_BB4_4
+; %bb.2:                                ;   in Loop: Header=BB4_1 Depth=1
+	ldr	x8, [x20, #32]
+	cbnz	x8, Lbit_chan_BB4_8
+; %bb.3:                                ;   in Loop: Header=BB4_1 Depth=1
+	add	x0, x20, #136
+	add	x1, x20, #56
+	bl	_pthread_cond_wait
+	cbz	w0, Lbit_chan_BB4_1
+	b	Lbit_chan_BB4_14
+Lbit_chan_BB4_4:                                 ;   in Loop: Header=BB4_1 Depth=1
+	cbnz	x19, Lbit_chan_BB4_11
+; %bb.5:                                ;   in Loop: Header=BB4_1 Depth=1
+	ldr	x9, [x20, #40]
+	cbnz	x9, Lbit_chan_BB4_11
+; %bb.6:                                ;   in Loop: Header=BB4_1 Depth=1
+	add	x0, x20, #56
+	bl	_pthread_mutex_unlock
+	mov	w0, #8                          ; =0x8
+	bl	_malloc
+	cbz	x0, Lbit_chan_BB4_17
+; %bb.7:                                ;   in Loop: Header=BB4_1 Depth=1
+	mov	x19, x0
+	str	xzr, [x0]
+	mov	x1, x22
+	bl	_bit_mas_register
+	add	x0, x20, #56
+	bl	_pthread_mutex_lock
+	b	Lbit_chan_BB4_1
+Lbit_chan_BB4_8:
+	add	x0, x20, #56
+	bl	_pthread_mutex_unlock
+	cbz	x19, Lbit_chan_BB4_10
+; %bb.9:
+	mov	x0, x19
+	bl	_bit_mas_release
+	mov	x19, #0                         ; =0x0
+Lbit_chan_BB4_10:
+	mov	x0, x19
+	ldp	x29, x30, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp], #48             ; 16-byte Folded Reload
+	ret
+Lbit_chan_BB4_11:
+	ldr	x9, [x20, #24]
+	ldp	x10, x11, [x20]
+	ldr	x21, [x10, x9, lsl #3]
+	add	x10, x9, #1
+	cmp	x10, x11
+	csinc	x9, xzr, x9, eq
+	sub	x8, x8, #1
+	stp	x8, x9, [x20, #16]
+	add	x0, x20, #200
+	bl	_pthread_cond_signal
+	add	x0, x20, #56
+	bl	_pthread_mutex_unlock
+	cbz	x19, Lbit_chan_BB4_13
+; %bb.12:
+	str	x21, [x19]
+	b	Lbit_chan_BB4_10
+Lbit_chan_BB4_13:
+	add	x19, x21, #1
+	b	Lbit_chan_BB4_10
+Lbit_chan_BB4_14:
+	add	x0, x20, #56
+	bl	_pthread_mutex_unlock
+	cbz	x19, Lbit_chan_BB4_16
+; %bb.15:
+	mov	x0, x19
+	bl	_bit_mas_release
+Lbit_chan_BB4_16:
+Lbit_chan_loh14:
+	adrp	x0, l_bit_chan_.str.6@PAGE
+Lbit_chan_loh15:
+	add	x0, x0, l_bit_chan_.str.6@PAGEOFF
+	mov	x1, x21
+	bl	_bit_die
+Lbit_chan_BB4_17:
+Lbit_chan_loh16:
+	adrp	x0, l_bit_chan_.str.7@PAGE
+Lbit_chan_loh17:
+	add	x0, x0, l_bit_chan_.str.7@PAGEOFF
+	mov	x1, x21
+	bl	_bit_die
+	.loh AdrpAdd	Lbit_chan_loh12, Lbit_chan_loh13
+	.loh AdrpAdd	Lbit_chan_loh14, Lbit_chan_loh15
+	.loh AdrpAdd	Lbit_chan_loh16, Lbit_chan_loh17
+                                        ; -- End function
+	.globl	_bit_chan_close                 ; -- Begin function bit_chan_close
+	.p2align	2
+_bit_chan_close:                        ; @bit_chan_close
+; %bb.0:
+	stp	x20, x19, [sp, #-32]!           ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #16]             ; 16-byte Folded Spill
+	add	x29, sp, #16
+	mov	x19, x0
+	add	x0, x0, #56
+	bl	_pthread_mutex_lock
+	mov	w8, #1                          ; =0x1
+	str	x8, [x19, #32]
+	add	x0, x19, #136
+	bl	_pthread_cond_broadcast
+	add	x0, x19, #200
+	bl	_pthread_cond_broadcast
+	add	x0, x19, #56
+	ldp	x29, x30, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp], #32             ; 16-byte Folded Reload
+	b	_pthread_mutex_unlock
+                                        ; -- End function
+	.section	__TEXT,__cstring,cstring_literals
+l_bit_chan_.str:                                 ; @.str
+	.asciz	"channel capacity must be positive and fit in memory"
+
+l_bit_chan_.str.1:                               ; @.str.1
+	.asciz	"cannot allocate channel"
+
+l_bit_chan_.str.2:                               ; @.str.2
+	.asciz	"cannot allocate channel buffer"
+
+l_bit_chan_.str.3:                               ; @.str.3
+	.asciz	"cannot initialize channel synchronization"
+
+l_bit_chan_.str.4:                               ; @.str.4
+	.asciz	"channel send wait failed"
+
+l_bit_chan_.str.5:                               ; @.str.5
+	.asciz	"cannot send to a closed channel"
+
+l_bit_chan_.str.6:                               ; @.str.6
+	.asciz	"channel receive wait failed"
+
+l_bit_chan_.str.7:                               ; @.str.7
+	.asciz	"cannot allocate channel result"
+
+	.section	__TEXT,__const
+	.p2align	3, 0x0                          ; @chan_scalar_kind
+_chan_scalar_kind:
+	.quad	1                               ; 0x1
+	.quad	0                               ; 0x0
+.text
+// END GENERATED CHANNELS

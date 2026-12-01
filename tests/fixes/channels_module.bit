@@ -1,0 +1,24 @@
+use "enumlib/channels.bit" as channels;
+record Holder:
+    chan(num) values;
+fn make(num capacity) { chan(num) local(capacity); return local; }
+fn capture(chan(num) queue) { return () -> queue; }
+host {
+    do(channels.emit(channels.states));
+    print(channels.states >> recv >> get);
+    print(channels.states >> recv >> has);
+    all queue = make(2);
+    all saved = capture(queue);
+    Holder holder = Holder(saved());
+    mas list = (chan(num));
+    do(list >> add(holder >> values));
+    map named = (chan(num));
+    do(named >> set("queue", list >> get(0)));
+    do(named >> get("queue") >> send(0));
+    do(queue >> send(-9223372036854775808));
+    do(queue >> close);
+    print(saved() >> recv >> get);
+    all read = (chan(num) source) -> source >> recv;
+    print(read(queue) >> get);
+    print(read(queue) >> has);
+}

@@ -1,0 +1,4 @@
+Error in tests/fixes/channel_discard_recv.bit, line 1:
+  1 | host { chan(num) q(1); do(q >> recv); }
+  recv is a value; keep its mb result
+1 

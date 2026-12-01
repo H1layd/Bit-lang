@@ -63,7 +63,11 @@ if [ "$build_only" = 1 ]; then
     exit 0
 fi
 ssh "$H" "rmdir /s /q bit-win-tests 2>nul & mkdir bit-win-tests" || exit 1
-(cd "$W" && scp -q ./*.exe ./*.in all.bat "$H:bit-win-tests/") || exit 1
+if [ "${BIT_WIN_ARCHIVE:-0}" = 1 ]; then
+    python3 tools/transfer_windows_tests.py "$W" "$H" || exit 1
+else
+    (cd "$W" && scp -q ./*.exe ./*.in all.bat "$H:bit-win-tests/") || exit 1
+fi
 ssh "$H" "cd bit-win-tests && all.bat" >/dev/null 2>&1
 scp -q "$H:bit-win-tests/*.got" "$H:bit-win-tests/*.code" "$W/got/" || exit 1
 ok=0; bad=0

@@ -1,0 +1,4 @@
+Error in tests/fixes/channel_wrong_type.bit, line 1:
+  1 | host { chan(num) q(1); do(q >> send(false)); }
+  channel element: expected num, found bool
+1 

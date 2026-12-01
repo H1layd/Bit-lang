@@ -64,6 +64,8 @@ def main():
         "label": args.label,
         "compiler_sha256": hashlib.sha256(compiler.read_bytes()).hexdigest(),
         "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "module_sha256": {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in sorted((root / "backend").glob("*.bit"))},
         "samples": samples,
         "median_wall_seconds": statistics.median(s["wall_seconds"] for s in samples),
         "median_mem_used_bytes": statistics.median(s["mem_used_bytes"] for s in samples),

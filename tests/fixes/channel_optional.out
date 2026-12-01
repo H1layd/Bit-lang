@@ -1,0 +1,4 @@
+Error in tests/fixes/channel_optional.bit, line 1:
+  1 | host { chan(mb(num)) q(1); }
+  chan currently accepts num, dec, bool and enum; reference elements are deferred
+1 
