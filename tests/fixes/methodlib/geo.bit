@@ -1,0 +1,17 @@
+record Point:
+    num x;
+    num y;
+
+fn dist2(Point a, Point b) {
+    num dx = (a >> x) - (b >> x);
+    num dy = (a >> y) - (b >> y);
+    return dx * dx + dy * dy;
+}
+
+fn shift(Point p, num d) {
+    do(p >> x((p >> x) + d));
+}
+
+fn far(Point a, Point b) {
+    return a >> dist2(b) > 10;
+}

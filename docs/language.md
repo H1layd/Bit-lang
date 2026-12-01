@@ -375,6 +375,38 @@ host {
 }
 ```
 
+### Your own methods
+
+`x >> name(a, b)` calls your function `name(x, a, b)` when the type of `x` has no built-in
+method or record field called `name`. The first parameter of the function must have the type of
+`x` (or `all`, `mas`, `map`). Methods chain like built-in ones:
+
+```bit
+record Point:
+    num x;
+    num y;
+
+fn dist2(Point a, Point b) {
+    num dx = (a >> x) - (b >> x);
+    num dy = (a >> y) - (b >> y);
+    return dx * dx + dy * dy;
+}
+
+fn shout(string s) { return (s >> upper) + "!"; }
+
+host {
+    Point a = Point(1, 2);
+    print(a >> dist2(Point(4, 6)));     # 25, the same as dist2(a, Point(4, 6))
+    print("hi" >> shout >> lower);      # hi!
+}
+```
+
+The function is looked up in the module the type comes from, then among your own functions,
+then in included modules. With `use web;`, `r >> header("host")` calls `web.header(r, "host")`
+because `r` is a `web.Request`. `x >> web.header("host")` names the module explicitly; use it
+when two modules have a function with the same name. Built-in methods (`get`, `add`, `sz`, …)
+and record fields keep their meaning and cannot be replaced.
+
 ## Including files
 
 `use "lib/math.bit";` resolves paths relative to the file that contains the directive.

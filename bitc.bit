@@ -31,6 +31,7 @@ mas NOREN = (num);                # токены, которые переиме�
 string RN_PREFIX = "";
 string NIB_ROOT = "";              # папка проекта с bit.lock
 bool NIB_ROOT_DONE = false;
+mas BUILTIN_METHODS = ("abs", "accept", "add", "addr", "alive", "append", "bit_and", "bit_not", "bit_or", "bit_xor", "bytes", "ch", "char", "clear", "close", "code", "connect", "contains", "copy", "delete", "dir", "download", "each", "ends", "enter", "exists", "fetch", "file", "find", "first", "fixed", "free", "get", "grab", "has", "hex", "input", "insert", "ip", "join", "keep", "keys", "kill", "last", "leave", "len", "lines", "list", "load", "lower", "make", "maps", "max", "min", "modified", "move", "name", "num", "open", "pad", "pad_left", "paste", "path", "peer", "permissions", "pid", "ping", "pop", "post", "pow", "proc", "read", "read_only", "recv", "recv_bytes", "remove", "remove_all", "repeat", "replace", "run", "save", "scan", "send", "set", "shift_left", "shift_right", "size", "sort", "split", "sqrt", "start", "starts", "sum", "sz", "text", "trim", "udp", "upper", "values", "wait", "walk", "write");
 
 # ───────── токены ─────────
 mas TK = (string);
@@ -3699,6 +3700,16 @@ fn s_do(num s) {
     if t == "?" {
         return false;
     }
+    num um = user_method(t, mn);
+    if um >= 0 {
+        do(call_user(um, fs(um), line, e, 1));
+        if is_path(RT) and RFRESH {
+            do(op_rt1("_bit_drop_str"));
+        } else if managed_ref(RT) and RFRESH {
+            do(op_rt1("_bit_mas_release"));
+        }
+        return false;
+    }
     if record_by_name(t) < 0 {
         do(need_linux(t, mn, line));
     }
@@ -5691,6 +5702,82 @@ fn drop_extra_args(num extra) {
     }
 }
 
+# x >> имя(...) вызывает свою функцию имя(x, ...), если у типа x нет такого встроенного метода
+# или поля. Имя ищется в модуле типа x, затем среди своих функций, затем в подключённых модулях;
+# x >> модуль.имя(...) выбирает модуль явно.
+fn builtin_method(string m) {
+    return BUILTIN_METHODS >> has(m);
+}
+
+fn method_fits(num f, string ot) {
+    if f < 0 or c1(f) < 1 {
+        return false;
+    }
+    string pt = ft(item(l1(f), 0));
+    if pt == ot or pt == "all" {
+        return true;
+    }
+    if pt == "mas" {
+        return is_mas(ot);
+    }
+    if pt == "map" {
+        return is_map(ot);
+    }
+    return pt == "dec" and ot == "num";
+}
+
+fn user_method(string ot, string mn) {
+    if starts(mn, "_") {
+        return -1;
+    }
+    mas mb = mn >> bytes;
+    num i = 1;
+    while i + 1 < mb >> sz {
+        if (mb >> get(i, 0)) == 95 and (mb >> get(i + 1, 0)) == 95 {
+            num f = fn_by_name(mn);
+            if method_fits(f, ot) {
+                return f;
+            }
+            return -1;
+        }
+        do(i >> ch(i + 1));
+    }
+    num r = record_by_name(ot);
+    if r >= 0 {
+        for k in 0:c1(r) - 1 {
+            if fs(item(l1(r), k)) == mn {
+                return -1;
+            }
+        }
+    } else if builtin_method(mn) {
+        return -1;
+    }
+    mas tb = ot >> bytes;
+    num j = 1;
+    while j + 1 < tb >> sz {
+        if (tb >> get(j, 0)) == 95 and (tb >> get(j + 1, 0)) == 95 {
+            num own = fn_by_name((tb >> text(0, j)) + "__" + mn);
+            if method_fits(own, ot) {
+                return own;
+            }
+        }
+        do(j >> ch(j + 1));
+    }
+    num direct = fn_by_name(mn);
+    if method_fits(direct, ot) {
+        return direct;
+    }
+    for alias in MOD_ALIAS {
+        if alias != "" {
+            num other = fn_by_name(alias + "__" + mn);
+            if method_fits(other, ot) {
+                return other;
+            }
+        }
+    }
+    return -1;
+}
+
 fn e_call(num n) {
     string name = fs(n);
     num line = ln(n);
@@ -5760,20 +5847,31 @@ fn e_call(num n) {
         }
         do(fail("функции {name} нет", line));
     }
+    do(call_user(f, name, line, n, 0));
+}
+
+# вызов своей функции f; shift == 1 — первый аргумент (получатель x >> f) уже вычислен в acc
+fn call_user(num f, string name, num line, num n, num shift) {
     num pc = c1(f);
-    num ac = c1(n);
+    num ac = c1(n) + shift;
     if ac != pc {
+        if shift == 1 {
+            do(fail("{shown(name)} после >> ждёт {pc - 1} значений, а дали {c1(n)}", line));
+        }
         do(fail("{name} ждёт {pc} значений, а дали {ac}", line));
     }
     mas key = (string);
     mas strings = (num);
     bool unk = false;
     for k in 0:ac - 1 {
-        num a = arg(n, k);
+        num a = fa(n);
         num p = item(l1(f), k);
         string pty = ft(p);
         string pname = fs(p);
-        do(expr(a));
+        if k >= shift {
+            do(a >> ch(arg(n, k - shift)));
+            do(expr(a));
+        }
         string t = RT;
         if t == "void" {
             do(fail("тут нет значения — функция ничего не возвращает", ln(a)));
@@ -7832,6 +7930,11 @@ fn e_pipe(num n, bool in_do) {
     num known = RMSZ;
     if ot == "?" {
         do(res("?"));
+        return;
+    }
+    num um = user_method(ot, mn);
+    if um >= 0 {
+        do(call_user(um, fs(um), line, n, 1));
         return;
     }
     num record_id = record_by_name(ot);

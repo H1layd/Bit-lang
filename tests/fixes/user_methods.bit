@@ -1,0 +1,41 @@
+use "methodlib/geo.bit" as geo;
+
+record Box:
+    string label;
+    num size;
+
+fn shout(string s) {
+    return (s >> upper) + "!";
+}
+
+fn label(Box b) {
+    return "box";
+}
+
+fn grow(Box b, num by) {
+    do(b >> size((b >> size) + by));
+}
+
+fn total(mas xs) {
+    return xs >> sum;
+}
+
+host {
+    geo.Point a = geo.Point(1, 2);
+    geo.Point b = geo.Point(4, 6);
+    print(a >> dist2(b));
+    print(a >> geo.dist2(b));
+    print(geo.dist2(a, b));
+    do(a >> shift(10));
+    print(a >> x);
+    print(a >> far(b));
+    print("hi" >> shout);
+    print("hi" >> shout >> lower);
+    Box bx = Box("крышка", 3);
+    print(bx >> label);
+    do(bx >> grow(5));
+    print(bx >> size);
+    mas xs = (1, 2, 3);
+    print(xs >> total);
+    print("  x " >> trim);
+}
