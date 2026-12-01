@@ -24,7 +24,7 @@ host {
 }
 ```
 
-The compiler is written in bit itself, builds from scratch (no C, no LLVM) and produces
+The compiler is written in bit itself, builds from scratch and produces
 machine code directly through the system `as` and `ld`.
 
 ---
@@ -43,8 +43,7 @@ machine code directly through the system `as` and `ld`.
    indexes it cannot prove in range. Array access also checks the current length. With `bytes`,
    the program controls the lifetime of the allocation.
 5. **Names you don't have to guess.** `shift_left`, not `shl`; `host { }`, not `fn main() {}`.
-   bit keeps its own small vocabulary (`do`, `ch`, `>>`, `keep`, `each`) instead of borrowing
-   C, C++ or Rust conventions.
+   bit keeps its own small vocabulary: `do`, `ch`, `>>`, `keep`, `each`.
 6. **The whole toolchain is its own.** `bitc.bit` compiles itself and emits ARM64 or x86-64 assembly.
 
 ---
@@ -150,6 +149,6 @@ Compiler and runtime messages are currently in Russian.
 
 ## License
 
-bit is free to use anywhere, including commercially; programs you write in bit are yours.
-Modified versions may be distributed only with the author's written permission.
-See [LICENSE](LICENSE).
+bit is licensed under the [Apache License 2.0](LICENSE) with a runtime exception: programs
+built with bit, including the runtime embedded in them, may be distributed under any terms
+without attribution. Packages published through nibble use the licenses chosen by their authors.
