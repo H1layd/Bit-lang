@@ -1,2 +1,2 @@
 
-Ошибка выполнения (строка 3): переполнение num — число не влезло
+Runtime error (line 3): num overflow — the number does not fit

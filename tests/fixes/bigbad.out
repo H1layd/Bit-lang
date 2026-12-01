@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/bigbad.bit, строка 1:
+Error in tests/fixes/bigbad.bit, line 1:
   1 | host { num m = 9223372036854775808; }
-  число слишком большое для num (максимум 9223372036854775807)
+  number is too large for num (maximum 9223372036854775807)
 1 

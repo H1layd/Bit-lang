@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/walkmode.bit, строка 3:
+Error in tests/fixes/walkmode.bit, line 3:
   3 | mas entries = d >> walk("unknown");
-  walk с метаданными: d >> walk("info"); аргумент — литерал info
+  walk with metadata: d >> walk("info"); the argument is the literal info
 1 

@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/gotype.bit, строка 2:
+Error in tests/fixes/gotype.bit, line 2:
   2 | do(term >> go(12));
-  go ждёт string или dir, а тут num
+  go expects string or dir, found num
 1 

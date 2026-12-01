@@ -131,7 +131,7 @@ A network service can listen on a specific IPv4 address, inspect the remote endp
 `peer`, and measure intervals with `os >> clock`.
 The targets are macOS (arm64 and x86-64),
 Linux (x86-64) and Windows (x86-64).
-Compiler and runtime messages are currently in Russian.
+Compiler and runtime messages are in English.
 
 ---
 

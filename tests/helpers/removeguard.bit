@@ -20,7 +20,7 @@ fn check_remove_guards(mas keys, bool block_folder) {
                 do(target >> remove_all);
                 print("ошибка: домашняя папка удалена");
             } else {
-                print("{key}: {term >> error >> starts('remove_all: нельзя удалять домашнюю папку: ')}");
+                print("{key}: {term >> error >> starts('remove_all: cannot remove the home folder: ')}");
             }
             print("сохранён: {keep >> exists}");
         }

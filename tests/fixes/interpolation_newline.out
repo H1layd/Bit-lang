@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/interpolation_newline.bit, строка 2:
+Error in tests/fixes/interpolation_newline.bit, line 2:
   2 | print("x: {"a
-  строка не закрыта — перевод строки внутри кавычек
+  string is not closed — line break inside quotes
 1 

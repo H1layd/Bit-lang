@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/infosort.bit, строка 4:
+Error in tests/fixes/infosort.bit, line 4:
   4 | mas sorted = entries >> sort;
-  sort не задаёт порядок для структур; укажи поле: sort(it >> поле)
+  sort has no order for records; name a field: sort(it >> field)
 1 

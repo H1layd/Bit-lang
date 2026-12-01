@@ -900,7 +900,7 @@ header_name:                            # @header_name
 	.type	.Lbit_http_.str,@object                  # @.str
 	.section	.rodata.str1.1,"aMS",@progbits,1
 .Lbit_http_.str:
-	.asciz	"HTTP: \320\275\320\265 \321\203\320\264\320\260\320\273\320\276\321\201\321\214 \320\267\320\260\320\263\321\200\321\203\320\267\320\270\321\202\321\214 \321\201\320\270\321\201\321\202\320\265\320\274\320\275\321\203\321\216 \320\261\320\270\320\261\320\273\320\270\320\276\321\202\320\265\320\272\321\203 libcurl.so.4"
+	.asciz	"HTTP: cannot load the system libcurl.so.4 library"
 	.size	.Lbit_http_.str, 98
 
 	.type	easy_init_fn,@object            # @easy_init_fn
@@ -930,7 +930,7 @@ header_name:                            # @header_name
 	.comm	easy_cleanup_fn,8,8
 	.type	.Lbit_http_.str.2,@object                # @.str.2
 .Lbit_http_.str.2:
-	.asciz	"\320\276\321\210\320\270\320\261\320\272\320\260 HTTP-\320\267\320\260\320\277\321\200\320\276\321\201\320\260"
+	.asciz	"HTTP request error"
 	.size	.Lbit_http_.str.2, 33
 
 	.type	.Lbit_http_.str.3,@object                # @.str.3

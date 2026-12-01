@@ -1,3 +1,3 @@
-Ошибка в examples/errors/mas_ch_shrink.bit, строка 3:
+Error in examples/errors/mas_ch_shrink.bit, line 3:
   3 | mas a = (1, 2, 3); mas c = (9); do(a >> ch(c)); print("{a >> get(2)}");
-  в a точно есть 1 элементов (номера 0..0), а ты берёшь номер 2
+  a has at least 1 elements (indexes 0..0), but you take index 2

@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/retempty.bit, строка 1:
+Error in tests/fixes/retempty.bit, line 1:
   1 | fn mk() { mas a = (); return a; }
-  в массиве ещё нет элементов — его тип неизвестен
+  the array has no elements yet — its type is unknown
 1 

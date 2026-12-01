@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/infoprint.bit, строка 3:
+Error in tests/fixes/infoprint.bit, line 3:
   3 | print(d >> walk("info"));
-  у структуры или массива структур выводи нужные поля
+  print the fields you need from a record or an array of records
 1 

@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/removeaction.bit, строка 3:
+Error in tests/fixes/removeaction.bit, line 3:
   3 | all value = d >> remove_all;
-  remove_all меняет файловую систему: оберни действие в do(...)
+  remove_all changes the file system: wrap the action in do(...)
 1 

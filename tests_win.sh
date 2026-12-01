@@ -6,7 +6,7 @@
 cd "$(dirname "$0")"
 stack_check=0
 if [ "${1:-}" = --stack-check ]; then stack_check=1; shift; fi
-H="${1:?укажи хост: ./tests_win.sh хост (или --build-only)}"
+H="${1:?give a host: ./tests_win.sh host (or --build-only)}"
 build_only=0
 [ "$H" != --build-only ] || build_only=1
 W="${TMPDIR:-/tmp}/bit_win_tests"
@@ -30,7 +30,7 @@ add() {  # id файл вход ожидаемое с_кодом
             compile_only=$((compile_only+1))
             return 0
         fi
-        echo "ОШИБКА СБОРКИ: $1"
+        echo "BUILD ERROR: $1"
         cat "$W/$1.build"
         return 1
     fi
@@ -59,7 +59,7 @@ printf 'long alias chain works\n0 \n' > "$W/path_alias_depth.out"
 add fix_path_alias_depth "$W/path_alias_depth.bit" "$W/null.in" "$W/path_alias_depth.out" 1 || exit 1
 if [ "$build_only" = 1 ]; then
     set -- "$W"/*.exp
-    echo "Windows: собрано $# запусков; ошибки сборки проверены: $compile_only; на Windows не запускалось"
+    echo "Windows: built $# runs; build errors checked: $compile_only; not run on Windows"
     exit 0
 fi
 ssh "$H" "rmdir /s /q bit-win-tests 2>nul & mkdir bit-win-tests" || exit 1
@@ -72,7 +72,7 @@ for e in "$W"/*.exp; do
     got=$(tr -d '\r' < "$W/got/$id.got")
     if [ "$(cat "$W/$id.mode")" = 1 ]; then got="$got
 $(tr -d '\r ' < "$W/got/$id.code") "; fi
-    if [ "$got" = "$(cat "$e")" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "НЕ СОВПАЛО: $id"; fi
+    if [ "$got" = "$(cat "$e")" ]; then ok=$((ok+1)); else bad=$((bad+1)); echo "MISMATCH: $id"; fi
 done
-echo "Windows: прошло $ok, упало $bad; ошибки сборки проверены: $compile_only (вывод в $W/got)"
+echo "Windows: passed $ok, failed $bad; build errors checked: $compile_only (output in $W/got)"
 [ "$bad" = 0 ]

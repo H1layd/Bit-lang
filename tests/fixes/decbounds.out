@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/decbounds.bit, строка 1:
+Error in tests/fixes/decbounds.bit, line 1:
   1 | host { dec x >> input(2.0:1.5); }
-  в input(2.0:1.5) начало больше конца
+  in input(2.0:1.5) the start is greater than the end
 1 

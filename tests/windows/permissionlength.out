@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/permissionlength.bit, строка 3:
+Error in tests/fixes/permissionlength.bit, line 3:
   3 | do(d >> permissions("rwx"));
-  permissions доступны на macOS и Linux; на Windows используй read_only (ACL пока не поддерживается)
+  permissions are available on macOS and Linux; on Windows use read_only (ACLs are not supported yet)
 1 

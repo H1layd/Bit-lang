@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/envargs.bit, строка 2:
+Error in tests/fixes/envargs.bit, line 2:
   2 | do(term >> env("K"));
-  env ждёт 2 значение: env(...)
+  env expects 2 value: env(...)
 1 

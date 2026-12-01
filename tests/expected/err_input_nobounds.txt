@@ -1,4 +1,4 @@
-Ошибка в examples/errors/input_nobounds.bit, строка 2:
+Error in examples/errors/input_nobounds.bit, line 2:
   2 | mas a = (1, 2, 3); num i >> input(); print("{a >> get(i)}");
-  не могу доказать, что i попадает в a: в a точно есть 3 элементов (0..2), а i может быть от -∞ до ∞.
-  Ограничь его: input(0:2) или if i >= 0 and i < a >> sz { ... }
+  cannot prove that i fits in a: a has at least 3 elements (0..2), and i may be from -∞ to ∞.
+  Bound it: input(0:2) or if i >= 0 and i < a >> sz { ... }

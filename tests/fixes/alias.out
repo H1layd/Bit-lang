@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/alias.bit, строка 1:
+Error in tests/fixes/alias.bit, line 1:
   1 | host { mas a = (); mas b = a; do(a >> add(1)); do(b >> add("x")); }
-  в массиве ещё нет элементов — его тип неизвестен
+  the array has no elements yet — its type is unknown
 1 

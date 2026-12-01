@@ -145,9 +145,9 @@ static char *http_request(const char *url, const char *post, const char *path, l
     pthread_once(&http_once, http_initialize);
     if (!http_available) {
 #ifdef BIT_HTTP_LINUX
-        bit_die("HTTP: не удалось загрузить системную библиотеку libcurl.so.4", line);
+        bit_die("HTTP: cannot load the system libcurl.so.4 library", line);
 #else
-        bit_die("HTTP: не удалось загрузить системную библиотеку libcurl", line);
+        bit_die("HTTP: cannot load the system libcurl library", line);
 #endif
     }
     if (!(easy = easy_init_fn())) goto done;
@@ -196,7 +196,7 @@ done:
     if (out.file) fclose(out.file);
     if (fd >= 0) close(fd);
     if (temporary) { if (!ok && temporary_created) unlink(temporary); free(temporary); }
-    if (!ok) { free(out.body); bit_die("ошибка HTTP-запроса", line); }
+    if (!ok) { free(out.body); bit_die("HTTP request error", line); }
     return out.body;
 }
 

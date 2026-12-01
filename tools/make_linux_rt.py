@@ -880,8 +880,8 @@ def octal(s):
 strs = {"Lrt_colon": ": ", "Lrt_sh": "sh", "Lrt_dashc": "-c", "Lrt_binsh": "/bin/sh", "Lrt_procdir": "/proc",
         "Lrt_fcomm": "/proc/%lld/comm", "Lrt_fmaps": "/proc/%lld/maps", "Lrt_fmem": "/proc/%lld/mem",
         "Lrt_fpid": "/proc/%lld", "Lrt_nl": "\n",
-        "Lrt_espawn": "не могу запустить: ", "Lrt_epread": "не могу прочитать память ",
-        "Lrt_epwrite": "не могу записать в память ", "Lrt_ekill": "не могу остановить "}
+        "Lrt_espawn": "cannot start: ", "Lrt_epread": "cannot read memory ",
+        "Lrt_epwrite": "cannot write to memory ", "Lrt_ekill": "cannot stop "}
 t = t.replace(".section .rodata\n", ".section .rodata\n" + "".join(f"{k}: .asciz {octal(v)}\n" for k, v in strs.items()), 1)
 if '// LINUX_HTTP_BRIDGE_PLACEHOLDER' in t:
     t = t.replace('// LINUX_HTTP_BRIDGE_PLACEHOLDER', open('rt/http/linux_native.s').read(), 1)

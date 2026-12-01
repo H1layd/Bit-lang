@@ -1,3 +1,3 @@
-Ошибка в examples/errors/ns_clash.bit, строка 2:
+Error in examples/errors/ns_clash.bit, line 2:
   2 | use "nslib/b.bit" as lib;
-  имя модуля lib уже занято другим модулем
+  module name lib is already taken by another module

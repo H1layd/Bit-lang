@@ -56,7 +56,7 @@ def main():
         expect((project / 'bit.lock').read_text() == lock, 'lock is reproducible')
 
         out = bit('add', 'strict', ok=False)
-        expect('конфликт версий greet' in out, out)
+        expect('version conflict for greet' in out, out)
         expect((project / 'bit.deps').read_text() == 'mathy\n', 'failed add keeps deps')
 
         expect(bit('add', 'greet', '1.0') == 'mathy 0.3.0\ngreet 1.0.0', 'pin greet 1.0')
@@ -64,27 +64,27 @@ def main():
         expect(bit('update', 'greet') == 'mathy 0.3.0\ngreet 1.0.0', 'update keeps the pin')
         expect(bit('add', 'greet', '1') == 'mathy 0.3.0\ngreet 1.1.0', 'widen greet')
         expect(bit('remove', 'greet') == 'mathy 0.3.0\ngreet 1.1.0', 'remove keeps nested dep')
-        expect(bit('remove', 'mathy') == 'пакетов нет', 'remove last')
+        expect(bit('remove', 'mathy') == 'no packages', 'remove last')
         expect((project / 'bit.lock').read_text() == '', 'empty lock')
 
-        for cmd, text in [(('add', 'Bad'), 'плохое имя пакета'), (('add', 'zzz'), 'не найден в индексе'),
-                          (('add', 'greet', '9'), 'нет версии 9'), (('add', 'greet', 'x.1'), 'плохая версия'),
-                          (('remove', 'zzz'), 'нет в')]:
+        for cmd, text in [(('add', 'Bad'), 'bad package name'), (('add', 'zzz'), 'not found in the index'),
+                          (('add', 'greet', '9'), 'has no version 9'), (('add', 'greet', 'x.1'), 'bad version'),
+                          (('remove', 'zzz'), 'is not in')]:
             out = bit(*cmd, ok=False)
             expect(text in out, f'{cmd}: {out}')
 
         out = bit('run', 'src/main.bit', ok=False)
-        expect('пакета mathy нет' in out, out)
+        expect('package mathy is not in' in out, out)
         (project / 'bit.lock').write_text(GREET_11.replace('2222', 'zz22', 1) + '\n')
         (nested / 'one.bit').write_text('use greet;\nhost {\n    print(greet.hello("x"));\n}\n')
         out = bit('run', 'src/one.bit', ok=False)
-        expect('испорчена строка bit.lock' in out, out)
+        expect('broken bit.lock line' in out, out)
         (project / 'bit.lock').unlink()
         out = bit('run', 'src/one.bit', ok=False)
-        expect('нет bit.lock' in out, out)
+        expect('no bit.lock' in out, out)
         (nested / 'two.bit').write_text('use date-time;\nhost { }\n')
         out = bit('run', 'src/two.bit', ok=False)
-        expect('у пакета с дефисом нужно имя' in out, out)
+        expect('a package with a hyphen needs a name' in out, out)
 
         bit('add', 'greet', '1.0')
         stale = next((work / 'home/nibble/greet').glob('1.0.0-*'))
@@ -115,7 +115,7 @@ def main():
         bit('update', cwd=spaced_project)
         expect((spaced_project / 'bit.lock').read_text() == encoded_lock, 'quoted lock is reproducible')
         (spaced_index / 'greet').write_text('1.0.0 "unterminated source\n')
-        expect('кавычки' in bit('update', cwd=spaced_project, ok=False), 'reject unterminated field')
+        expect('quotes' in bit('update', cwd=spaced_project, ok=False), 'reject unterminated field')
         env['BIT_NIBBLE_INDEX'] = str(ROOT / 'tests/nibble/index')
 
         bad_index = work / 'index'
@@ -123,7 +123,7 @@ def main():
         (bad_index / 'greet').write_text('1.0.0 ../../escape 1111111111111111111111111111111111111111 ../x\n')
         env['BIT_NIBBLE_INDEX'] = str(bad_index)
         out = bit('update', ok=False)
-        expect('испорчен путь' in out, out)
+        expect('broken path' in out, out)
     print('nibble: пакеты, lock, кэш и ошибки проверены')
 
 

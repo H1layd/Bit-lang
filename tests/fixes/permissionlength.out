@@ -1,4 +1,4 @@
-Ошибка в tests/fixes/permissionlength.bit, строка 3:
+Error in tests/fixes/permissionlength.bit, line 3:
   3 | do(d >> permissions("rwx"));
-  permissions: нужны ровно 9 символов rwx на своих местах или -, например "rw-r-----"
+  permissions: exactly 9 characters, rwx in their places or -, for example "rw-r-----"
 1 

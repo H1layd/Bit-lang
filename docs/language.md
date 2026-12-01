@@ -6,7 +6,7 @@ The complete description of the language: philosophy, syntax, types, every metho
 failures, running programs, compiler checks and building for other platforms.
 For a short overview see the [README](../README.md).
 
-> Compiler and runtime messages are currently in Russian.
+> Compiler and runtime messages are in English.
 
 ## Contents
 

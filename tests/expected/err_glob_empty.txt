@@ -1,3 +1,3 @@
-Ошибка в examples/errors/glob_empty.bit, строка 1:
+Error in examples/errors/glob_empty.bit, line 1:
   1 | mas g = ();
-  у глобального массива нужен тип: mas g = (string);
+  a global array needs a type: mas g = (string);
