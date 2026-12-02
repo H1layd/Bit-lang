@@ -24,7 +24,7 @@ def main():
             r=run(*cmd);assert r.returncode==0 and target.read_bytes()==data,'nondeterministic build'
             host={'Darwin':'macos','Linux':'linux','Windows':'windows'}[platform.system()]
             if osname==host and (arch==platform.machine() or osname!='macos' or platform.machine()=='arm64'):
-                r=run(target);assert (r.returncode,r.stdout,r.stderr)==(0,b'native image\n',b''),(osname,arch,r)
+                r=run(target);assert (r.returncode,r.stdout.replace(b'\r\n',b'\n'),r.stderr)==(0,b'native image\n',b''),(osname,arch,r)
             print('native build:',osname,arch,'deterministic, no external helpers')
         assert not list(work.glob('*.bitc.*')),'temporary output directories leaked'
 if __name__=='__main__':main()

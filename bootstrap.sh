@@ -7,8 +7,9 @@ set -e
 cd "$(dirname "$0")"
 ARCH=$(uname -m)
 OS=$(uname -s)
-TMP="${TMPDIR:-/tmp}/bit_bootstrap"
-mkdir -p "$TMP"
+BOOTSTRAP_WORK="${TMPDIR:-/tmp}/bit_bootstrap.$$"
+mkdir "$BOOTSTRAP_WORK"
+trap 'rm -rf "$BOOTSTRAP_WORK"' EXIT HUP INT TERM
 
 if [ "$OS" = Linux ]; then
     [ "$ARCH" = x86_64 ] || { echo "Linux bootstrap supports x86-64" >&2; exit 1; }
@@ -21,13 +22,14 @@ else
 fi
 echo "1/3 native seed: $SEED -> bitc0"
 [ -f "$SEED" ] || { echo "missing native compiler seed: $SEED" >&2; exit 1; }
-cp "$SEED" "$TMP/bitc0"
-chmod 755 "$TMP/bitc0"
+cp "$SEED" "$BOOTSTRAP_WORK/bitc0"
+chmod 755 "$BOOTSTRAP_WORK/bitc0"
 
 echo "2/3 bitc0: bitc.bit -> intermediate compiler"
-"$TMP/bitc0" build bitc.bit -o "$TMP/bitc1" >/dev/null
-"$TMP/bitc1" build bitc.bit -o bitc >/dev/null
+"$BOOTSTRAP_WORK/bitc0" build bitc.bit -o "$BOOTSTRAP_WORK/bitc1" >/dev/null
+"$BOOTSTRAP_WORK/bitc1" build bitc.bit -o bitc >/dev/null
+cmp -s "$BOOTSTRAP_WORK/bitc1" bitc || { echo "native self-build binaries differ" >&2; exit 1; }
 echo "3/3 bitc builds itself"
-./bitc asm bitc.bit $OSFLAG > "$TMP/a.s"
-"$TMP/bitc1" asm bitc.bit $OSFLAG > "$TMP/b.s"
-cmp -s "$TMP/a.s" "$TMP/b.s" && echo "done: ./bitc (self-hosting converged)"
+./bitc asm bitc.bit $OSFLAG > "$BOOTSTRAP_WORK/a.s"
+"$BOOTSTRAP_WORK/bitc1" asm bitc.bit $OSFLAG > "$BOOTSTRAP_WORK/b.s"
+cmp -s "$BOOTSTRAP_WORK/a.s" "$BOOTSTRAP_WORK/b.s" && echo "done: ./bitc (self-hosting converged)"
