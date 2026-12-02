@@ -102,11 +102,13 @@ def main():
             if child.poll() is None:
                 os.killpg(child.pid, signal.SIGKILL)
                 child.communicate()
+        # Fault injection targets the explicit system fallback on Linux.
+        failure_env = dict(env, BIT_LINKER='system')
         fake_as = trapdir / 'as'
         fake_as.write_text('#!/bin/sh\nprintf "assembler stdout\\n"\nprintf "intentional assembler failure\\n" >&2\nexit 1\n')
         fake_as.chmod(0o755)
         failure = subprocess.run([str(compiler), 'build', 'main.bit', '-o', str(binary)],
-                                 cwd=work, env=env, capture_output=True, text=True, timeout=60)
+                                 cwd=work, env=failure_env, capture_output=True, text=True, timeout=60)
         if (not failure.returncode or 'assembler stdout' not in failure.stdout
                 or 'intentional assembler failure' not in failure.stdout or marker.exists()
                 or mktemp_marker.exists() or xcrun_marker.exists() or list(tmpdir.iterdir())):
@@ -118,7 +120,7 @@ def main():
         fake_ld.write_text('#!/bin/sh\nprintf "linker stdout\\n"\nprintf "intentional linker failure\\n" >&2\nexit 1\n')
         fake_ld.chmod(0o755)
         failure = subprocess.run([str(compiler), 'build', 'main.bit', '-o', str(binary)],
-                                 cwd=work, env=env, capture_output=True, text=True, timeout=60)
+                                 cwd=work, env=failure_env, capture_output=True, text=True, timeout=60)
         if (not failure.returncode or 'linker stdout' not in failure.stdout
                 or 'intentional linker failure' not in failure.stdout or marker.exists()
                 or mktemp_marker.exists() or xcrun_marker.exists() or list(tmpdir.iterdir())):

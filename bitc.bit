@@ -9,6 +9,7 @@
 # ═══════════════════════════════════════════════════════════════════
 
 use "backend/float_bits.bit" as ieee;
+use "backend/elf.bit" as ownelf;
 use "version.bit" as ver;
 
 num MAXV = 9223372036854775807;
@@ -6198,6 +6199,25 @@ fn e_call(num n) {
         do(RFRESH >> ch(true));
         return;
     }
+    if f < 0 and binding < 0 and name == "_bitc_executable" {
+        if c1(n) != 1 { do(fail("internal executable mode expects one path", line)); }
+        num a = arg(n, 0);
+        do(expr(a));
+        do(coerce(RT, "string", ln(a), "internal executable mode"));
+        mas strings = (num);
+        do(hold_call_string(a, "string", strings));
+        if IS_WINDOWS {
+            do(op_imm(acc(), 0));
+        } else {
+            do(op_acc_to(0));
+            do(op_imm(pr(1), 493));
+            if IS_LINUX { do(op_call("chmod@PLT")); }
+            else { do(op_call("_chmod")); }
+        }
+        do(drop_call_strings(strings));
+        do(res("num"));
+        return;
+    }
     if f < 0 and binding < 0 and name == "_bitc_run_direct" {
         if c1(n) != 1 { do(fail("internal direct run expects one array", line)); }
         num a = arg(n, 0);
@@ -10252,7 +10272,7 @@ fn run_tool(mas command) {
     return out + "\n" + err;
 }
 
-fn link_linux(string s, string o, string exe, string d) {
+fn link_linux_system(string s, string o, string exe, string d) {
     mas command = ("as", "--64", "-o", o, s);
     string r = run_tool(command);
     if term >> status != 0 {
@@ -10277,6 +10297,29 @@ fn link_linux(string s, string o, string exe, string d) {
         do(clean_tmp(d));
         do(stop("internal bit error (linker):\n{r2}"));
     }
+}
+
+# Stage beside the destination so rename stays on the same filesystem and can
+# replace a running executable without truncating it or exposing partial output.
+fn link_linux_own(string asm, string exe) {
+    bytes data = ownelf.link(asm);
+    string stage = "";
+    recover {
+        do(stage >> ch(_bitc_mkdtemp(exe + ".bitc.XXXXXX")));
+        file output = stage + "/program";
+        do(output >> save(data));
+        if _bitc_executable(output >> path) != 0 {
+            do(term >> fail("cannot mark Linux output executable: {exe}"));
+        }
+        do(output >> move(exe));
+    } else {
+        string reason = term >> error;
+        do(data >> free);
+        do(clean_tmp(stage));
+        do(term >> fail(reason));
+    }
+    do(data >> free);
+    do(clean_tmp(stage));
 }
 
 fn link_windows(string s, string exe, string d) {
@@ -10331,7 +10374,21 @@ fn link(string asm, string exe, string arch, string d) {
         return;
     }
     if IS_LINUX {
-        do(link_linux(s >> path, o, exe, d));
+        string linker = term >> env("BIT_LINKER");
+        if linker == "" { do(linker >> ch("own")); }
+        if linker == "system" {
+            do(link_linux_system(s >> path, o, exe, d));
+        } else if linker == "own" {
+            recover { do(link_linux_own(asm, exe)); }
+            else {
+                string reason = term >> error;
+                do(clean_tmp(d));
+                do(stop("Linux build error (own):\n{reason}"));
+            }
+        } else {
+            do(clean_tmp(d));
+            do(stop("BIT_LINKER must be own or system"));
+        }
         return;
     }
     mas assembler = ("as", "-arch", arch, "-mmacosx-version-min=13.0", "-o", o, s >> path);

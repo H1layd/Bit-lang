@@ -71,6 +71,14 @@ fn startup() {
         "call qword ptr [rip + __libc_start_main@GOTPCREL]", "ud2");
     return lines >> join("\n") + "\n";
 }
+# Unversioned ELF references may bind to glibc compatibility symbols, not @@ defaults.
+# realpath's old ABI rejects a NULL destination; startup uses the glibc >= 2.34 ABI.
+fn import_version(string name) {
+    if name == "realpath" { return "GLIBC_2.3"; }
+    if name == "memcpy" { return "GLIBC_2.14"; }
+    if name == "__libc_start_main" { return "GLIBC_2.34"; }
+    return "";
+}
 fn link(string source) {
     asm.Object o = asm.assemble(startup() + source);
     if not (o >> ids >> has("main")) { do(bad("missing main")); }
@@ -103,6 +111,15 @@ fn link(string source) {
     for name in ("libdl.so.2", "libpthread.so.0", "libc.so.6") { do(needed >> add(append_string(dynstr, name))); }
     mas names = (num);
     for name in imports { do(names >> add(append_string(dynstr, name))); }
+    mas versions = (string); mas version_names = (num); map version_ids = (num);
+    for name in imports {
+        string version = import_version(name);
+        if version != "" and not (version_ids >> has(version)) {
+            do(version_ids >> set(version, versions >> sz + 2));
+            do(versions >> add(version));
+            do(version_names >> add(append_string(dynstr, version)));
+        }
+    }
     mas interp = "/lib64/ld-linux-x86-64.so.2" >> bytes;
     do(interp >> add(0));
     num interp_off = 64 + 6 * 56;
@@ -110,7 +127,10 @@ fn link(string source) {
     num hash_size = (2 + 97 + count + 1) * 4;
     num dynsym_off = align(hash_off + hash_size, 8);
     num dynstr_off = dynsym_off + (count + 1) * 24;
-    num rela_off = align(dynstr_off + dynstr >> sz, 8);
+    num versym_off = align(dynstr_off + dynstr >> sz, 2);
+    num verneed_off = align(versym_off + (count + 1) * 2, 8);
+    num verneed_size = 16 + versions >> sz * 16;
+    num rela_off = align(verneed_off + verneed_size, 8);
     num cursor = rela_off + count * 24;
     mas offsets = (num); mas addresses = (num); mas indices = (num);
     for sec in o >> sections { do(offsets >> add(0)); do(addresses >> add(0)); do(indices >> add(0)); }
@@ -121,6 +141,8 @@ fn link(string source) {
     do(header(rows, ".dynsym", 11, 2, dynsym_off, BASE + dynsym_off, (count + 1) * 24, 4, 1, 8, 24));
     do(header(rows, ".dynstr", 3, 2, dynstr_off, BASE + dynstr_off, dynstr >> sz, 0, 0, 1, 0));
     do(header(rows, ".rela.dyn", 4, 2, rela_off, BASE + rela_off, count * 24, 3, 0, 8, 24));
+    do(header(rows, ".gnu.version", 1879048191, 2, versym_off, BASE + versym_off, (count + 1) * 2, 3, 0, 2, 2));
+    do(header(rows, ".gnu.version_r", 1879048190, 2, verneed_off, BASE + verneed_off, verneed_size, 4, 1, 8, 0));
     num id = 0;
     for sec in o >> sections {
         if sec >> name == ".text" {
@@ -147,7 +169,7 @@ fn link(string source) {
     num rx_end = cursor;
     num rw_start = align(cursor, 4096);
     num dynamic_off = rw_start;
-    num dynamic_size = 15 * 16;
+    num dynamic_size = 18 * 16;
     do(header(rows, ".dynamic", 6, 3, dynamic_off, BASE + dynamic_off, dynamic_size, 4, 0, 8, 16));
     num got_off = dynamic_off + dynamic_size;
     num got_size = (count + local_got >> sz) * 8;
@@ -227,6 +249,27 @@ fn link(string source) {
         do(put(out, stub + 2, got_off + i * 8 - (stub + 6), 4));
         do(i >> ch(i + 1));
     }
+    do(put(out, verneed_off, 1, 2));
+    do(put(out, verneed_off + 2, versions >> sz, 2));
+    do(put(out, verneed_off + 4, needed >> get(2, 0), 4));
+    do(put(out, verneed_off + 8, 16, 4));
+    do(i >> ch(0));
+    for version in versions {
+        num aux = verneed_off + 16 + i * 16;
+        do(put(out, aux, hash(version), 4));
+        do(put(out, aux + 6, i + 2, 2));
+        do(put(out, aux + 8, version_names >> get(i, 0), 4));
+        if i + 1 < versions >> sz { do(put(out, aux + 12, 16, 4)); }
+        do(i >> ch(i + 1));
+    }
+    do(i >> ch(0));
+    for name in imports {
+        num version = 1;
+        string required = import_version(name);
+        if required != "" { do(version >> ch(version_ids >> get(required))); }
+        do(put(out, versym_off + (i + 1) * 2, version, 2));
+        do(i >> ch(i + 1));
+    }
     do(put(out, hash_off, 97, 4)); do(put(out, hash_off + 4, count + 1, 4));
     do(i >> ch(0));
     for value in buckets { do(put(out, hash_off + 8 + i * 4, value, 4)); do(i >> ch(i + 1)); }
@@ -243,6 +286,9 @@ fn link(string source) {
     do(dynamic(out, at, 9, 24)); do(at >> ch(at + 16));
     do(dynamic(out, at, 30, 8)); do(at >> ch(at + 16));
     do(dynamic(out, at, 1879048187, 1)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 1879048176, BASE + versym_off)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 1879048190, BASE + verneed_off)); do(at >> ch(at + 16));
+    do(dynamic(out, at, 1879048191, 1)); do(at >> ch(at + 16));
     do(dynamic(out, at, 21, 0)); do(at >> ch(at + 16));
     do(dynamic(out, at, 0, 0)); do(at >> ch(at + 16));
     if at != dynamic_off + dynamic_size { do(bad("dynamic table size mismatch")); }

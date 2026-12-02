@@ -4,8 +4,9 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
 #
-# Later, `bitc upgrade` updates it. Needs: curl, tar, as and ld (macOS: xcode-select --install;
-# Linux: binutils and the C library development files). macOS and x86-64 Linux only for now.
+# Later, `bitc upgrade` updates it. Needs: curl, tar and sh. macOS also needs as/ld
+# (xcode-select --install). Linux uses a native ELF seed and glibc runtime libraries.
+# macOS and x86-64 Linux only for now.
 #
 # Settings (all optional):
 #   BIT_HOME=dir            install into dir instead of ~/.bit
@@ -31,8 +32,7 @@ case "$OS" in
         ;;
     Linux)
         [ "$ARCH" = x86_64 ] || die "only x86-64 Linux is supported for now (this is $ARCH)"
-        need as "Install binutils (Arch: pacman -S binutils; Debian/Ubuntu: apt install binutils libc6-dev)"
-        need ld "Install binutils (Arch: pacman -S binutils; Debian/Ubuntu: apt install binutils libc6-dev)"
+        [ -r /lib64/ld-linux-x86-64.so.2 ] || die "the glibc x86-64 loader is needed: /lib64/ld-linux-x86-64.so.2"
         ;;
     *)
         die "this system is not supported yet ($OS). macOS and x86-64 Linux work."

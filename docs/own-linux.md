@@ -1,121 +1,124 @@
 # Native Linux build
 
-Work in progress: `bitc build` still uses the system assembler and linker.
-`backend/x86_encode.bit` is the first isolated part of a native x86-64 assembler,
-written in Bit. It contains no calls to external utilities.
+[Русский](own-linux.ru.md)
 
-The encoder covers integer moves and extensions, arithmetic, `test`, shifts,
-rotates, multiply/divide, conditional moves and `setcc`, stack operations and
-indirect calls/jumps. It also covers the SSE forms emitted by the compiler and
-runtime (`movq`, scalar/vector moves, comparisons, arithmetic, masks and shuffles).
-Operands include 8/16/32/64-bit integer and XMM registers, memory with
-base/index/scale/displacement, and numeric RIP-relative addresses. Unsupported
-forms fail; there is no fallback to another assembler. `backend/assemble.bit`
-adds sections, symbolic and numeric labels, direct branches with relaxation,
-data directives and ELF relocation records in memory. `backend/elf.bit` is a
-prototype ELF writer with its own `_start`, dynamic tables, hash, eager GOT and
-six-byte PLT entries. It is not connected to `bitc build` yet. The custom hello ELF and compiler ELF
-have run on Arch x86-64. The system build path remains unchanged.
+Linux x86-64 `bitc build` and `bitc run` use the assembler and ELF writer inside
+bitc by default. They do not invoke `as`, `ld`, `chmod` or a shell, and do not read
+crt1.o/crti.o/crtn.o. macOS and Windows builds still use their existing tools.
 
-On Linux with GNU binutils, run:
+## Selecting the path
 
-```
-python3 tools/test_own_x86.py --report build/own-x86.tsv
-python3 tools/test_own_x86.py --assembly bootstrap/bitc_x86_64-linux.s --report build/own-x86-compiler.tsv
+```sh
+bitc build app.bit --os linux -o app
+BIT_LINKER=own bitc build app.bit --os linux -o app
+BIT_LINKER=system bitc build app.bit --os linux -o app
 ```
 
-The report lists each instruction, our bytes, GNU `as` bytes, and equality.
-GNU `as`, `objcopy`, and `nm` are test oracles only. The test compares complete
-instruction bytes, including immediate selection, prefixes, ModR/M and SIB.
-Invalid forms are tested separately.
+Unset BIT_LINKER means own. Only own and system are accepted for Linux. There is
+no automatic fallback on an unsupported instruction or writer error. The explicit
+system path is retained for diagnosis/comparison and requires GNU as/ld plus libc
+startup/development files. The setting does not change macOS/Windows linking.
+A Mac or Windows compiler can also write a Linux ELF; that does not emulate Linux.
 
-`--assembly` additionally checks every distinct non-branch instruction from the
-given assembly file. Symbolic RIP operands are replaced with numeric zero for
-both encoders. This checks instruction encodings, not symbol resolution or
-relocations; direct branches are counted and explicitly deferred.
+## Remaining dependencies
 
-The agreed ELF design is fixed-address `ET_EXEC` at `0x400000`, eager GOT binding
-(`DT_FLAGS: DF_BIND_NOW`, `DT_FLAGS_1: DF_1_NOW`), simple indirect-jump PLT entries,
-and `R_X86_64_GLOB_DAT` for imported data, without COPY relocations. It includes
-the dynamic hash, symbol, string and RELA tables, the Linux interpreter, and
-dynamic libc/libdl/libpthread dependencies. `_start` will preserve `rtld_fini`,
-align the stack and call `__libc_start_main`. The system path remains the default
-until native self-hosting converges. libc replacement and other targets are
-outside this stage.
+The output is a fixed-address ET_EXEC ELF at 0x400000, not PIE or static:
 
-Next: connect the writer and executable-file mode
-to `BIT_LINKER=own|system`, then run the complete Arch suite and native
-self-hosting, measuring time and file size. System remains the default.
+| Part | Requirement |
+|---|---|
+| Generated program | glibc 2.34+, `/lib64/ld-linux-x86-64.so.2` |
+| Dynamic dependencies | libc.so.6, libdl.so.2, libpthread.so.0 |
+| Optional Linux HTTP | libcurl.so.4, loaded when HTTP is used |
+| Normal Linux build | bitc itself; no binutils or libc startup objects |
+| Linux bootstrap | committed ELF seed, glibc, shell and basic file utilities |
+| Installer | shell, tar and basic utilities; curl for online download |
+| Reference tests | Python and GNU binutils for comparisons |
 
-Whole-section comparison (GNU ELF binutils; use `--as-tool x86_64-elf-as` on macOS):
+This removes external assembler/linker processes; it does not replace libc with
+system calls. Modern glibc integrates pthread/dl implementation into libc but
+compatibility library names remain DT_NEEDED entries.
 
+## Implementation
+
+- `backend/x86_encode.bit` encodes the x86-64 integer/SSE subset emitted by bitc.
+- `backend/assemble.bit` handles sections, symbolic/numeric labels, branch
+  relaxation, alignment, data directives and relocation records in memory.
+- `backend/elf.bit` resolves local addresses and writes ELF, its own `_start`,
+  dynamic hash/symbol/string tables, six-byte PLT entries and GOT relocations.
+- `_start` preserves rtld_fini, aligns the stack and calls __libc_start_main.
+- Eager binding uses DF_BIND_NOW/DF_1_NOW. Imported data uses GLOB_DAT, never COPY.
+- GNU version tables request GLIBC_2.34 for __libc_start_main, GLIBC_2.14 for
+  memcpy and GLIBC_2.3 for realpath. Unversioned references can bind compatibility
+  ABIs: old realpath rejects a NULL destination and broke the HOME removal guard.
+- Output is staged in a private folder beside the destination, saved, marked
+  executable through chmod's library API and renamed into place. A failed stage
+  preserves the previous destination; replacing the running compiler works.
+
+This is not a general-purpose assembler. Unsupported forms fail explicitly;
+text alignment padding above 31 bytes remains unsupported. Decimal constants
+are emitted as IEEE bit patterns in `.quad` on all four targets, with source
+spelling in comments. Runtime decimal input is a separate policy.
+
+## Seeds and self-hosting
+
+Linux bootstrap copies `bootstrap/bitc_x86_64-linux.elf` to its work folder and
+runs it; it does not assemble the `.s` seed. The compiler builds the next
+compiler, which builds itself again, and bootstrap compares assembly output.
+The ELF seed and three assembly seeds must be regenerated together:
+
+```sh
+./bitc asm bitc.bit --arch arm64 > bootstrap/bitc_arm64.s
+./bitc asm bitc.bit --arch x86_64 > bootstrap/bitc_x86_64.s
+./bitc asm bitc.bit --os linux > bootstrap/bitc_x86_64-linux.s
+./bitc build bitc.bit --os linux -o bootstrap/bitc_x86_64-linux.elf
 ```
+
+The ELF seed is a generated executable, not handwritten source. Regeneration
+and native self-hosting are its checks. macOS still bootstraps assembly with
+Apple tools. Do not silently use a stale ELF after changing compiler sources.
+
+## Verification
+
+```sh
+python3 tools/test_own_build.py --compiler ./bitc
+python3 tools/test_own_elf.py --compiler ./bitc --execute
+python3 tools/test_own_x86.py --assembly bootstrap/bitc_x86_64-linux.s
 python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s bootstrap/bitc_x86_64-linux.s
 ```
 
-It compares section bytes, sizes and alignment, and relocation type/target/addend
-without order. Local symbols are normalized to their section and offset for both
-objects. Default text padding above 31 bytes is currently rejected explicitly.
-The object builder is not yet a general-purpose assembler.
+`--execute` requires native Linux x86-64; omit it for static ELF checks on Mac.
+On macOS use --as-tool x86_64-elf-as for whole-section comparison and
+--tool-prefix x86_64-elf- for instruction checks. GNU tools are the test oracle,
+not a production dependency of the own path.
 
-The compiler now converts decimal constants to IEEE bits itself and emits
-`.quad 0x…` with the original spelling in a comment on all four targets. This
-avoids GNU as decimal-rounding differences at halfway and subnormal boundaries.
-`backend/float_bits.bit` uses integer arithmetic and nearest-even rounding;
-binary64 regression values are checked against reference IEEE-754 bit patterns.
-The runtime input policy remains unchanged; its known differences are in the roadmap.
+The build regression checks default/explicit own selection, deterministic bytes,
+paths with spaces, executable mode, failure cleanup and preserving an existing
+output. On Linux it also checks run input/arguments/status and replacing the
+running compiler. Tool traps catch accidental helper launches.
 
-Prototype writer check (static, on macOS/Linux):
+The initial live audit passed hello, a generated compiler ELF and fourteen
+runtime examples with an empty PATH. Integrated self-hosting then converged in
+both assembly and executable bytes with an empty PATH. Complete platform-suite
+results and remaining limits belong in the release-readiness report.
 
-```
-python3 tools/test_own_elf.py --output build/own-hello.elf
-```
+References: [Intel SDM](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html),
+[gABI dynamic linking](https://gabi.xinuos.com/elf/09-dynamic.html).
 
-The probe builds its writer once using the existing compiler, then runs the writer
-with `as`/`ld` traps. The test checks ELF headers, dynamic dependencies, hash chains,
-GLOB_DAT relocations, local GOT values, startup bytes and PLT targets. On Arch,
-add `--execute` to run hello and check its output and exit status; without that
-flag the test remains static. The probe currently writes raw bytes;
-setting executable file mode will be part of the compiler integration.
+## Self-build cost on Arch
 
-Encoding reference: [Intel SDM](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
-ELF reference: [gABI dynamic linking](https://gabi.xinuos.com/elf/09-dynamic.html).
+Measurements on 2 December 2026 used source snapshots before/after integration.
+An instrumented compiler copy printed `mem >> used` after build (peak process RSS
+on Linux). Time is the full build command; size is the resulting compiler.
 
-## Dependency audit: 2026-12-02
+| Path | Seconds | Peak MiB | Bytes |
+|---|---:|---:|---:|
+| before-system | 11.155 | 147.34 | 4659856 |
+| after-own | 31.583 | 409.93 | 4924152 |
+| after-system | 12.279 | 174.52 | 4905560 |
+| after-own | 31.252 | 421.53 | 4924152 |
 
-A live Arch Linux x86-64 check established the following:
-
-- The writer produced the same hello ELF with an empty PATH as in the trap-based
-  check. It ran with exit 0 and output `test 152 host, number 1`.
-- The current Linux compiler seed matched GNU as: `.text` was 3,072,501 bytes;
-  all 49,876 relocations matched by type, symbol and addend, ignoring order.
-  Layout, branch and floating-point fixtures also matched.
-- The writer linked the compiler seed into a 4,678,208-byte ELF in one measured
-  18.0-second run. That compiler ran `--version` and emitted Linux assembly.
-- Fourteen documented runtime examples passed through that compiler's `asm`,
-  the custom writer and native execution, with an empty PATH throughout.
-  Coverage included strings, arrays, records, closures,
-  enums, optional values, bytes, recover, files, threads, locks and channels.
-  These are smoke checks, not the complete regression suite or converged self-hosting.
-- The ordinary compiler's `build` failed at the assembler step with an empty PATH.
-  Compiler integration is still missing.
-
-| Part | Dependencies that remain |
-|---|---|
-| Encoding / section assembly / ELF writing | Bit modules; no external tool calls found in these modules |
-| Already-built native writer | Linux loader and libc; observed through its dynamic dependency table |
-| Generated hello ELF | `/lib64/ld-linux-x86-64.so.2`, `libc.so.6`, `libdl.so.2`, `libpthread.so.0` |
-| Current ordinary Linux build | system `as`, `ld`, libc startup objects and libraries |
-| Initial writer compilation | existing compiler and its system build toolchain |
-| Verification scripts / GNU comparison | Python and reference GNU binutils; test dependencies |
-
-Thus the custom byte generation works without assembler/linker executables in
-these checks, but neither the complete build command nor the generated program
-is independent of everything except itself. System libraries remain intentional
-in this first stage. No syscall-only runtime or other executable format was added.
-
-To repeat the live hello test on native Linux x86-64:
-
-```sh
-python3 tools/test_own_elf.py --compiler ./bitc --execute --output build/own-hello.elf
-```
+This small, non-isolated run partly overlapped other tests. It shows a substantial
+own-assembler cost, not a precise sustained speed ratio. Source sizes differ, so
+the new compiler with system linking is listed separately. Own assembler memory
+and speed optimization remain follow-up work; explicit BIT_LINKER=system is kept
+for comparison. This stage does not replace libc.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Собирает компилятор bit с нуля — без Python и без C.
-#   1. системные as/ld собирают bitc0 из готового ассемблера (bootstrap/)
+#   1. Linux: готовое ELF-семя; macOS: системные as/ld из семени bootstrap/
 #   2. bitc0 собирает bitc из исходника bitc.bit
 #   3. bitc собирает себя ещё раз и проверяет, что код не изменился
 set -e
@@ -11,11 +11,11 @@ TMP="${TMPDIR:-/tmp}/bit_bootstrap"
 mkdir -p "$TMP"
 
 if [ "$OS" = Linux ]; then
-    SEED="bootstrap/bitc_x86_64-linux.s"
-    L=$(for d in /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do [ -f "$d/crt1.o" ] && echo "$d" && break; done)
-    echo "1/3 as + ld: $SEED -> bitc0"
-    as --64 -o "$TMP/bitc0.o" "$SEED"
-    ld -o "$TMP/bitc0" -dynamic-linker /lib64/ld-linux-x86-64.so.2 "$L/crt1.o" "$L/crti.o" "$TMP/bitc0.o" -ldl -lpthread -lc "$L/crtn.o"
+    SEED="bootstrap/bitc_x86_64-linux.elf"
+    echo "1/3 native ELF seed: $SEED -> bitc0"
+    [ -f "$SEED" ] || { echo "missing Linux ELF seed: $SEED" >&2; exit 1; }
+    cp "$SEED" "$TMP/bitc0"
+    chmod 755 "$TMP/bitc0"
     OSFLAG="--os linux"
 else
     SEED="bootstrap/bitc_$ARCH.s"

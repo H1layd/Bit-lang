@@ -69,7 +69,8 @@ They are available through `term >> args`. Compiler diagnostics are not program 
 | Host/toolchain | Operation |
 |---|---|
 | macOS with Apple tools/SDK | native macOS build; arm64 or x86-64 assembly/build |
-| Linux x86-64 with GNU tools/libc development files | native Linux build |
+| Linux x86-64 with glibc 2.34+ | own ELF build; no as/ld or crt files |
+| macOS/Windows compiler, Linux target | own ELF cross-build; run it on Linux |
 | Host with MinGW-w64 cross tools | Windows x86-64 build |
 | Supported compiler host | emit assembly for supported target pairs |
 | Native Windows with GCC tools | build an EXE, then execute it separately |
@@ -116,6 +117,7 @@ archive mirror; they do not install into the developer's real account.
 | Setting | Meaning |
 |---|---|
 | `BIT_HOME` | installation and package-cache base; default `~/.bit` |
+| `BIT_LINKER=own\|system` | Linux build path; default own, explicit system is a diagnostic fallback |
 | `BIT_NIBBLE_INDEX` | alternate HTTPS index or local index directory |
 | `BIT_NO_MODIFY_PATH=1` | installer leaves shell startup files unchanged |
 | `BIT_PLAIN=1` | disable terminal progress animation in package/upgrade CLI |
@@ -157,7 +159,8 @@ in dependency/index records when needed; do not hand-split those records on spac
 | unexpected compiler version | compare `command -v bitc`, `bitc --version`, `./bitc --version` |
 | assembler/linker not found | install the target's tools; verify their executable names on PATH |
 | macOS SDK lookup fails | verify Command Line Tools/SDK installation; see compiler SDK tests |
-| Linux crt/libc link error | install the distribution's libc development/startup files |
+| Linux runtime loader/version error | glibc 2.34+ and `/lib64/ld-linux-x86-64.so.2` are required |
+| Linux system fallback link error | only BIT_LINKER=system needs binutils and libc startup/development files |
 | Windows executable will not run on the Mac | run on Windows; cross-building is not emulation |
 | package has no matching version | use search; check pins and the selected index |
 | package is missing from lock | add it in the project root and commit dependency files |
@@ -178,7 +181,9 @@ application-defined term fail. Inspect status and stderr where the API exposes i
 3. Run the relevant runtime generators, then `./bitc run tools/embed_rt.bit`.
 4. Build a compiler with the changed embedded runtime. A second generation may be
    needed before the compiler's own executable uses that runtime; use bootstrap.
-5. Generate seeds with compiler asm for macOS arm64, macOS x86-64 and Linux x86-64.
+5. Generate seeds with compiler asm for macOS arm64, macOS x86-64 and Linux x86-64;
+   generate `bootstrap/bitc_x86_64-linux.elf` with `build bitc.bit --os linux`.
+   Linux bootstrap uses that ELF, so update it with the assembly seeds.
 6. Run bootstrap and appropriate regressions, including live platforms for their behavior.
 7. Check Windows native self-hosting separately when touching compiler/runtime code.
 8. Update English/Russian docs and retain reproducible measurements for ownership work.

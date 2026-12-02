@@ -65,24 +65,24 @@ Output: `hello, bit`. `host` is the entry point; no `main` function is needed.
 | Target | CPU | Notes |
 |---|---|---|
 | macOS | arm64, x86-64 | builds use Apple `as`, `ld` and a macOS SDK |
-| Linux | x86-64 | GNU binutils and libc development/startup files |
+| Linux | x86-64 | own assembler/ELF writer; glibc 2.34+ runtime |
 | Windows | x86-64 | Windows executables are built with MinGW-w64; window API needs Windows 10+ |
 
-Linux arm64, Mach-O/PE generation without system tools, and a production-ready own
-Linux linker are not implemented. See the [own Linux backend](docs/own-linux.md).
+Linux arm64 and Mach-O/PE generation without system tools are not implemented. See the [own Linux backend](docs/own-linux.md).
 
 A finished bit program does not launch `curl`, `ping`, `ps` or similar utilities for
 its built-in operations. HTTP uses system libcurl on macOS/Linux and WinHTTP on
 Windows. Explicit `run`, `shell` and `start` do launch the programs requested by your
-code. The normal compiler build still invokes an assembler/linker. Bootstrap,
+code. Linux builds use the own assembler/ELF writer by default; macOS/Windows
+still use system build tools. Bootstrap,
 installation and developer tests have additional tool dependencies; see [CLI](docs/cli.md).
 
 
 ## Installation
 
-The installer supports macOS and x86-64 Linux. It needs `curl`, `tar`, `sh`, `as`
-and `ld`; on macOS install Command Line Tools, and on Linux the appropriate binutils
-and libc development files. Windows installation is not supported by this script.
+The installer supports macOS and x86-64 Linux. It needs `curl`, `tar` and `sh`.
+On macOS install Command Line Tools (`as`, `ld`, SDK). Linux uses a committed ELF
+seed and glibc 2.34+; it does not need binutils or libc startup/development files. Windows installation is not supported by this script.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
@@ -110,7 +110,8 @@ cd Bit-lang
 ./bootstrap.sh
 ./bitc --version
 ```
-The committed assembly seeds build the first compiler. That compiler builds the next
+On Linux the committed ELF seed is the first compiler. On macOS the committed
+assembly seed is assembled and linked using Apple tools. That compiler builds the next
 one, and bootstrap checks that self-hosting converges. Python, Zig and C compilers are
 not required for the normal bootstrap path. They are used for certain runtime generators
 and developer tests. A repository build normally reports `development build`; the
@@ -138,7 +139,8 @@ bitc build hello.bit --os windows -o hello.exe
 ```
 The first command requires a compatible macOS toolchain when run on a Mac; an x86-64
 program on an arm64 Mac needs Rosetta to execute. The Linux command emits GNU-style
-assembly but does not link an ELF on macOS. Windows cross-builds need
+assembly. `bitc build hello.bit --os linux` also writes a Linux ELF directly on
+macOS without a cross-linker; execute that ELF on Linux. Windows cross-builds need
 `x86_64-w64-mingw32-gcc` on PATH. See the [target matrix](docs/cli.md#target-matrix).
 
 
@@ -363,7 +365,7 @@ the creating thread. Linux/macOS window calls are build errors. See the
 - TCP reads return chunks, not whole application messages. Define framing in your protocol.
 - Windows UI requires explicit close and creator-thread access. No Linux/macOS UI backend yet.
 - `term >> fail` retains a copied error message until process exit.
-- The compiler still needs system assembly/link tools. Its own ELF path is experimental.
+- Linux uses the own ELF path; macOS/Windows still require their build tools.
 
 See the [release-readiness notes](docs/release-readiness.md) and [roadmap](docs/roadmap.md)
 for the distinction between implemented behavior and future work.
@@ -381,7 +383,7 @@ for the distinction between implemented behavior and future work.
 | [Package guide](docs/packages.md) | use and publish nibble packages |
 | [Channels](docs/channels.md) | check blocking and close behavior |
 | [External programs audit](docs/external-programs.md) | see which operations launch processes |
-| [Own Linux backend](docs/own-linux.md) | follow the experimental assembler/ELF work |
+| [Own Linux backend](docs/own-linux.md) | Linux build path, remaining libraries and verification |
 | [Roadmap](docs/roadmap.md) | see planned language and tooling work |
 
 
@@ -413,7 +415,7 @@ changes into a release. [CLI](docs/cli.md) explains the developer workflow.
 |---|---|
 | `bitc.bit`, `backend/`, `version.bit` | compiler and its source helpers |
 | `rt/` | checked-in assembly runtimes and native bridge sources |
-| `bootstrap/` | generated assembly seeds |
+| `bootstrap/` | generated assembly seeds and Linux ELF seed |
 | `bootstrap.sh` | seed build and self-hosting convergence |
 | `install.sh` | installer for macOS/x86-64 Linux |
 | `examples/` | example programs |

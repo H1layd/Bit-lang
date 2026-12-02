@@ -112,8 +112,8 @@ def install_failures(mirror, env, bitc):
 
 
 def main():
-    if sys.platform not in ("darwin", "linux") or not shutil.which("as") or not shutil.which("ld"):
-        print("upgrade test skipped: needs macOS or Linux with as and ld")
+    if sys.platform not in ("darwin", "linux") or (sys.platform == "darwin" and (not shutil.which("as") or not shutil.which("ld"))):
+        print("upgrade test skipped: needs Linux or macOS with as and ld")
         return
     tmp = tempfile.mkdtemp(prefix="bit_upgrade_test.")
     try:

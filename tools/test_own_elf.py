@@ -53,6 +53,27 @@ def inspect(path):
     assert tags[8] == [sections['.rela.dyn']['size']]
     assert tags[10] == [len(strings)]
     dynamic_symbols = symbols(sections, '.dynsym', '.dynstr')
+    assert tags[0x6ffffff0] == [sections['.gnu.version']['addr']]
+    assert tags[0x6ffffffe] == [sections['.gnu.version_r']['addr']]
+    assert tags[0x6fffffff] == [1]
+    verneed = sections['.gnu.version_r']['data']
+    version, count, filename, aux, following = struct.unpack_from('<HHIII', verneed)
+    assert version == 1 and cstring(strings, filename) == 'libc.so.6' and following == 0
+    required = {}
+    for i in range(count):
+        _, flags, index, name, following = struct.unpack_from('<IHHII', verneed, aux)
+        assert flags == 0 and index >= 2 and index not in required
+        required[index] = cstring(strings, name)
+        assert bool(following) == (i + 1 < count)
+        aux += following
+    versions = struct.unpack('<' + 'H' * len(dynamic_symbols), sections['.gnu.version']['data'])
+    assert versions[0] == 0
+    expected = {'__libc_start_main': 'GLIBC_2.34', 'memcpy': 'GLIBC_2.14', 'realpath': 'GLIBC_2.3'}
+    for i, (name, _, _) in enumerate(dynamic_symbols[1:], 1):
+        if name in expected:
+            assert required[versions[i]] == expected[name], (name, versions[i])
+        else:
+            assert versions[i] == 1, (name, versions[i])
     relocations = sections['.rela.dyn']['data']
     slots = {}
     for pos in range(0, len(relocations), 24):
