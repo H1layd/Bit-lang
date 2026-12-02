@@ -4,7 +4,7 @@
 
 Linux x86-64 `bitc build` и `bitc run` по умолчанию используют ассемблер и запись
 ELF внутри bitc. Они не запускают `as`, `ld`, `chmod` или оболочку и не читают
-crt1.o/crti.o/crtn.o. Сборка macOS и Windows пока использует прежние инструменты.
+crt1.o/crti.o/crtn.o. macOS и Windows также используют собственные сборщики файлов.
 
 ## Выбор пути
 
@@ -14,10 +14,10 @@ BIT_LINKER=own bitc build app.bit --os linux -o app
 BIT_LINKER=system bitc build app.bit --os linux -o app
 ```
 
-Без BIT_LINKER выбирается own. Для Linux допустимы только own и system.
+Без BIT_LINKER выбирается own. На всех поддерживаемых целях допустимы только own и system.
 Автоматического отката при неподдерживаемой команде или ошибке записи нет.
 Явный system сохранён для диагностики и сравнения: ему нужны GNU as/ld и
-стартовые/разработческие файлы libc. Настройка не меняет линковку macOS/Windows.
+стартовые/разработческие файлы libc. Та же настройка выбирает native/system на macOS и Windows.
 Компилятор на Mac или Windows тоже может записать Linux ELF; это не эмуляция Linux.
 
 ## Оставшиеся зависимости
@@ -123,3 +123,5 @@ python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branc
 Версии различаются объёмом кода, поэтому отдельно указан system нового компилятора.
 Оптимизация памяти и скорости собственного ассемблера остаётся следующей работой;
 явный BIT_LINKER=system сохранён для сравнения. libc здесь не заменялась.
+
+Нативные Mach-O/PE также реализованы: [сборка всех целей](native-build.ru.md).

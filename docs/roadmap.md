@@ -139,11 +139,12 @@ wait.
 
 ### Independence from external utilities
 
-- [ ] Remove implicit utility processes from bit programs and the compiler; see
+- [x] Remove implicit utility processes from built-in operations and default compiler builds; see
   [external-programs.md](external-programs.md) for the audit and remaining work.
   Keep explicit `run` and `start`. `os >> cpus` and `os >> procs` now use OS APIs;
-  HTTP uses system libraries. Linux builds now use the own assembler/ELF writer;
-  removing macOS/Windows build tools remains planned.
+  HTTP uses system libraries. ELF, Mach-O and PE now use native writers; installed
+  upgrade also avoids tar/sh/chmod. First-install scripts and developer tests
+  have separate requirements. See [native builds](native-build.md).
 
 Author decision (2026-11-29): the goal is a toolchain that needs nothing besides bit itself.
 Order:
@@ -152,8 +153,8 @@ Order:
    - [x] x86-64 encoding and ELF writing inside bitc, default build/run without as/ld
      or crt objects, native ELF bootstrap seed. glibc 2.34+ remains dynamic.
    - [ ] Runtime using direct system calls without libc; full independence is a later stage.
-2. [ ] **Windows:** a PE writer with `kernel32` imports, so `.exe` builds need no mingw.
-3. [ ] **macOS:** an arm64 encoder and a Mach-O writer that links `libSystem` dynamically and
+2. [x] **Windows:** a PE writer with `kernel32` imports, so `.exe` builds need no mingw.
+3. [x] **macOS:** an arm64 encoder and a Mach-O writer that links `libSystem` dynamically and
    adds the ad-hoc code signature arm64 requires, so no Command Line Tools are needed.
    `libSystem` itself stays: Apple does not support direct system calls.
 4. [ ] **HTTP:** HTTP/1.1 over bit's own sockets. TLS is a separate later decision: a TLS 1.3
@@ -238,10 +239,10 @@ aliases, nested values, `recover`, threads, modules, and packages. Further inter
 buffer auditing and long-running workloads remain; cycles are not collected and
 `bytes` retains explicit release.
 
-**Other directions:** an in-project HTTP transport and native Mach-O/PE writers
-remain unfinished; Linux already has its own ELF path; individual networking features need their own checks. These
-are directions rather than a strict sequence. The author chooses the license
-and new language decisions.
+**Other directions:** an in-project HTTP transport remains unfinished; native
+ELF/Mach-O/PE writers are implemented. Individual networking features need their
+own checks. These are directions rather than a strict sequence; new language
+decisions remain with the author.
 
 1. ~~**Finish the current work.**~~ HOME/USERPROFILE ancestor protection passed on
    Windows, macOS, Linux under QEMU and native Arch Linux and was committed.
@@ -448,3 +449,9 @@ encountered during development. New language mechanisms and names require author
 - **Unicode locales, BSD / wasm, `const`, tuples** — growth in width and comfort; we come back
   when there is a concrete need or real users. Threads, unsigned numbers, dates and time moved
   into the plan above.
+
+## Checked effects (proposal)
+
+Infer and inspect transitive effects before adding opt-in restrictions. Unknown
+callbacks stay unknown; hidden runtime allocation counts. This is not implemented.
+See [design and soundness requirements](effects-proposal.md).

@@ -4,7 +4,7 @@
 
 Linux x86-64 `bitc build` and `bitc run` use the assembler and ELF writer inside
 bitc by default. They do not invoke `as`, `ld`, `chmod` or a shell, and do not read
-crt1.o/crti.o/crtn.o. macOS and Windows builds still use their existing tools.
+crt1.o/crti.o/crtn.o. macOS and Windows also use native image writers; see [native builds](native-build.md).
 
 ## Selecting the path
 
@@ -14,10 +14,10 @@ BIT_LINKER=own bitc build app.bit --os linux -o app
 BIT_LINKER=system bitc build app.bit --os linux -o app
 ```
 
-Unset BIT_LINKER means own. Only own and system are accepted for Linux. There is
+Unset BIT_LINKER means own. Only own and system are accepted on every supported target. There is
 no automatic fallback on an unsupported instruction or writer error. The explicit
 system path is retained for diagnosis/comparison and requires GNU as/ld plus libc
-startup/development files. The setting does not change macOS/Windows linking.
+startup/development files. The same setting selects native/system linking on macOS and Windows.
 A Mac or Windows compiler can also write a Linux ELF; that does not emulate Linux.
 
 ## Remaining dependencies
@@ -74,8 +74,7 @@ The ELF seed and three assembly seeds must be regenerated together:
 ```
 
 The ELF seed is a generated executable, not handwritten source. Regeneration
-and native self-hosting are its checks. macOS still bootstraps assembly with
-Apple tools. Do not silently use a stale ELF after changing compiler sources.
+and native self-hosting are its checks. macOS also bootstraps from native Mach-O seeds. Do not silently use a stale ELF after changing compiler sources.
 
 ## Verification
 

@@ -1,5 +1,7 @@
 # bit
 
+
+Version **0.1.0**, early preview: [changelog](CHANGELOG.md).
 **English** · [Русский](README.ru.md)
 
 **bit** is a statically typed systems language for direct, readable control over a
@@ -64,25 +66,23 @@ Output: `hello, bit`. `host` is the entry point; no `main` function is needed.
 
 | Target | CPU | Notes |
 |---|---|---|
-| macOS | arm64, x86-64 | builds use Apple `as`, `ld` and a macOS SDK |
-| Linux | x86-64 | own assembler/ELF writer; glibc 2.34+ runtime |
-| Windows | x86-64 | Windows executables are built with MinGW-w64; window API needs Windows 10+ |
+| macOS 13+ | arm64, x86-64 | own assembler/Mach-O writer and ad-hoc signature |
+| Linux | x86-64 | own assembler/ELF writer; glibc 2.34+ |
+| Windows | x86-64 | own PE writer; Windows 10+ and Universal CRT |
 
-Linux arm64 and Mach-O/PE generation without system tools are not implemented. See the [own Linux backend](docs/own-linux.md).
-
-A finished bit program does not launch `curl`, `ping`, `ps` or similar utilities for
-its built-in operations. HTTP uses system libcurl on macOS/Linux and WinHTTP on
-Windows. Explicit `run`, `shell` and `start` do launch the programs requested by your
-code. Linux builds use the own assembler/ELF writer by default; macOS/Windows
-still use system build tools. Bootstrap,
-installation and developer tests have additional tool dependencies; see [CLI](docs/cli.md).
+Linux arm64 is not implemented. See [native executable generation](docs/native-build.md).
+Builds on all supported targets use the own encoders and executable writers by
+default. There are no assembler/linker, SDK or code-signing utility requirements.
+System libraries remain dependencies: HTTP uses libcurl on macOS/Linux and
+WinHTTP on Windows. Explicit `run`, `shell` and `start` launch programs requested
+by your code. First installation and developer tests have additional requirements.
 
 
 ## Installation
 
 The installer supports macOS and x86-64 Linux. It needs `curl`, `tar` and `sh`.
-On macOS install Command Line Tools (`as`, `ld`, SDK). Linux uses a committed ELF
-seed and glibc 2.34+; it does not need binutils or libc startup/development files. Windows installation is not supported by this script.
+macOS and Linux bootstrap from native compiler seeds. Linux needs glibc 2.34+,
+but no binutils or libc startup/development files. Windows installation is not supported by this script.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
@@ -110,12 +110,11 @@ cd Bit-lang
 ./bootstrap.sh
 ./bitc --version
 ```
-On Linux the committed ELF seed is the first compiler. On macOS the committed
-assembly seed is assembled and linked using Apple tools. That compiler builds the next
-one, and bootstrap checks that self-hosting converges. Python, Zig and C compilers are
-not required for the normal bootstrap path. They are used for certain runtime generators
-and developer tests. A repository build normally reports `development build`; the
-installer stamps the exact source commit into its installed compiler.
+Native seeds build the next generation; bootstrap checks identical bytes after
+two self-builds. Windows uses `./bootstrap.ps1` and its PE seed. Python, C
+compilers and external assemblers/linkers are not needed for normal builds;
+some developer generators/tests use them. `bitc --version` prints `bitc 0.1.0`;
+`--version --verbose` includes the source commit or `dev`.
 
 
 ## Run, build and inspect assembly
@@ -137,11 +136,10 @@ bitc build hello.bit --arch x86_64 -o hello-x86
 bitc asm hello.bit --os linux > hello-linux.s
 bitc build hello.bit --os windows -o hello.exe
 ```
-The first command requires a compatible macOS toolchain when run on a Mac; an x86-64
-program on an arm64 Mac needs Rosetta to execute. The Linux command emits GNU-style
-assembly. `bitc build hello.bit --os linux` also writes a Linux ELF directly on
-macOS without a cross-linker; execute that ELF on Linux. Windows cross-builds need
-`x86_64-w64-mingw32-gcc` on PATH. See the [target matrix](docs/cli.md#target-matrix).
+All four target pairs can be cross-built directly, without a cross toolchain.
+Execute the result on its target OS; x86-64 macOS programs need Rosetta on an
+arm64 Mac. `asm` remains available for inspection. See the
+[target matrix](docs/cli.md#target-matrix).
 
 
 ## Read the language
@@ -365,7 +363,7 @@ the creating thread. Linux/macOS window calls are build errors. See the
 - TCP reads return chunks, not whole application messages. Define framing in your protocol.
 - Windows UI requires explicit close and creator-thread access. No Linux/macOS UI backend yet.
 - `term >> fail` retains a copied error message until process exit.
-- Linux uses the own ELF path; macOS/Windows still require their build tools.
+- Default builds use native ELF/Mach-O/PE writers; explicit `BIT_LINKER=system` still needs its platform tools.
 
 See the [release-readiness notes](docs/release-readiness.md) and [roadmap](docs/roadmap.md)
 for the distinction between implemented behavior and future work.

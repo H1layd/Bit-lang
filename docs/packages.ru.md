@@ -92,7 +92,7 @@ use "lib/helpers.bit" as helpers;
 | `test` | 0.1.1 | регистрация тестов значениями функций |
 | `web` | 0.1.0 | разбор HTTP-запросов, ответы, сервер |
 | `proxy` | 0.1.0 | SOCKS5, HTTP CONNECT, перенаправление |
-| `ui` | 0.1.0 | программное рисование и immediate-mode виджеты Windows |
+| `ui` | 0.1.1 | программное рисование и immediate-mode виджеты Windows |
 
 Это версии пакетов, а не номер компилятора. Исходники находятся в отдельном
 [репозитории nibble](https://github.com/H1layd/nibble). Требуемый рекурсивный JSON
@@ -246,6 +246,7 @@ version 0.1.0
 entry lib.bit
 files lib.bit
 license Apache-2.0
+released 2026-12-02
 ```
 
 ```bit

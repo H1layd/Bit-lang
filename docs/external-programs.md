@@ -11,8 +11,9 @@ not external utility processes.
 | `os >> procs` | No utility: operating-system interfaces on macOS, Linux and Windows | Keep the regression test for absence of `ps` and `tasklist`; output is `PID name` lines. |
 | `os >> cpus` | No utility: `sysconf` on macOS/Linux, `GetSystemInfo` on Windows | Keep the regression test for absence of `getconf`. |
 | `bitc asm` | The compiler's platform and architecture are embedded at build time; the working directory comes from an OS API | Keep checking that no external commands are started. |
-| `bitc build` and `bitc run` | Linux uses the own ELF path without helpers; macOS uses Apple as/ld; Windows uses MinGW. BIT_LINKER=system explicitly selects the Linux system fallback. | Native Mach-O/PE writers remain planned. |
-| `bootstrap.sh` | Linux uses a committed ELF seed, shell and file utilities, without as/ld; macOS uses assembly seeds and Apple tools. | Keep the ELF seed reproducible and native self-hosting convergent. |
+| `bitc build`, `bitc run` | Native ELF/Mach-O/PE by default; no external build utilities. `BIT_LINKER=system` explicitly enables platform tools. | [Native backend](native-build.md) |
+| `bootstrap.sh` / `bootstrap.ps1` | Native seeds and byte-identical self-builds; wrapper uses its host shell. No external assembler/linker. | Keep four native seeds reproducible. |
+| `bitc upgrade` | Native downloads, copies, permissions, two self-builds and activation; no tar/sh/chmod. | First-install shell script remains separate. |
 
 `bitc run` intentionally starts the compiled program selected by the user,
 directly without a shell.

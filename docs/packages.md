@@ -92,7 +92,7 @@ are still read as `value >> field`, not `value.field`.
 | `test` | 0.1.1 | tests registered as function values |
 | `web` | 0.1.0 | HTTP request parsing, responses and serving |
 | `proxy` | 0.1.0 | SOCKS5, HTTP CONNECT and forwarding |
-| `ui` | 0.1.0 | software drawing and Windows immediate-mode widgets |
+| `ui` | 0.1.1 | software drawing and Windows immediate-mode widgets |
 
 These are package versions, not the compiler's version number. Source implementations
 live in the separate [nibble repository](https://github.com/H1layd/nibble).
@@ -251,6 +251,7 @@ version 0.1.0
 entry lib.bit
 files lib.bit
 license Apache-2.0
+released 2026-12-02
 ```
 
 ```bit
