@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Validate the native ELF prototype statically; this does not execute Linux code."""
+"""Validate the ELF writer; optionally execute its hello output on native Linux x86-64."""
 import argparse
 import os
+import platform
 from pathlib import Path
 import struct
 import subprocess
@@ -106,7 +107,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, default=ROOT / 'bitc')
     parser.add_argument('--output', type=Path)
+    parser.add_argument("--execute", action="store_true", help="also run hello on native Linux x86-64")
     args = parser.parse_args()
+    if args.execute and (platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64")):
+        parser.error("--execute requires native Linux x86-64")
     compiler = str(args.compiler.resolve())
     with tempfile.TemporaryDirectory(prefix='bit-own-elf-') as name:
         folder = Path(name)
@@ -130,12 +134,22 @@ def main():
         assert not marker.exists()
         count = inspect(target)
         print(f'hello ELF: headers, hash, {count} GOT imports, startup encoding and eager binding passed; no as/ld called')
+        if args.execute:
+            target.chmod(target.stat().st_mode | 0o111)
+            result = subprocess.run([str(target)], env=env, capture_output=True, timeout=30)
+            assert result.returncode == 0, (result.returncode, result.stderr)
+            assert result.stdout == b'test 152 host, number 1\n', result.stdout
+            assert result.stderr == b'', result.stderr
+            assert not marker.exists()
+            print('native Linux hello: expected output and exit 0 passed with tool-only PATH')
         source.write_text('.intel_syntax noprefix\n.text\n.globl main\nmain:\nmov rax, [rip + local_target@GOTPCREL]\nret\nlocal_target:\nret\n')
         target = folder / 'local-got.elf'
         subprocess.run([str(probe), str(source), str(target)], env=env, check=True, stdout=subprocess.PIPE)
         inspect(target)
         assert not marker.exists()
-        print('defined-symbol GOT address passed; Linux execution NOT tested')
+        print('defined-symbol GOT address passed (this fixture is inspected, not executed)')
+        if not args.execute:
+            print('Linux execution skipped; use --execute on native Linux x86-64')
 
 
 if __name__ == '__main__':

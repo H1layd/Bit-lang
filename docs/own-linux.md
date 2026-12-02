@@ -14,8 +14,8 @@ forms fail; there is no fallback to another assembler. `backend/assemble.bit`
 adds sections, symbolic and numeric labels, direct branches with relaxation,
 data directives and ELF relocation records in memory. `backend/elf.bit` is a
 prototype ELF writer with its own `_start`, dynamic tables, hash, eager GOT and
-six-byte PLT entries. It is not connected to `bitc build` yet and has not been
-executed on Linux. The system build path remains unchanged.
+six-byte PLT entries. It is not connected to `bitc build` yet. The custom hello ELF and compiler ELF
+have run on Arch x86-64. The system build path remains unchanged.
 
 On Linux with GNU binutils, run:
 
@@ -43,7 +43,7 @@ align the stack and call `__libc_start_main`. The system path remains the defaul
 until native self-hosting converges. libc replacement and other targets are
 outside this stage.
 
-Next: execute the hello ELF on Arch, connect the writer and executable-file mode
+Next: connect the writer and executable-file mode
 to `BIT_LINKER=own|system`, then run the complete Arch suite and native
 self-hosting, measuring time and file size. System remains the default.
 
@@ -73,9 +73,49 @@ python3 tools/test_own_elf.py --output build/own-hello.elf
 
 The probe builds its writer once using the existing compiler, then runs the writer
 with `as`/`ld` traps. The test checks ELF headers, dynamic dependencies, hash chains,
-GLOB_DAT relocations, local GOT values, startup bytes and PLT targets. This does
-not replace an actual Linux execution test. The probe currently writes raw bytes;
+GLOB_DAT relocations, local GOT values, startup bytes and PLT targets. On Arch,
+add `--execute` to run hello and check its output and exit status; without that
+flag the test remains static. The probe currently writes raw bytes;
 setting executable file mode will be part of the compiler integration.
 
 Encoding reference: [Intel SDM](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
 ELF reference: [gABI dynamic linking](https://gabi.xinuos.com/elf/09-dynamic.html).
+
+## Dependency audit: 2026-12-02
+
+A live Arch Linux x86-64 check established the following:
+
+- The writer produced the same hello ELF with an empty PATH as in the trap-based
+  check. It ran with exit 0 and output `test 152 host, number 1`.
+- The current Linux compiler seed matched GNU as: `.text` was 3,072,501 bytes;
+  all 49,876 relocations matched by type, symbol and addend, ignoring order.
+  Layout, branch and floating-point fixtures also matched.
+- The writer linked the compiler seed into a 4,678,208-byte ELF in one measured
+  18.0-second run. That compiler ran `--version` and emitted Linux assembly.
+- Fourteen documented runtime examples passed through that compiler's `asm`,
+  the custom writer and native execution, with an empty PATH throughout.
+  Coverage included strings, arrays, records, closures,
+  enums, optional values, bytes, recover, files, threads, locks and channels.
+  These are smoke checks, not the complete regression suite or converged self-hosting.
+- The ordinary compiler's `build` failed at the assembler step with an empty PATH.
+  Compiler integration is still missing.
+
+| Part | Dependencies that remain |
+|---|---|
+| Encoding / section assembly / ELF writing | Bit modules; no external tool calls found in these modules |
+| Already-built native writer | Linux loader and libc; observed through its dynamic dependency table |
+| Generated hello ELF | `/lib64/ld-linux-x86-64.so.2`, `libc.so.6`, `libdl.so.2`, `libpthread.so.0` |
+| Current ordinary Linux build | system `as`, `ld`, libc startup objects and libraries |
+| Initial writer compilation | existing compiler and its system build toolchain |
+| Verification scripts / GNU comparison | Python and reference GNU binutils; test dependencies |
+
+Thus the custom byte generation works without assembler/linker executables in
+these checks, but neither the complete build command nor the generated program
+is independent of everything except itself. System libraries remain intentional
+in this first stage. No syscall-only runtime or other executable format was added.
+
+To repeat the live hello test on native Linux x86-64:
+
+```sh
+python3 tools/test_own_elf.py --compiler ./bitc --execute --output build/own-hello.elf
+```
