@@ -110,7 +110,11 @@ fn operand(string raw) {
                     }
                 }
                 if reg >> kind == 1 {
-                    if reg >> width != 64 { do(bad("memory address needs a 64-bit register")); }
+                    if reg >> width != 64 and reg >> width != 32 { do(bad("memory address needs a 32/64-bit register")); }
+                    if reg >> width == 32 {
+                        if (r >> base >= 0 or r >> index >= 0) and r >> special != 3 { do(bad("mixed memory address widths")); }
+                        do(r >> special(3));
+                    } else if r >> special == 3 { do(bad("mixed memory address widths")); }
                     if parts >> sz == 1 and r >> base < 0 { do(r >> base(reg >> reg)); }
                     else {
                         if parts >> sz > 2 or r >> index >= 0 { do(bad("invalid memory index")); }
@@ -134,6 +138,7 @@ fn operand(string raw) {
     return Operand(0, -1, 0, -1, -1, 1, number(s), 0);
 }
 fn rex(mas out, num width, num reg, Operand rm, num special) {
+    if rm >> kind == 2 and rm >> special == 3 { do(emit(out, 103, 1)); }
     num value = 64;
     if width == 64 { do(value >> ch(value + 8)); }
     if reg >= 8 { do(value >> ch(value + 4)); }
@@ -269,6 +274,9 @@ fn encode(string line) {
         if op == "ret" { do(emit(out, 195, 1)); }
         else if op == "nop" { do(emit(out, 144, 1)); }
         else if op == "leave" { do(emit(out, 201, 1)); }
+        else if op == "cwde" { do(emit(out, 152, 1)); }
+        else if op == "cdq" { do(emit(out, 153, 1)); }
+        else if op == "cdqe" { do(emit(out, 72, 1)); do(emit(out, 152, 1)); }
         else if op == "cqo" { do(emit(out, 72, 1)); do(emit(out, 153, 1)); }
         else if op == "syscall" { do(emit(out, 15, 1)); do(emit(out, 5, 1)); }
         else if op == "ud2" { do(emit(out, 15, 1)); do(emit(out, 11, 1)); }
@@ -444,7 +452,7 @@ fn pair(mas out, string op, Operand a, Operand b) {
         if a >> kind != 1 or (a >> width != 32 and a >> width != 64) or b >> kind != 2 { do(bad("invalid lea")); }
         do(rex(out, a >> width, a >> reg, b, 0)); do(emit(out, 141, 1)); do(modrm(out, a >> reg, b)); return;
     }
-    if op == "movzx" or op == "movsxd" {
+    if op == "movzx" or op == "movsx" or op == "movsxd" {
         num w = a >> width; num sw = b >> width;
         if a >> kind != 1 or (b >> kind != 1 and b >> kind != 2) { do(bad("invalid extension operands")); }
         num code = 99;
@@ -453,9 +461,10 @@ fn pair(mas out, string op, Operand a, Operand b) {
         } else {
             if (sw != 8 and sw != 16) or w <= sw { do(bad("invalid movzx widths")); }
             do(code >> ch(182)); if sw == 16 { do(code >> ch(183)); }
+            if op == "movsx" { do(code >> ch(code + 8)); }
         }
         do(prefix(out, w)); do(rex(out, w, a >> reg, b, 0));
-        if op == "movzx" { do(emit(out, 15, 1)); }
+        if op != "movsxd" { do(emit(out, 15, 1)); }
         do(emit(out, code, 1)); do(modrm(out, a >> reg, b)); return;
     }
     num cc = -1;

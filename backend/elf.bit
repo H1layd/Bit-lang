@@ -213,7 +213,11 @@ fn link(string source) {
             else { do(value >> ch(BASE + got_off + index * 8)); }
         }
         do(value >> ch(value + f >> addend));
-        if f >> kind != 1 { do(value >> ch(value - (addresses >> get(n >> section, 0) + n >> offset + f >> delta))); }
+        if f >> kind >= 1000 {
+            asm.Symbol sub=asm.symbol_at(o,f >> kind-1000);
+            if not (sub >> defined) { do(bad("undefined subtrahend {sub >> name}")); }
+            do(value >> ch(value-(addresses >> get(sub >> section,0)+sub >> value)));
+        } else if f >> kind != 1 { do(value >> ch(value - (addresses >> get(n >> section, 0) + n >> offset + f >> delta))); }
         if f >> width == 4 and (value < -2147483648 or value > 2147483647) { do(bad("relocation exceeds signed i32")); }
         do(asm.patch(asm.section_at(o, n >> section) >> data, n >> offset + f >> delta, value, f >> width));
     }

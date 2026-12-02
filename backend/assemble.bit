@@ -162,6 +162,13 @@ fn numeric_target(Object o, string name, num line) {
 }
 fn expression(Object o, string source, num line) {
     string s = source >> replace(" ", "") >> replace("\t", "");
+    num plus = s >> find("+");
+    if plus > 0 {
+        string first = slice(s, 0, plus);
+        if digits(first) or (first >> starts("-") and digits(slice(first, 1, first >> sz))) {
+            return expression(o, slice(s, plus + 1, s >> sz) + "+" + first, line);
+        }
+    }
     num form = 0;
     if s >> find("@GOTPCREL") >= 0 { do(form >> ch(9)); do(s >> ch(s >> replace("@GOTPCREL", ""))); }
     else if s >> find("@PLT") >= 0 { do(form >> ch(4)); do(s >> ch(s >> replace("@PLT", ""))); }
@@ -179,6 +186,10 @@ fn expression(Object o, string source, num line) {
     if end < s >> sz {
         string tail = slice(s, end, s >> sz);
         if tail >> starts("+") { do(tail >> ch(slice(tail, 1, tail >> sz))); }
+        if tail >> starts("-") and not digits(slice(tail, 1, tail >> sz)) and not (tail >> starts("-0x")) {
+            string other = numeric_target(o, slice(tail, 1, tail >> sz), line);
+            return Expression(symbol(o, resolved), 0, 1000 + symbol(o, other));
+        }
         do(addend >> ch(x86.number(tail)));
     }
     return Expression(symbol(o, resolved), addend, form);
@@ -242,7 +253,8 @@ fn instruction(Object o, string source, num sec, num line) {
     if o >> cache >> has(normalized) {
         do(blob >> ch(o >> cache >> get(normalized)));
     } else {
-        do(code >> ch(x86.encode(normalized)));
+        recover { do(code >> ch(x86.encode(normalized))); }
+        else { do(bad(line, term >> error)); }
         do(blob >> ch(Blob(o >> pool >> sz, code >> sz)));
         do(copy(o >> pool, code));
         do(o >> cache >> set(normalized, blob));
@@ -359,8 +371,10 @@ fn directive(Object o, string op, string args, num sec, num line) {
             Expression expr = expression(o, part, line);
             num value = expr >> value;
             if expr >> symbol >= 0 {
-                if width != 8 or expr >> form != 0 { do(bad(line, "only quad absolute symbol data is supported")); }
-                do(o >> fixups >> add(Fixup(id, o >> pool >> sz - start, width, 1, expr >> symbol, value)));
+                num kind = 1;
+                if expr >> form >= 1000 { do(kind >> ch(expr >> form)); }
+                else if width != 8 or expr >> form != 0 { do(bad(line, "only quad absolute symbols or symbol differences are supported")); }
+                do(o >> fixups >> add(Fixup(id, o >> pool >> sz - start, width, kind, expr >> symbol, value)));
                 do(value >> ch(0));
             }
             if width == 8 { do(x86.emit(o >> pool, value, width)); }
@@ -416,7 +430,10 @@ fn parse(string source) {
                     do(bad(line, "unsupported section {section_name}"));
                 }
                 do(sec >> ch(section(o, section_name)));
-            } else if op >> starts(".") { do(directive(o, op, args, sec, line)); }
+            } else if op >> starts(".") {
+                recover { do(directive(o, op, args, sec, line)); }
+                else { do(bad(line, term >> error)); }
+            }
             else { do(instruction(o, text, sec, line)); }
         }
         do(line >> ch(line + 1));
@@ -425,7 +442,7 @@ fn parse(string source) {
 }
 fn local_branch(Object o, Node n) {
     Symbol sym = symbol_at(o, n >> symbol);
-    bool direct = n >> payload == 0 or (n >> payload == 4 and not (sym >> global));
+    bool direct = n >> payload == 0 or n >> payload == 100 or (n >> payload == 4 and not (sym >> global));
     return sym >> defined and (not (sym >> global) or n >> aux != -2) and sym >> section == n >> section and direct;
 }
 fn offsets(Object o) {
@@ -482,11 +499,22 @@ fn relax(Object o) {
         do(changed >> ch(false));
         num id = 0;
         for n in o >> nodes {
-            if n >> kind == 3 and n >> aux != -2 and n >> size > 2 and local_branch(o, n) {
+            if n >> kind == 3 and n >> aux != -2 and n >> size > 2 and n >> payload != 100 and local_branch(o, n) {
                 num disp = short_distance(o, n, id);
                 if x86.fits8(disp) { do(n >> size(2)); do(changed >> ch(true)); }
             }
             do(id >> ch(id + 1));
+        }
+        if not changed {
+            for n in o >> nodes {
+                if n >> kind == 3 and n >> size == 2 and local_branch(o, n) {
+                    num distance = symbol_at(o, n >> symbol) >> value + n >> addend - (n >> offset + 2);
+                    if not x86.fits8(distance) {
+                        num size = 5; if n >> aux >= 0 { do(size >> ch(6)); }
+                        do(n >> size(size) >> payload(100)); do(changed >> ch(true));
+                    }
+                }
+            }
         }
     }
 }
@@ -495,7 +523,7 @@ fn nops(mas out, num size, num line, bool after_instruction) {
     mas codes = ("", "90", "6690", "0f1f00", "0f1f4000", "0f1f440000",
         "660f1f440000", "0f1f8000000000", "0f1f840000000000",
         "660f1f840000000000", "662e0f1f840000000000", "66662e0f1f840000000000");
-    if size > 31 { do(bad(line, "default text alignment above 31 padding bytes is not supported")); }
+    if size > 1048575 { do(bad(line, "text alignment padding exceeds supported size")); }
     num left = size;
     if left > 0 and not after_instruction { do(out >> add(144)); do(left >> ch(left - 1)); }
     while left > 0 {

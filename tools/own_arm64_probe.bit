@@ -1,0 +1,9 @@
+use "../backend/arm64_encode.bit" as arm;
+host {
+    mas commands=term >> args;
+    if commands >> get(0,"")=="--file" { file input=commands >> get(1,""); do(commands >> ch(input >> read >> split("\n") >> keep(it != ""))); }
+    for source in commands {
+        recover { print(arm.encode(source) >> hex(8)); }
+        else { print("ERROR: {source}: {term >> error}"); do(term >> exit(1)); }
+    }
+}

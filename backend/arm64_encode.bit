@@ -1,0 +1,295 @@
+# Fixed-width AArch64 instructions emitted by bitc and its saved runtime.
+use "x86_encode.bit" as x86;
+use "float_bits.bit" as ieee;
+record Reg:
+    num id;
+    num width;
+    num kind;
+    bool sp;
+fn bad(string reason) { do(term >> fail("ARM64 encoder: {reason}")); }
+fn slice(string s,num a,num b) { if b <= a { return ""; } return s >> get(a:b-1); }
+fn number(string text) { string s=text >> trim; if s >> starts("#") { do(s >> ch(slice(s,1,s >> sz))); } return x86.number(s); }
+fn mask(num bits) { if bits==64 { return -1; } num half=1 >> shift_left(bits-1); return (half-1) >> bit_or(half); }
+fn reg(string text) {
+    string s=text >> trim >> lower;
+    if s=="sp" { return Reg(31,64,0,true); } if s=="wsp" { return Reg(31,32,0,true); }
+    if s=="xzr" { return Reg(31,64,0,false); } if s=="wzr" { return Reg(31,32,0,false); }
+    if s >> sz < 2 { do(bad("expected register: {text}")); }
+    string first=s >> get(0); num width=0; num kind=0;
+    if first=="x" { do(width >> ch(64)); } else if first=="w" { do(width >> ch(32)); }
+    else if first=="d" { do(width >> ch(64)); do(kind >> ch(1)); }
+    else if first=="s" { do(width >> ch(32)); do(kind >> ch(1)); }
+    else if first=="q" or first=="v" { do(width >> ch(128)); do(kind >> ch(1)); }
+    else { do(bad("unknown register: {text}")); }
+    string digits=slice(s,1,s >> sz); num dot=digits >> find("."); if dot >= 0 { do(digits >> ch(slice(digits,0,dot))); }
+    num id=digits >> num;
+    if id < 0 or id > 31 or (kind==0 and id==31) { do(bad("register out of range: {text}")); }
+    return Reg(id,width,kind,false);
+}
+fn args(string source) {
+    mas result=(string); string part=""; num depth=0;
+    for c in source >> bytes {
+        if c==91 { do(depth >> ch(depth+1)); } if c==93 { do(depth >> ch(depth-1)); }
+        if c==44 and depth==0 { do(result >> add(part >> trim)); do(part >> ch("")); }
+        else { do(part >> ch(part+(c >> char))); }
+    }
+    if part >> trim != "" { do(result >> add(part >> trim)); } return result;
+}
+fn arg(mas(string) values,num i) { return values >> get(i,""); }
+fn sf(Reg r) { if r >> width==64 { return 2147483648; } if r >> width==32 { return 0; } do(bad("expected W/X register")); return 0; }
+fn condition(string s) {
+    mas names=("eq","ne","cs hs","cc lo","mi","pl","vs","vc","hi","ls","ge","lt","gt","le","al","nv");
+    num i=0; for row in names { if row >> split(" ") >> has(s) { return i; } do(i >> ch(i+1)); }
+    do(bad("unknown condition {s}")); return 0;
+}
+fn signed(num value,num bits) {
+    num limit=1 >> shift_left(bits-1); if value < -limit or value >= limit { do(bad("signed immediate out of range")); }
+    return value >> bit_and(mask(bits));
+}
+fn branch_offset(num value,num bits) { if value%4!=0 { do(bad("branch is not aligned")); } return signed(value/4,bits); }
+fn immediate(num value,num bits) { if value < 0 or value > mask(bits) { do(bad("immediate out of range")); } return value; }
+fn shift(string source,num width) {
+    string s=source >> trim; num n=0; if s=="" { return 0; }
+    num code=0;
+    if s >> starts("lsr") { do(code >> ch(1)); } else if s >> starts("asr") { do(code >> ch(2)); }
+    else if s >> starts("ror") { do(code >> ch(3)); } else if not (s >> starts("lsl")) { do(bad("unsupported shift {s}")); }
+    do(n >> ch(number(slice(s,3,s >> sz)))); if n < 0 or n >= width { do(bad("shift out of range")); }
+    return code*4194304+n*1024;
+}
+fn logical_immediate(num value,num width) {
+    num wanted=value >> bit_and(mask(width)); num size=2;
+    while size <= width {
+        num ones=1;
+        while ones < size {
+            num base=mask(ones); num rotate=0;
+            while rotate < size {
+                num unit=base;
+                if rotate > 0 { do(unit >> ch(((base >> shift_right(rotate)) >> bit_or(base >> shift_left(size-rotate))) >> bit_and(mask(size)))); }
+                num full=0; num pos=0;
+                while pos < width { do(full >> ch(full >> bit_or(unit >> shift_left(pos)))); do(pos >> ch(pos+size)); }
+                if full==wanted {
+                    num n=0; if size==64 { do(n >> ch(1)); }
+                    return n*4194304+rotate*65536+(((-size*2) >> bit_or(ones-1)) >> bit_and(63))*1024;
+                }
+                do(rotate >> ch(rotate+1));
+            }
+            do(ones >> ch(ones+1));
+        }
+        do(size >> ch(size*2));
+    }
+    do(bad("not an encodable logical immediate")); return 0;
+}
+fn wide(string op,Reg d,num value,num amount) {
+    if d >> kind!=0 or d >> sp { do(bad("wide move expects a general register")); }
+    if amount < 0 or amount >= d >> width or amount%16!=0 { do(bad("wide move shift out of range")); }
+    num base=0x52800000; if op=="movn" { do(base >> ch(0x12800000)); } if op=="movk" { do(base >> ch(0x72800000)); }
+    return base+sf(d)+(amount/16)*2097152+immediate(value,16)*32+d >> id;
+}
+fn mov(Reg d,string source) {
+    num first=(source >> bytes) >> get(0,0);
+    if source >> starts("#") or source >> starts("-") or (first>=48 and first<=57) {
+        num value=number(source) >> bit_and(mask(d >> width)); num amount=0;
+        while amount < d >> width {
+            num half=(value >> shift_right(amount)) >> bit_and(65535);
+            if value==(half >> shift_left(amount)) { return wide("movz",d,half,amount); }
+            do(amount >> ch(amount+16));
+        }
+        num inv=value >> bit_xor(mask(d >> width)); do(amount >> ch(0));
+        while amount < d >> width {
+            num half=(inv >> shift_right(amount)) >> bit_and(65535);
+            if inv==(half >> shift_left(amount)) { return wide("movn",d,half,amount); }
+            do(amount >> ch(amount+16));
+        }
+        return 0x32000000+sf(d)+logical_immediate(value,d >> width)+31*32+d >> id;
+    }
+    Reg n=reg(source);
+    if d >> width!=n >> width or d >> kind!=0 or n >> kind!=0 { do(bad("invalid register move")); }
+    if d >> sp or n >> sp { return 0x11000000+sf(d)+n >> id*32+d >> id; }
+    return 0x2a000000+sf(d)+n >> id*65536+31*32+d >> id;
+}
+fn arithmetic(string op,mas(string) values) {
+    Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); string rhs=arg(values,2);
+    bool subtract=op=="sub" or op=="subs"; bool flags=op=="adds" or op=="subs";
+    num base=0x0b000000+sf(d); if subtract { do(base >> ch(base+1073741824)); } if flags { do(base >> ch(base+536870912)); }
+    if d >> width!=n >> width { do(bad("arithmetic widths differ")); }
+    if rhs >> starts("#") {
+        num imm=number(rhs);
+        if imm < 0 { do(imm >> ch(-imm)); do(base >> ch(base >> bit_xor(1073741824))); }
+        num sh=0; string tail=arg(values,3);
+        if tail!="" { if tail!="lsl #12" { do(bad("invalid immediate shift")); } do(sh >> ch(4194304)); }
+        else if imm > 4095 and imm%4096==0 { do(imm >> ch(imm/4096)); do(sh >> ch(4194304)); }
+        return base+100663296+sh+immediate(imm,12)*1024+n >> id*32+d >> id;
+    }
+    Reg m=reg(rhs); string tail=arg(values,3);
+    bool extended=d >> sp or n >> sp or tail >> starts("uxt") or tail >> starts("sxt");
+    if extended {
+        num option=3; num count=0;
+        if m >> width==32 { do(option >> ch(2)); }
+        if tail!="" {
+            string ext=slice(tail,0,4); mas names=("uxtb","uxth","uxtw","uxtx","sxtb","sxth","sxtw","sxtx");
+            do(option >> ch(names >> find(ext))); if option < 0 { do(bad("invalid extension")); }
+            string amount=slice(tail,4,tail >> sz) >> trim; if amount!="" { do(count >> ch(number(amount))); }
+        }
+        if count < 0 or count > 4 { do(bad("extended shift out of range")); }
+        return base+2097152+m >> id*65536+option*8192+count*1024+n >> id*32+d >> id;
+    }
+    if m >> width!=d >> width { do(bad("arithmetic widths differ")); }
+    return base+shift(tail,d >> width)+m >> id*65536+n >> id*32+d >> id;
+}
+fn logic(string op,mas(string) values) {
+    Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); string rhs=arg(values,2);
+    num opc=0; bool invert=false;
+    if op=="orr" or op=="orn" { do(opc >> ch(1)); } if op=="eor" or op=="eon" { do(opc >> ch(2)); } if op=="ands" or op=="bics" { do(opc >> ch(3)); }
+    do(invert >> ch(op=="bic" or op=="orn" or op=="eon" or op=="bics"));
+    if rhs >> starts("#") {
+        if invert { do(bad("inverted immediate logical operation")); }
+        return 0x12000000+sf(d)+opc*536870912+logical_immediate(number(rhs),d >> width)+n >> id*32+d >> id;
+    }
+    Reg m=reg(rhs); num inv=0; if invert { do(inv >> ch(2097152)); }
+    return 0x0a000000+sf(d)+opc*536870912+inv+shift(arg(values,3),d >> width)+m >> id*65536+n >> id*32+d >> id;
+}
+fn memory(string op,mas(string) values) {
+    Reg t=reg(arg(values,0)); num size=t >> width/8; bool load=op >> starts("ld"); bool pair=op=="ldp" or op=="stp";
+    num mem_index=1; if pair { do(mem_index >> ch(2)); }
+    string address=arg(values,mem_index); bool pre=address >> ends("]!"); bool post=values >> sz > mem_index+1;
+    num close=address >> find("]"); if not (address >> starts("[")) or close < 0 { do(bad("invalid memory operand")); }
+    mas fields=args(slice(address,1,close)); Reg n=reg(arg(fields,0));
+    if n >> width!=64 or n >> kind!=0 { do(bad("memory base must be X/SP")); }
+    num offset=0; string index=arg(fields,1); if post { do(index >> ch(arg(values,mem_index+1))); }
+    if pair {
+        Reg t2=reg(arg(values,1)); if t2 >> width!=t >> width or t2 >> kind!=t >> kind { do(bad("pair widths differ")); }
+        num base=0x29000000; if t >> width==64 { do(base >> ch(0xa9000000)); }
+        if t >> kind==1 { do(base >> ch(0x2d000000)); if t >> width==64 { do(base >> ch(0x6d000000)); } if t >> width==128 { do(base >> ch(0xad000000)); } }
+        if load { do(base >> ch(base+4194304)); } if pre { do(base >> ch(base+8388608)); } if post { do(base >> ch(base-8388608)); }
+        if index!="" { do(offset >> ch(number(index))); } if offset%size!=0 { do(bad("unaligned pair offset")); }
+        return base+signed(offset/size,7)*32768+t2 >> id*1024+n >> id*32+t >> id;
+    }
+    num base=0xf9000000;
+    if t >> width==32 { do(base >> ch(0xb9000000)); }
+    if t >> kind==1 {
+        do(base >> ch(0xfd000000)); if t >> width==32 { do(base >> ch(0xbd000000)); } if t >> width==128 { do(base >> ch(0x3d800000)); }
+    }
+    if op=="ldrb" or op=="strb" { do(base >> ch(0x39000000)); do(size >> ch(1)); }
+    if op=="ldrh" or op=="strh" { do(base >> ch(0x79000000)); do(size >> ch(2)); }
+    if op=="ldrsw" { do(base >> ch(0xb9800000)); do(size >> ch(4)); do(load >> ch(false)); }
+    if load { do(base >> ch(base+4194304)); }
+    if index!="" and not (index >> starts("#")) {
+        Reg m=reg(index); string ext=arg(fields,2); num option=3; num scale=0;
+        if m >> width==32 { do(option >> ch(2)); }
+        if ext >> starts("sxtw") { do(option >> ch(6)); } if ext >> starts("sxtx") { do(option >> ch(7)); }
+        num count=0; num hash=ext >> find("#"); if hash>=0 { do(count >> ch(number(slice(ext,hash,ext >> sz)))); }
+        num expected=0; num access=size; while access > 1 { do(expected >> ch(expected+1)); do(access >> ch(access/2)); }
+        if count==expected and hash>=0 { do(scale >> ch(4096)); } else if count!=0 { do(bad("invalid memory index shift")); }
+        return base-16777216+2097152+2048+m >> id*65536+option*8192+scale+n >> id*32+t >> id;
+    }
+    if index!="" { do(offset >> ch(number(index))); }
+    bool unscaled=op=="stur" or op=="ldur" or op=="sturb" or op=="ldurb";
+    if pre or post or unscaled or offset < 0 or offset%size!=0 {
+        num mode=0; if pre { do(mode >> ch(3072)); } if post { do(mode >> ch(1024)); }
+        return base-16777216+signed(offset,9)*4096+mode+n >> id*32+t >> id;
+    }
+    return base+immediate(offset/size,12)*1024+n >> id*32+t >> id;
+}
+fn encode(string instruction) {
+    string line=instruction >> replace("\t"," ") >> trim;
+    while line >> find("  ")>=0 { do(line >> ch(line >> replace("  "," "))); }
+    num space=line >> find(" "); string op=line; string rest="";
+    if space>=0 { do(op >> ch(slice(line,0,space))); do(rest >> ch(slice(line,space+1,line >> sz))); }
+    mas values=args(rest);
+    if op=="nop" { return 0xd503201f; }
+    if op=="ret" { num r=30; if rest!="" { do(r >> ch(reg(rest) >> id)); } return 0xd65f0000+r*32; }
+    if op=="br" or op=="blr" { Reg n=reg(rest); if n >> width!=64 or n >> kind!=0 or n >> sp { do(bad("branch needs an X register")); } num base=0xd61f0000; if op=="blr" { do(base >> ch(0xd63f0000)); } return base+reg(rest) >> id*32; }
+    if op=="b" or op=="bl" {
+        num base=0x14000000; if op=="bl" { do(base >> ch(0x94000000)); }
+        num offset=number(rest); if offset%4!=0 { do(bad("branch is not aligned")); } return base+signed(offset/4,26);
+    }
+    if op >> starts("b.") { num offset=number(rest); return 0x54000000+branch_offset(offset,19)*32+condition(slice(op,2,op >> sz)); }
+    if op=="cbz" or op=="cbnz" { Reg r=reg(arg(values,0)); num base=0x34000000+sf(r); if op=="cbnz" { do(base >> ch(base+16777216)); } return base+branch_offset(number(arg(values,1)),19)*32+r >> id; }
+    if op=="tbz" or op=="tbnz" {
+        Reg r=reg(arg(values,0)); num bit=number(arg(values,1)); if bit<0 or bit>=r >> width { do(bad("bit index out of range")); }
+        num base=0x36000000; if op=="tbnz" { do(base >> ch(base+16777216)); }
+        return base+(bit/32)*2147483648+(bit%32)*524288+branch_offset(number(arg(values,2)),14)*32+r >> id;
+    }
+    if op=="adr" or op=="adrp" {
+        Reg r=reg(arg(values,0)); num offset=number(arg(values,1)); num base=0x10000000;
+        if op=="adrp" { do(base >> ch(0x90000000)); if offset%4096!=0 { do(bad("ADRP immediate is not page aligned")); } do(offset >> ch(offset/4096)); }
+        num bits=signed(offset,21); return base+(bits >> bit_and(3))*536870912+(bits >> shift_right(2))*32+r >> id;
+    }
+    if op=="mov" { return mov(reg(arg(values,0)),arg(values,1)); }
+    if op=="movz" or op=="movk" or op=="movn" { num amount=0; if values >> sz > 2 { do(amount >> ch(number(slice(arg(values,2),3,arg(values,2) >> sz)))); } return wide(op,reg(arg(values,0)),number(arg(values,1)),amount); }
+    if op=="add" or op=="adds" or op=="sub" or op=="subs" { return arithmetic(op,values); }
+    if op=="cmp" or op=="cmn" {
+        Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); }
+        string name="subs"; if op=="cmn" { do(name >> ch("adds")); }
+        mas alias=(zero,arg(values,0),arg(values,1)); if values >> sz > 2 { do(alias >> add(arg(values,2))); } return arithmetic(name,alias);
+    }
+    if op=="neg" or op=="negs" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } string name="sub"; if op=="negs" { do(name >> ch("subs")); } return arithmetic(name,(arg(values,0),zero,arg(values,1))); }
+    if op=="mvn" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } return logic("orn",(arg(values,0),zero,arg(values,1))); }
+    if op=="and" or op=="ands" or op=="orr" or op=="orn" or op=="eor" or op=="eon" or op=="bic" or op=="bics" { return logic(op,values); }
+    if op=="tst" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } return logic("ands",(zero,arg(values,0),arg(values,1))); }
+    if op=="ldr" or op=="str" or op=="ldrb" or op=="strb" or op=="ldrh" or op=="strh" or op=="ldrsw" or op=="ldp" or op=="stp" or op=="stur" or op=="ldur" { return memory(op,values); }
+    if op=="ldar" or op=="stlr" { Reg r=reg(arg(values,0)); string address=arg(values,1); Reg n=reg(slice(address,1,address >> sz-1)); num base=0x889ffc00+sf(r)/2; if op=="ldar" { do(base >> ch(base+4194304)); } return base+n >> id*32+r >> id; }
+    if op=="mul" or op=="msub" or op=="madd" or op=="smulh" or op=="umulh" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); Reg m=reg(arg(values,2)); num a=31; num base=0x1b000000+sf(d);
+        if op=="msub" or op=="madd" { do(a >> ch(reg(arg(values,3)) >> id)); if op=="msub" { do(base >> ch(base+32768)); } }
+        if op=="smulh" { do(base >> ch(0x9b400000)); } if op=="umulh" { do(base >> ch(0x9bc00000)); }
+        return base+m >> id*65536+a*1024+n >> id*32+d >> id;
+    }
+    if op=="sdiv" or op=="udiv" { Reg d=reg(arg(values,0)); num base=0x1ac00800+sf(d); if op=="sdiv" { do(base >> ch(base+1024)); } return base+reg(arg(values,2)) >> id*65536+reg(arg(values,1)) >> id*32+d >> id; }
+    if op=="lsl" or op=="lsr" or op=="asr" or op=="ror" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); string source=arg(values,2); num base=0x1ac02000+sf(d);
+        if source >> starts("#") {
+            num amount=number(source); if amount<0 or amount>=d >> width { do(bad("shift out of range")); }
+            num immr=amount; num imms=d >> width-1; do(base >> ch(0x53000000+sf(d))); if d >> width==64 { do(base >> ch(base+4194304)); }
+            if op=="lsl" { do(immr >> ch((d >> width-amount)%d >> width)); do(imms >> ch(d >> width-1-amount)); }
+            if op=="asr" { do(base >> ch(base-1073741824)); }
+            if op=="ror" { do(bad("immediate ROR is not emitted")); }
+            return base+immr*65536+imms*1024+n >> id*32+d >> id;
+        }
+        if op=="lsr" { do(base >> ch(base+1024)); } if op=="asr" { do(base >> ch(base+2048)); } if op=="ror" { do(base >> ch(base+3072)); }
+        return base+reg(source) >> id*65536+n >> id*32+d >> id;
+    }
+    if op=="sxtw" { return 0x93407c00+reg(arg(values,1)) >> id*32+reg(arg(values,0)) >> id; }
+    if op=="rev16" or op=="rev" or op=="rev32" {
+        Reg d=reg(arg(values,0)); num base=0x5ac00400+sf(d);
+        if op=="rev32" { do(base >> ch(base+1024)); }
+        if op=="rev" { do(base >> ch(base+1024)); if d >> width==64 { do(base >> ch(base+1024)); } }
+        return base+reg(arg(values,1)) >> id*32+d >> id;
+    }
+    if op=="csel" or op=="csinc" or op=="csinv" or op=="csneg" or op=="cset" or op=="csetm" or op=="cinc" {
+        Reg d=reg(arg(values,0)); num n=31; num m=31; num cond=0; num base=0x1a800000+sf(d);
+        if op=="cset" or op=="csetm" { do(cond >> ch(condition(arg(values,1)) >> bit_xor(1))); }
+        else if op=="cinc" { do(n >> ch(reg(arg(values,1)) >> id)); do(m >> ch(n)); do(cond >> ch(condition(arg(values,2)) >> bit_xor(1))); }
+        else { do(n >> ch(reg(arg(values,1)) >> id)); do(m >> ch(reg(arg(values,2)) >> id)); do(cond >> ch(condition(arg(values,3)))); }
+        if op=="csinc" or op=="cset" or op=="cinc" { do(base >> ch(base+1024)); }
+        if op=="csinv" or op=="csetm" or op=="csneg" { do(base >> ch(base+1073741824)); } if op=="csneg" { do(base >> ch(base+1024)); }
+        return base+m*65536+cond*4096+n*32+d >> id;
+    }
+    if op=="ccmp" or op=="ccmn" { Reg n=reg(arg(values,0)); num base=0x3a400000+sf(n); if op=="ccmp" { do(base >> ch(base+1073741824)); } num rhs=0; if arg(values,1) >> starts("#") { do(base >> ch(base+2048)); do(rhs >> ch(immediate(number(arg(values,1)),5))); } else { do(rhs >> ch(reg(arg(values,1)) >> id)); } return base+rhs*65536+condition(arg(values,3))*4096+n >> id*32+immediate(number(arg(values,2)),4); }
+    if op=="movi.2d" or op=="movi" { if number(arg(values,1))!=0 { do(bad("only zero vector immediate is emitted")); } return 0x6f00e400+reg(arg(values,0)) >> id; }
+    if op=="fmov" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1));
+        if d >> width!=n >> width or d >> width>64 or (d >> kind==0 and n >> kind==0) { do(bad("invalid FMOV operands")); }
+        num base=0x1e204000;
+        if d >> width==64 { do(base >> ch(base+4194304)); }
+        if d >> kind==0 { do(base >> ch(0x1e260000+sf(d))); if d >> width==64 { do(base >> ch(base+4194304)); } }
+        else if n >> kind==0 { do(base >> ch(0x1e270000+sf(n))); if n >> width==64 { do(base >> ch(base+4194304)); } }
+        return base+n >> id*32+d >> id;
+    }
+    if op=="fcmp" { Reg n=reg(arg(values,0)); num base=0x1e202000; if n >> width==64 { do(base >> ch(base+4194304)); } if arg(values,1) >> starts("#") { if arg(values,1)!="#0" and arg(values,1)!="#0.0" { do(bad("FCMP immediate must be zero")); } return base+8+n >> id*32; } return base+reg(arg(values,1)) >> id*65536+n >> id*32; }
+    if op=="fadd" or op=="fsub" or op=="fmul" or op=="fdiv" or op=="fmin" or op=="fmax" { Reg d=reg(arg(values,0)); num base=0x1e200800; if d >> width==64 { do(base >> ch(base+4194304)); } if op=="fadd" { do(base >> ch(base+8192)); } if op=="fsub" { do(base >> ch(base+12288)); } if op=="fdiv" { do(base >> ch(base+4096)); } if op=="fmax" { do(base >> ch(base+16384)); } if op=="fmin" { do(base >> ch(base+20480)); } return base+reg(arg(values,2)) >> id*65536+reg(arg(values,1)) >> id*32+d >> id; }
+    if op=="fcvt" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1));
+        if d >> kind!=1 or n >> kind!=1 or d >> width==n >> width { do(bad("FCVT needs different scalar float widths")); }
+        num base=0x1e624000; if d >> width==64 { do(base >> ch(0x1e22c000)); }
+        return base+n >> id*32+d >> id;
+    }
+    if op=="fneg" or op=="fabs" or op=="fsqrt" { Reg d=reg(arg(values,0)); num base=0x1e20c000; if d >> width==64 { do(base >> ch(base+4194304)); } if op=="fneg" { do(base >> ch(base+32768)); } if op=="fsqrt" { do(base >> ch(base+65536)); } return base+reg(arg(values,1)) >> id*32+d >> id; }
+    if op=="scvtf" or op=="ucvtf" or op=="fcvtzs" or op=="fcvtzu" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); num base=0x1e220000;
+        if op=="scvtf" or op=="ucvtf" { do(base >> ch(base+sf(n))); if d >> width==64 { do(base >> ch(base+4194304)); } }
+        else { do(base >> ch(0x1e380000+sf(d))); if n >> width==64 { do(base >> ch(base+4194304)); } }
+        if op=="ucvtf" or op=="fcvtzu" { do(base >> ch(base+65536)); } return base+n >> id*32+d >> id;
+    }
+    do(bad("unsupported instruction: {line}")); return 0;
+}

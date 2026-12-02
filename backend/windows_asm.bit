@@ -1,0 +1,71 @@
+# Normalize only syntax emitted by bitc's Windows runtime; unknown directives fail.
+use "assemble.bit" as asm;
+fn uncomment(string source) {
+    mas data = source >> bytes; bool quoted = false; bool escaped = false;
+    num i = 0;
+    while i < data >> sz {
+        num c = data >> get(i, 0);
+        if escaped { do(escaped >> ch(false)); }
+        else if c == 92 and quoted { do(escaped >> ch(true)); }
+        else if c == 34 { do(quoted >> ch(not quoted)); }
+        else if not quoted and (c == 35 or c == 59 or (c == 47 and data >> get(i + 1, 0) == 47)) { return data >> text(0, i) >> trim; }
+        do(i >> ch(i + 1));
+    }
+    return source >> trim;
+}
+fn normalize(string source) {
+    mas out = (string); bool resource = false;
+    for raw in source >> split("\n") {
+        string line = uncomment(raw);
+        if line >> starts(".section") { do(resource >> ch(asm.rest(line) >> starts(".rsrc") or asm.rest(line) >> starts(".debug"))); }
+        else if line == ".text" or line == ".data" or line == ".bss" { do(resource >> ch(false)); }
+        if not resource and line != "" and not (line >> starts("@feat.00") or line >> starts(".set @feat.00") or line >> starts(".globl @feat.00")) {
+            # Quoted COFF labels are identifiers; quoted data remains untouched.
+            if line >> starts("\"") {
+                num end = line >> find("\":");
+                if end > 0 { do(line >> ch(asm.slice(line, 1, end) + asm.slice(line, end + 1, line >> sz))); }
+            }
+            string name = asm.label(line); string prefix = "";
+            if name != "" { do(prefix >> ch(name + ": ")); do(line >> ch(asm.slice(line, name >> sz + 1, line >> sz) >> trim)); }
+            string op = asm.head(line);
+            if op == ".def" or op == ".scl" or op == ".endef" or op == ".file" or op == ".ident" { }
+            else {
+                bool string_data = op == ".ascii" or op == ".asciz" or op == ".string";
+                if not string_data {
+                    do(line >> ch(line >> replace("\"", "") >> replace("\t", " ")));
+                    while line >> find("  ") >= 0 { do(line >> ch(line >> replace("  ", " "))); }
+                }
+                if op == ".section" {
+                    string section = asm.rest(line) >> split(",") >> get(0, "");
+                    if section >> starts(".rdata") { do(line >> ch(".section .rodata")); }
+                    else { do(line >> ch(".section " + section)); }
+                } else if op == ".lcomm" { do(line >> ch(".comm " + asm.rest(line))); }
+                else if not string_data and not (op >> starts(".")) and line != "" {
+                    string operands = asm.rest(line);
+                    if (op == "call" or op == "jmp") and operands >> starts("[") and operands >> ends("]]" ) {
+                        do(line >> ch(op + " " + asm.slice(operands, 1, operands >> sz - 1)));
+                    }
+                    # GCC Intel symbol[rip] -> [rip + symbol].
+                    num open = line >> find("[");
+                    if open >= 0 {
+                        num start = open;
+                        while start > 0 {
+                            string c = line >> get(start - 1);
+                            if c == " " or c == "," { break; }
+                            do(start >> ch(start - 1));
+                        }
+                        if start < open {
+                            num close = line >> find("]");
+                            string body = asm.slice(line, open + 1, close);
+                            string symbol = asm.slice(line, start, open);
+                            do(line >> ch(asm.slice(line, 0, start) + "[" + body + "+" + symbol + "]" + asm.slice(line, close + 1, line >> sz)));
+                        }
+                    }
+                    do(line >> ch(line >> replace("XMMWORD PTR", "xmmword ptr") >> replace("QWORD PTR", "qword ptr") >> replace("DWORD PTR", "dword ptr") >> replace("WORD PTR", "word ptr") >> replace("BYTE PTR", "byte ptr")));
+                }
+                do(out >> add(prefix + line));
+            }
+        }
+    }
+    return out >> join("\n") + "\n";
+}

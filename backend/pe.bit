@@ -1,0 +1,209 @@
+# Windows PE32+ writer. System DLL imports, no MinGW, compiler or linker process.
+use "elf.bit" as ownelf;
+use "windows_asm.bit" as winasm;
+use "windows_imports.bit" as winimports;
+num IMAGE_BASE = 5368709120;
+record PeSection:
+    string name;
+    mas(num) data;
+    num size;
+    num rva;
+    num raw;
+    num flags;
+fn bad(string reason) { do(term >> fail("PE writer: {reason}")); }
+fn section_at(mas(PeSection) sections, num i) {
+    if i >= 0 and i < sections >> sz { return sections >> get(i); }
+    do(bad("invalid image section")); return PeSection("", (num), 0, 0, 0, 0);
+}
+fn manifest(num rva) {
+    string xml = r'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1"><application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings></application></assembly>';
+    mas out = (num); do(ownelf.reserve(out, 88));
+    do(ownelf.put(out, 14, 1, 2)); do(ownelf.put(out, 16, 24, 4)); do(ownelf.put(out, 20, 2147483672, 4));
+    do(ownelf.put(out, 38, 1, 2)); do(ownelf.put(out, 40, 1, 4)); do(ownelf.put(out, 44, 2147483696, 4));
+    do(ownelf.put(out, 62, 1, 2)); do(ownelf.put(out, 64, 1033, 4)); do(ownelf.put(out, 68, 72, 4));
+    do(ownelf.put(out, 72, rva + 88, 4)); do(ownelf.put(out, 76, xml >> bytes >> sz, 4));
+    for c in xml >> bytes { do(out >> add(c)); }
+    return out;
+}
+fn startup() {
+    mas lines = (".text", ".globl _bit_pe_start", "_bit_pe_start:",
+        "sub rsp, 40", "mov ecx, 1", "call _configure_narrow_argv", "call _initialize_narrow_environment",
+        "call __p___argc", "mov ebx, [rax]", "call __p___argv", "mov rdx, [rax]", "mov ecx, ebx",
+        "call main", "mov ecx, eax", "call exit", "ud2",
+        "atexit:", "jmp _crt_atexit", "time:", "jmp _time64",
+        # UCRT exports the common engines; printf/snprintf are normally static wrappers.
+        "printf:", "mov [rsp+16], rdx", "mov [rsp+24], r8", "mov [rsp+32], r9",
+        "push rbx", "push rsi", "sub rsp, 56", "mov rbx, rcx", "lea rsi, [rsp+88]",
+        "mov ecx, 1", "call __acrt_iob_func", "mov rdx, rax", "xor ecx, ecx", "mov r8, rbx", "xor r9d, r9d",
+        "mov [rsp+32], rsi", "call __stdio_common_vfprintf", "add rsp, 56", "pop rsi", "pop rbx", "ret",
+        "snprintf:", "mov [rsp+32], r9", "lea r11, [rsp+32]", "mov r10, r8", "mov rax, rcx",
+        "sub rsp, 56", "mov r8, rdx", "mov rdx, rax", "mov r9, r10", "mov ecx, 2",
+        "mov qword ptr [rsp+32], 0", "mov [rsp+40], r11", "call __stdio_common_vsprintf", "add rsp, 56", "ret",
+        # Keep Win32 standard handles synchronized for non-CRT children (.NET, etc.).
+        "_dup2:", "push rbx", "push rsi", "sub rsp, 40", "mov ebx, edx", "call qword ptr [rip+__imp__dup2]",
+        "mov esi, eax", "test eax, eax", "jnz .Lpe_dup_done", "cmp ebx, 2", "ja .Lpe_dup_done",
+        "mov ecx, ebx", "call _get_osfhandle", "mov rdx, rax", "mov ecx, -10", "sub ecx, ebx", "call SetStdHandle",
+        ".Lpe_dup_done:", "mov eax, esi", "add rsp, 40", "pop rsi", "pop rbx", "ret",
+        "mkstemp:", "push rbx", "push rsi", "push rdi", "push r12", "sub rsp, 56",
+        "mov rbx, rcx", "call strlen", "cmp rax, 6", "jb .Lpe_temp_invalid", "lea rsi, [rbx+rax-6]", "mov r12d, 128",
+        ".Lpe_temp_retry:", "xor ecx, ecx", "lea rdx, [rsp+40]", "mov r8d, 6", "mov r9d, 2", "call BCryptGenRandom",
+        "test eax, eax", "js .Lpe_temp_invalid", "xor edi, edi", ".Lpe_temp_chars:",
+        "movzx eax, byte ptr [rsp+rdi+40]", "and eax, 63", "lea rcx, [rip+.Lpe_alphabet]", "mov al, [rcx+rax]", "mov [rsi+rdi], al",
+        "inc edi", "cmp edi, 6", "jb .Lpe_temp_chars", "mov rcx, rbx", "mov edx, 34050", "mov r8d, 384", "call _open",
+        "cmp eax, -1", "jne .Lpe_temp_done", "call _errno", "cmp dword ptr [rax], 17", "jne .Lpe_temp_failed",
+        "dec r12d", "jnz .Lpe_temp_retry", ".Lpe_temp_failed:", "mov eax, -1", "jmp .Lpe_temp_done",
+        ".Lpe_temp_invalid:", "call _errno", "mov dword ptr [rax], 22", "mov eax, -1",
+        ".Lpe_temp_done:", "add rsp, 56", "pop r12", "pop rdi", "pop rsi", "pop rbx", "ret",
+        ".section .rodata", r'.Lpe_alphabet: .ascii "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-"');
+    return lines >> join("\n") + "\n";
+}
+fn directory(mas out, num index, num rva, num size) {
+    do(ownelf.put(out, 128 + 24 + 112 + index * 8, rva, 4));
+    do(ownelf.put(out, 128 + 24 + 116 + index * 8, size, 4));
+}
+fn link(string source) {
+    asm.Object o = asm.assemble(startup() + winasm.normalize(source));
+    if not (o >> ids >> has("main")) { do(bad("missing main")); }
+    mas imports = (string); map import_ids = (num); mas dlls = (string);
+    for f in o >> fixups {
+        asm.Symbol sym = asm.symbol_at(o, f >> symbol);
+        if not (sym >> defined) {
+            string name = sym >> name;
+            if name >> starts("__imp_") { do(name >> ch(asm.slice(name, 6, name >> sz))); }
+            if not (import_ids >> has(name)) {
+                do(import_ids >> set(name, imports >> sz)); do(imports >> add(name));
+                string dll = winimports.dll(name);
+                if not (dlls >> has(dll)) { do(dlls >> add(dll)); }
+            }
+        }
+    }
+    mas sections = (PeSection); mas addresses = (num); mas image_ids = (num);
+    num cursor = 4096; num text_id = -1; num id = 0;
+    for sec in o >> sections {
+        string name = sec >> name; num flags = 1073741888;
+        if name == ".text" { do(flags >> ch(1610612768)); do(text_id >> ch(id)); }
+        else if name == ".data" { do(flags >> ch(3221225536)); }
+        else if name == ".bss" { do(flags >> ch(3221225600)); }
+        else if not (name >> starts(".rodata")) { do(bad("unsupported image section {name}")); }
+        num size = sec >> size;
+        if name == ".text" { do(size >> ch(size + imports >> sz * 6)); }
+        mas data = (num); for c in sec >> data { do(data >> add(c)); }
+        if name != ".bss" { do(ownelf.reserve(data, size)); }
+        if name >> starts(".rodata") { do(name >> ch(".rdata")); }
+        do(addresses >> add(cursor)); do(image_ids >> add(sections >> sz));
+        do(sections >> add(PeSection(name, data, size, cursor, 0, flags)));
+        do(cursor >> ch(ownelf.align(cursor + size, 4096))); do(id >> ch(id + 1));
+    }
+    if text_id < 0 { do(bad("missing text section")); }
+    num import_rva = cursor; mas idata = (num); map slots = (num);
+    do(ownelf.reserve(idata, (dlls >> sz + 1) * 20));
+    num d = 0;
+    for dll in dlls {
+        mas names = (string); for name in imports { if winimports.dll(name) == dll { do(names >> add(name)); } }
+        num filename = ownelf.append_string(idata, dll);
+        num ilt = ownelf.align(idata >> sz, 8); do(ownelf.reserve(idata, ilt + (names >> sz + 1) * 8));
+        num iat = idata >> sz; do(ownelf.reserve(idata, iat + (names >> sz + 1) * 8));
+        num i = 0;
+        for name in names {
+            num hint = ownelf.align(idata >> sz, 2); do(ownelf.reserve(idata, hint + 2));
+            do(ownelf.append_string(idata, name));
+            do(ownelf.put(idata, ilt + i * 8, import_rva + hint, 8));
+            do(ownelf.put(idata, iat + i * 8, import_rva + hint, 8));
+            do(slots >> set(name, import_rva + iat + i * 8)); do(i >> ch(i + 1));
+        }
+        do(ownelf.put(idata, d * 20, import_rva + ilt, 4));
+        do(ownelf.put(idata, d * 20 + 12, import_rva + filename, 4));
+        do(ownelf.put(idata, d * 20 + 16, import_rva + iat, 4));
+        do(d >> ch(d + 1));
+    }
+    do(sections >> add(PeSection(".idata", idata, idata >> sz, import_rva, 0, 3221225536)));
+    do(cursor >> ch(ownelf.align(import_rva + idata >> sz, 4096)));
+    num resource_rva = cursor; mas resources = manifest(resource_rva);
+    do(sections >> add(PeSection(".rsrc", resources, resources >> sz, cursor, 0, 1073741888)));
+    do(cursor >> ch(ownelf.align(cursor + resources >> sz, 4096)));
+    # Six-byte import thunks also support taking an imported function's address.
+    PeSection text = section_at(sections, image_ids >> get(text_id, 0));
+    num stub_offset = asm.section_at(o, text_id) >> size;
+    num i = 0;
+    for name in imports {
+        num offset = stub_offset + i * 6;
+        do(ownelf.put(text >> data, offset, 255, 1)); do(ownelf.put(text >> data, offset + 1, 37, 1));
+        do(ownelf.put(text >> data, offset + 2, slots >> get(name) - (text >> rva + offset + 6), 4));
+        do(i >> ch(i + 1));
+    }
+    mas relocations = (num);
+    for f in o >> fixups {
+        asm.Node n = asm.node_at(o, f >> node); asm.Symbol sym = asm.symbol_at(o, f >> symbol);
+        num place = addresses >> get(n >> section, 0) + n >> offset + f >> delta;
+        num value = 0;
+        if sym >> defined { do(value >> ch(addresses >> get(sym >> section, 0) + sym >> value)); }
+        else {
+            string name = sym >> name;
+            if name >> starts("__imp_") { do(value >> ch(slots >> get(asm.slice(name, 6, name >> sz)))); }
+            else { do(value >> ch(text >> rva + stub_offset + import_ids >> get(name) * 6)); }
+        }
+        do(value >> ch(value + f >> addend));
+        if f >> kind >= 1000 {
+            asm.Symbol sub = asm.symbol_at(o, f >> kind - 1000);
+            if not (sub >> defined) { do(bad("undefined subtraction symbol")); }
+            do(value >> ch(value - (addresses >> get(sub >> section, 0) + sub >> value)));
+        } else if f >> kind == 1 {
+            do(value >> ch(value + IMAGE_BASE)); do(relocations >> add(place));
+        } else { do(value >> ch(value - place)); }
+        if f >> width == 4 and (value < -2147483648 or value > 2147483647) { do(bad("relative address exceeds i32")); }
+        do(asm.patch(section_at(sections, image_ids >> get(n >> section, 0)) >> data, n >> offset + f >> delta, value, f >> width));
+    }
+    do(relocations >> sort); mas reloc = (num); num pos = 0;
+    while pos < relocations >> sz {
+        num page = relocations >> get(pos, 0) / 4096 * 4096; num start = reloc >> sz;
+        do(ownelf.reserve(reloc, start + 8)); do(ownelf.put(reloc, start, page, 4));
+        while pos < relocations >> sz and relocations >> get(pos, 0) / 4096 * 4096 == page {
+            do(ownelf.put(reloc, reloc >> sz, 40960 + relocations >> get(pos, 0) % 4096, 2)); do(pos >> ch(pos + 1));
+        }
+        do(ownelf.reserve(reloc, ownelf.align(reloc >> sz, 4))); do(ownelf.put(reloc, start + 4, reloc >> sz - start, 4));
+    }
+    if reloc >> sz == 0 { do(ownelf.reserve(reloc, 12)); do(ownelf.put(reloc, 4, 12, 4)); }
+    num reloc_rva = cursor;
+    do(sections >> add(PeSection(".reloc", reloc, reloc >> sz, cursor, 0, 1107296320)));
+    num image_size = ownelf.align(cursor + reloc >> sz, 4096);
+    num headers = ownelf.align(128 + 24 + 240 + sections >> sz * 40, 512);
+    mas out = (num); do(ownelf.reserve(out, headers)); num raw = headers;
+    num code_size = 0; num initialized = 0; num uninitialized = 0;
+    for sec in sections {
+        if sec >> name == ".bss" { do(uninitialized >> ch(uninitialized + sec >> size)); }
+        else {
+            do(sec >> raw(raw)); do(ownelf.copy(out, raw, sec >> data));
+            num size = ownelf.align(sec >> data >> sz, 512); do(raw >> ch(raw + size));
+            if sec >> name == ".text" { do(code_size >> ch(code_size + size)); }
+            else { do(initialized >> ch(initialized + size)); }
+        }
+    }
+    do(ownelf.reserve(out, raw));
+    do(ownelf.put(out, 0, 23117, 2)); do(ownelf.put(out, 60, 128, 4)); do(ownelf.put(out, 128, 17744, 4));
+    do(ownelf.put(out, 132, 34404, 2)); do(ownelf.put(out, 134, sections >> sz, 2));
+    do(ownelf.put(out, 148, 240, 2)); do(ownelf.put(out, 150, 34, 2));
+    num opt = 152;
+    do(ownelf.put(out, opt, 523, 2)); do(ownelf.put(out, opt + 2, 1, 1));
+    do(ownelf.put(out, opt + 4, code_size, 4)); do(ownelf.put(out, opt + 8, initialized, 4)); do(ownelf.put(out, opt + 12, uninitialized, 4));
+    asm.Symbol entry = asm.symbol_at(o, o >> ids >> get("_bit_pe_start"));
+    do(ownelf.put(out, opt + 16, addresses >> get(entry >> section, 0) + entry >> value, 4));
+    do(ownelf.put(out, opt + 20, text >> rva, 4)); do(ownelf.put(out, opt + 24, IMAGE_BASE, 8));
+    do(ownelf.put(out, opt + 32, 4096, 4)); do(ownelf.put(out, opt + 36, 512, 4));
+    do(ownelf.put(out, opt + 40, 6, 2)); do(ownelf.put(out, opt + 48, 6, 2));
+    do(ownelf.put(out, opt + 56, image_size, 4)); do(ownelf.put(out, opt + 60, headers, 4));
+    do(ownelf.put(out, opt + 68, 3, 2)); do(ownelf.put(out, opt + 70, 33120, 2));
+    do(ownelf.put(out, opt + 72, 1048576, 8)); do(ownelf.put(out, opt + 80, 4096, 8));
+    do(ownelf.put(out, opt + 88, 1048576, 8)); do(ownelf.put(out, opt + 96, 4096, 8)); do(ownelf.put(out, opt + 108, 16, 4));
+    do(directory(out, 1, import_rva, (dlls >> sz + 1) * 20)); do(directory(out, 2, resource_rva, resources >> sz)); if reloc >> sz > 0 { do(directory(out, 5, reloc_rva, reloc >> sz)); }
+    do(i >> ch(0));
+    for sec in sections {
+        num at = 392 + i * 40; num j = 0;
+        for c in sec >> name >> bytes { if j < 8 { do(ownelf.put(out, at + j, c, 1)); } do(j >> ch(j + 1)); }
+        do(ownelf.put(out, at + 8, sec >> size, 4)); do(ownelf.put(out, at + 12, sec >> rva, 4));
+        if sec >> name != ".bss" { do(ownelf.put(out, at + 16, ownelf.align(sec >> data >> sz, 512), 4)); do(ownelf.put(out, at + 20, sec >> raw, 4)); }
+        do(ownelf.put(out, at + 36, sec >> flags, 4)); do(i >> ch(i + 1));
+    }
+    bytes result = mem >> take(out >> sz); do(i >> ch(0));
+    for c in out { if i >= 0 and i < result >> sz { do(result >> set(i, c)); } do(i >> ch(i + 1)); }
+    return result;
+}

@@ -1,0 +1,96 @@
+# Assemble ARM64 through the shared section/layout engine; encode instructions in bit.
+use "assemble.bit" as asm;
+use "arm64_encode.bit" as arm;
+use "macos_asm.bit" as macasm;
+record Relocation:
+    num kind;
+    string target;
+fn word(mas(num) data,num offset) {
+    num value=0; num i=0;
+    while i<4 { do(value >> ch(value >> bit_or((data >> get(offset+i,0)) >> shift_left(i*8)))); do(i >> ch(i+1)); }
+    return value;
+}
+fn assemble(string source) {
+    string normalized=macasm.normalize(source,true);
+    mas lines=(string); map relocs=(Relocation); map cache=(num); num line_number=1;
+    for raw in normalized >> split("\n") {
+        string text=raw >> trim; string prefix=""; string name=asm.label(text);
+        while name!="" { do(prefix >> ch(prefix+name+": ")); do(text >> ch(asm.slice(text,name >> sz+1,text >> sz) >> trim)); do(name >> ch(asm.label(text))); }
+        string op=asm.head(text);
+        if text!="" and not (op >> starts(".")) {
+            mas values=arm.args(asm.rest(text)); num kind=0; string target="";
+            if op=="b" or op=="bl" or op >> starts("b.") {
+                do(kind >> ch(101)); if op >> starts("b.") { do(kind >> ch(102)); }
+                do(target >> ch(asm.rest(text))); do(text >> ch(op+" #0"));
+            } else if op=="cbz" or op=="cbnz" {
+                do(kind >> ch(102)); do(target >> ch(arm.arg(values,1))); do(text >> ch(op+" "+arm.arg(values,0)+", #0"));
+            } else if op=="tbz" or op=="tbnz" {
+                do(kind >> ch(103)); do(target >> ch(arm.arg(values,2))); do(text >> ch(op+" "+arm.arg(values,0)+", "+arm.arg(values,1)+", #0"));
+            } else if op=="adr" or op=="adrp" {
+                do(kind >> ch(104)); if op=="adrp" { do(kind >> ch(105)); }
+                do(target >> ch(arm.arg(values,1)));
+                if target >> find("@GOTPAGE")>=0 { do(kind >> ch(107)); }
+                do(target >> ch(target >> replace("@GOTPAGE","") >> replace("@PAGE","")));
+                do(text >> ch(op+" "+arm.arg(values,0)+", #0"));
+            } else {
+                string tag="@PAGEOFF"; num at=text >> find(tag); do(kind >> ch(106));
+                if text >> find("@GOTPAGEOFF")>=0 { do(tag >> ch("@GOTPAGEOFF")); do(at >> ch(text >> find(tag))); do(kind >> ch(108)); }
+                if at>=0 {
+                    num start=at;
+                    while start>0 {
+                        string c=text >> get(start-1); if c==" " or c=="\t" or c=="," or c=="[" { break; } do(start >> ch(start-1));
+                    }
+                    num end=at+tag >> sz;
+                    while end<text >> sz {
+                        string c=text >> get(end); if c==" " or c=="\t" or c=="," or c=="]" { break; } do(end >> ch(end+1));
+                    }
+                    string symbol=asm.slice(text,start,end); do(target >> ch(symbol >> replace(tag,""))); do(text >> ch(text >> replace(symbol,"#0")));
+                } else { do(kind >> ch(0)); }
+            }
+            num code=0;
+            if cache >> has(text) { do(code >> ch(cache >> get(text))); }
+            else {
+                recover { do(code >> ch(arm.encode(text))); }
+                else { do(asm.bad(line_number,term >> error)); }
+                do(cache >> set(text,code));
+            }
+            if kind!=0 { do(relocs >> set("{line_number}",Relocation(kind,target))); }
+            do(lines >> add(prefix+".long {code}"));
+        } else { do(lines >> add(prefix+text)); }
+        do(line_number >> ch(line_number+1));
+    }
+    asm.Object o=asm.assemble(lines >> join("\n")+"\n"); num id=0;
+    for n in o >> nodes {
+        if n >> kind==0 and relocs >> has("{n >> line}") {
+            Relocation r=relocs >> get("{n >> line}"); asm.Expression expr=asm.expression(o,r >> target,n >> line);
+            if expr >> symbol < 0 { do(asm.bad(n >> line,"expected relocation symbol")); }
+            do(o >> fixups >> add(asm.Fixup(id,0,4,r >> kind,expr >> symbol,expr >> value)));
+        }
+        if n >> kind==1 and asm.section_at(o,n >> section) >> name==".text" {
+            if n >> size%4!=0 { do(asm.bad(n >> line,"ARM64 text alignment is not a multiple of four")); }
+            num offset=0; while offset<n >> size { do(asm.patch(asm.section_at(o,n >> section) >> data,n >> offset+offset,0xd503201f,4)); do(offset >> ch(offset+4)); }
+        }
+        do(id >> ch(id+1));
+    }
+    return o;
+}
+fn patch(num word,num kind,num target,num place) {
+    num delta=target-place;
+    if kind==101 { if delta%4!=0 { do(arm.bad("branch target is not aligned")); } return word >> bit_or(arm.signed(delta/4,26)); }
+    if kind==102 { return word >> bit_or(arm.signed(delta/4,19)*32); }
+    if kind==103 { return word >> bit_or(arm.signed(delta/4,14)*32); }
+    if kind==104 or kind==105 or kind==107 {
+        if kind!=104 { do(delta >> ch(target/4096-place/4096)); }
+        num bits=arm.signed(delta,21); return word >> bit_or((bits >> bit_and(3))*536870912) >> bit_or((bits >> shift_right(2))*32);
+    }
+    if kind==106 or kind==108 {
+        num scale=1;
+        if (word >> bit_and(0x3b000000))==0x39000000 {
+            do(scale >> ch(1 >> shift_left((word >> shift_right(30)) >> bit_and(3))));
+            if (word >> bit_and(0x04800000))==0x04800000 and scale==1 { do(scale >> ch(16)); }
+        }
+        num offset=target%4096; if offset%scale!=0 { do(arm.bad("page offset is not aligned")); }
+        return word >> bit_or((offset/scale)*1024);
+    }
+    do(arm.bad("unknown relocation kind")); return 0;
+}

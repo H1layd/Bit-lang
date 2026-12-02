@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def cases():
-    result = ['ret', 'nop', 'leave', 'cqo', 'syscall', 'ud2']
+    result = ['ret', 'nop', 'leave', 'cqo', 'syscall', 'ud2', 'cwde', 'cdqe', 'cdq', 'lea r13d, [eax + 1]', 'movsx eax, di', 'movsx rax, byte ptr [eax]', 'mov eax, [r8d + r9d*4 + 8]']
     groups = [
         ('rax rcx rsp rbp r8 r12 r15'.split(), 64),
         ('eax ecx esp ebp r8d r12d r15d'.split(), 32),
@@ -126,7 +126,7 @@ def main():
         print(f'emitted instructions: {len(extra)} distinct non-branches; '
               f'{len(branches)} distinct branches deferred')
     rejected = ['mov ah, r8b', 'mov rax, eax', 'mov [rax], [rcx]',
-                'mov [rax], 1', 'mov rax, [eax]', 'mov rax, [rax*3]',
+                'mov [rax], 1', 'mov rax, [eax + rcx]', 'mov rax, [rax*3]',
                 'mov rax, [rax + rsp*2]', 'add rax, 2147483648',
                 'mov al, 256', 'push eax', 'movabs eax, 1', 'unknown rax, rbx',
                 'mov xmm0, [rax]', 'mov rax, xmm0', 'movdqu xmm0, eax',

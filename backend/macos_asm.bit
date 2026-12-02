@@ -1,0 +1,44 @@
+use "assemble.bit" as asm;
+use "windows_asm.bit" as winasm;
+fn uncomment(string source, bool arm) {
+    if not arm { return winasm.uncomment(source); }
+    mas data = source >> bytes; bool quoted=false; bool escaped=false; num i=0;
+    while i < data >> sz {
+        num c=data >> get(i,0);
+        if escaped { do(escaped >> ch(false)); }
+        else if c==92 and quoted { do(escaped >> ch(true)); }
+        else if c==34 { do(quoted >> ch(not quoted)); }
+        else if not quoted and (c==59 or (c==47 and data >> get(i+1,0)==47)) { return data >> text(0,i) >> trim; }
+        do(i >> ch(i+1));
+    }
+    return source >> trim;
+}
+fn normalize(string source, bool arm) {
+    mas lines=(string);
+    for raw in source >> split("\n") {
+        string line=uncomment(raw,arm);
+        if line >> starts("\"") {
+            num end=line >> find("\":");
+            if end > 0 { do(line >> ch(asm.slice(line,1,end)+asm.slice(line,end+1,line >> sz))); }
+        }
+        string name=asm.label(line); string body=line;
+        if name != "" { do(body >> ch(asm.slice(line,name >> sz+1,line >> sz) >> trim)); }
+        string op=asm.head(body);
+        if op != ".ascii" and op != ".asciz" and op != ".string" { do(line >> ch(line >> replace("\"",""))); }
+
+        if op==".section" {
+            mas parts=asm.rest(line) >> split(","); string segment=parts >> get(0,"") >> trim; string section=parts >> get(1,"") >> trim;
+            if segment=="__TEXT" and section=="__text" { do(line >> ch(".text")); }
+            else if segment=="__DATA" and section=="__bss" { do(line >> ch(".bss")); }
+            else if segment=="__DATA" { do(line >> ch(".data")); }
+            else if segment=="__TEXT" { do(line >> ch(".section .rodata." + section)); }
+            else { do(term >> fail("Mach-O: unsupported section {segment},{section}")); }
+        } else if op==".zerofill" {
+            mas parts=asm.rest(line) >> split(",");
+            num alignment=1 >> shift_left(parts >> get(4,"0") >> trim >> num);
+            do(line >> ch(".comm " + (parts >> get(2,"") >> trim) + "," + (parts >> get(3,"") >> trim) + ",{alignment}"));
+        } else if op==".loh" or op==".subsections_via_symbols" or op==".build_version" or op==".macosx_version_min" or op==".private_extern" or op==".no_dead_strip" { do(line >> ch("")); }
+        do(lines >> add(line));
+    }
+    return lines >> join("\n") + "\n";
+}

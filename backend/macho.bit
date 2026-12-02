@@ -1,0 +1,240 @@
+# Native Mach-O writer. dyld/libSystem imports and an in-process ad-hoc signature.
+use "elf.bit" as ownelf;
+use "macos_asm.bit" as macasm;
+use "sha256.bit" as sha;
+use "arm64_assemble.bit" as armasm;
+num BASE = 4294967296;
+num PAGE = 16384;
+record MachSection:
+    string name;
+    string segment;
+    mas(num) data;
+    num size;
+    num address;
+    num offset;
+    num flags;
+    num alignment;
+record MachSegment:
+    string name;
+    num address;
+    num size;
+    num offset;
+    num filesz;
+    num prot;
+    mas(MachSection) sections;
+fn bad(string reason) { do(term >> fail("Mach-O writer: {reason}")); }
+fn get(mas(MachSection) sections, num i) {
+    if i >= 0 and i < sections >> sz { return sections >> get(i); }
+    do(bad("invalid section")); return MachSection("", "", (num), 0, 0, 0, 0, 0);
+}
+fn fixed(mas out, num at, string value, num width) {
+    num i=0; for c in value >> bytes { if i < width { do(ownelf.put(out,at+i,c,1)); } do(i >> ch(i+1)); }
+}
+fn uleb(mas out, num value) {
+    if value < 0 { do(bad("negative ULEB value")); }
+    num n=value;
+    while n >= 128 { do(out >> add((n >> bit_and(127)) + 128)); do(n >> ch(n >> shift_right(7))); }
+    do(out >> add(n));
+}
+fn rebase(mas stream, num segment, num offset) { do(stream >> add(17) >> add(32+segment)); do(uleb(stream,offset)); do(stream >> add(81)); }
+fn bind(mas stream, string name, num offset) {
+    do(stream >> add(17) >> add(64)); for c in name >> bytes { do(stream >> add(c)); }
+    do(stream >> add(0) >> add(81) >> add(114)); do(uleb(stream,offset)); do(stream >> add(144));
+}
+fn big(mas out, num at, num value, num size) {
+    num i=0; while i < size { do(ownelf.put(out,at+i,(value >> shift_right((size-i-1)*8)) >> bit_and(255),1)); do(i >> ch(i+1)); }
+}
+fn signature_size(num limit) { return 20 + 88 + 4 + ((limit+4095)/4096)*32; }
+fn sign(mas out, num offset, num text_size) {
+    num slots=(offset+4095)/4096; num cdlen=88+4+slots*32; mas sig=(num);
+    do(ownelf.reserve(sig,20+cdlen));
+    do(big(sig,0,0xfade0cc0,4)); do(big(sig,4,20+cdlen,4)); do(big(sig,8,1,4));
+    do(big(sig,12,0,4)); do(big(sig,16,20,4)); num cd=20;
+    do(big(sig,cd,0xfade0c02,4)); do(big(sig,cd+4,cdlen,4)); do(big(sig,cd+8,0x20400,4)); do(big(sig,cd+12,2,4));
+    do(big(sig,cd+16,92,4)); do(big(sig,cd+20,88,4)); do(big(sig,cd+28,slots,4)); do(big(sig,cd+32,offset,4));
+    do(ownelf.put(sig,cd+36,32,1)); do(ownelf.put(sig,cd+37,2,1)); do(ownelf.put(sig,cd+39,12,1));
+    do(big(sig,cd+72,text_size,8)); do(big(sig,cd+80,1,8)); do(fixed(sig,cd+88,"bit",4));
+    num i=0;
+    while i < slots {
+        num count=4096; if offset-i*4096 < count { do(count >> ch(offset-i*4096)); }
+        mas hash=sha.digest(out,i*4096,count); do(ownelf.copy(sig,cd+92+i*32,hash)); do(i >> ch(i+1));
+    }
+    do(ownelf.copy(out,offset,sig));
+}
+fn segment_command(mas commands, MachSegment segment) {
+    num at=commands >> sz; num size=72+segment >> sections >> sz*80;
+    do(ownelf.reserve(commands,at+size)); do(ownelf.put(commands,at,25,4)); do(ownelf.put(commands,at+4,size,4));
+    do(fixed(commands,at+8,segment >> name,16));
+    do(ownelf.put(commands,at+24,segment >> address,8)); do(ownelf.put(commands,at+32,segment >> size,8));
+    do(ownelf.put(commands,at+40,segment >> offset,8)); do(ownelf.put(commands,at+48,segment >> filesz,8));
+    do(ownelf.put(commands,at+56,segment >> prot,4)); do(ownelf.put(commands,at+60,segment >> prot,4));
+    do(ownelf.put(commands,at+64,segment >> sections >> sz,4)); num i=0;
+    for sec in segment >> sections {
+        num s=at+72+i*80; do(fixed(commands,s,sec >> name,16)); do(fixed(commands,s+16,sec >> segment,16));
+        do(ownelf.put(commands,s+32,sec >> address,8)); do(ownelf.put(commands,s+40,sec >> size,8));
+        do(ownelf.put(commands,s+48,sec >> offset,4)); do(ownelf.put(commands,s+52,sec >> alignment,4));
+        do(ownelf.put(commands,s+64,sec >> flags,4)); do(i >> ch(i+1));
+    }
+}
+fn command(mas commands, num kind, num size) {
+    num at=commands >> sz; do(ownelf.reserve(commands,at+size));
+    do(ownelf.put(commands,at,kind,4)); do(ownelf.put(commands,at+4,size,4)); return at;
+}
+fn named_command(mas commands, num kind, string name, num header) {
+    num size=ownelf.align(header+name >> bytes >> sz+1,8); num at=command(commands,kind,size);
+    do(ownelf.put(commands,at+8,header,4)); do(fixed(commands,at+header,name,name >> bytes >> sz)); return at;
+}
+fn link(string source, bool arm) {
+    asm.Object o=asm.fresh();
+    if arm { do(o >> ch(armasm.assemble(source))); }
+    else { do(o >> ch(asm.assemble(macasm.normalize(source,false)))); }
+    if not (o >> ids >> has("_main")) { do(bad("missing _main")); }
+    mas imports=(string); map import_ids=(num); mas got_symbols=(num); map got_ids=(num);
+    for f in o >> fixups {
+        asm.Symbol sym=asm.symbol_at(o,f >> symbol);
+        if not (sym >> defined) and not (import_ids >> has(sym >> name)) {
+            do(import_ids >> set(sym >> name,imports >> sz)); do(imports >> add(sym >> name));
+        }
+        if (f >> kind==9 or f >> kind==41 or f >> kind==42 or f >> kind==107 or f >> kind==108) and not (got_ids >> has(sym >> name)) {
+            do(got_ids >> set(sym >> name,got_symbols >> sz)); do(got_symbols >> add(f >> symbol));
+        }
+    }
+    # Every external also gets a GOT entry for its eager-bound branch stub.
+    for name in imports {
+        if not (got_ids >> has(name)) { do(got_ids >> set(name,got_symbols >> sz)); do(got_symbols >> add(o >> ids >> get(name))); }
+    }
+    mas sections=(MachSection); mas addresses=(num); mas section_ids=(num); num cursor=PAGE; num text_id=-1; num id=0;
+    for sec in o >> sections { do(addresses >> add(0)); do(section_ids >> add(0)); }
+    for sec in o >> sections {
+        if sec >> name==".text" {
+            do(text_id >> ch(id)); do(cursor >> ch(ownelf.align(cursor,sec >> alignment)));
+            do(ownelf.set(addresses,id,BASE+cursor)); do(ownelf.set(section_ids,id,sections >> sz));
+            mas data=(num); for c in sec >> data { do(data >> add(c)); }
+            do(sections >> add(MachSection("__text","__TEXT",data,sec >> size,BASE+cursor,cursor,0x80000400,4)));
+            do(cursor >> ch(cursor+sec >> size));
+        }
+        do(id >> ch(id+1));
+    }
+    if text_id < 0 { do(bad("missing text")); }
+    num stub_off=ownelf.align(cursor,16); num stub_size=6; if arm { do(stub_size >> ch(12)); } mas stubs=(num); do(ownelf.reserve(stubs,imports >> sz*stub_size));
+    MachSection stub=MachSection("__stubs","__TEXT",stubs,stubs >> sz,BASE+stub_off,stub_off,0x80000400,4);
+    do(sections >> add(stub)); num text_end=ownelf.align(stub_off+stubs >> sz,PAGE);
+    num data_start=text_end; do(cursor >> ch(data_start)); do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name!=".text" and sec >> name!=".bss" {
+            do(cursor >> ch(ownelf.align(cursor,sec >> alignment)));
+            do(ownelf.set(addresses,id,BASE+cursor)); do(ownelf.set(section_ids,id,sections >> sz));
+            string name="__const{id}"; if sec >> name==".data" { do(name >> ch("__data")); }
+            mas data=(num); for c in sec >> data { do(data >> add(c)); }
+            do(sections >> add(MachSection(name,"__DATA",data,sec >> size,BASE+cursor,cursor,0,4)));
+            do(cursor >> ch(cursor+sec >> size));
+        }
+        do(id >> ch(id+1));
+    }
+    num got_off=ownelf.align(cursor,8); mas got=(num); do(ownelf.reserve(got,got_symbols >> sz*8));
+    do(sections >> add(MachSection("__got","__DATA",got,got >> sz,BASE+got_off,got_off,0,3)));
+    num data_end=got_off+got >> sz; do(cursor >> ch(data_end)); do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name==".bss" {
+            do(cursor >> ch(ownelf.align(cursor,sec >> alignment))); do(ownelf.set(addresses,id,BASE+cursor)); do(ownelf.set(section_ids,id,sections >> sz));
+            do(sections >> add(MachSection("__bss","__DATA",(num),sec >> size,BASE+cursor,0,1,4)));
+            do(cursor >> ch(cursor+sec >> size));
+        }
+        do(id >> ch(id+1));
+    }
+    num data_vmsize=ownelf.align(cursor-data_start,PAGE); num linkedit_off=ownelf.align(data_end,PAGE); num linkedit_address=BASE+data_start+data_vmsize;
+    mas rebases=(num); mas bindings=(num); do(id >> ch(0));
+    for symbol_id in got_symbols {
+        asm.Symbol sym=asm.symbol_at(o,symbol_id); num location=got_off+id*8;
+        if sym >> defined {
+            do(ownelf.put(got,id*8,addresses >> get(sym >> section,0)+sym >> value,8)); do(rebase(rebases,2,location-data_start));
+        } else { do(bind(bindings,sym >> name,location-data_start)); }
+        do(id >> ch(id+1));
+    }
+    do(id >> ch(0));
+    for name in imports {
+        num pos=id*stub_size; num pointer=BASE+got_off+got_ids >> get(name)*8;
+        if arm {
+            do(ownelf.put(stubs,pos,armasm.patch(0x90000010,105,pointer,BASE+stub_off+pos),4));
+            do(ownelf.put(stubs,pos+4,armasm.patch(0xf9400210,106,pointer,BASE+stub_off+pos+4),4));
+            do(ownelf.put(stubs,pos+8,0xd61f0200,4));
+        } else {
+            do(ownelf.put(stubs,pos,255,1)); do(ownelf.put(stubs,pos+1,37,1));
+            do(ownelf.put(stubs,pos+2,pointer-(BASE+stub_off+pos+6),4));
+        }
+        do(id >> ch(id+1));
+    }
+    for f in o >> fixups {
+        asm.Node n=asm.node_at(o,f >> node); asm.Symbol sym=asm.symbol_at(o,f >> symbol); num place=addresses >> get(n >> section,0)+n >> offset+f >> delta;
+        num value=0;
+        if f >> kind==9 or f >> kind==41 or f >> kind==42 or f >> kind==107 or f >> kind==108 { do(value >> ch(BASE+got_off+got_ids >> get(sym >> name)*8)); }
+        else if sym >> defined { do(value >> ch(addresses >> get(sym >> section,0)+sym >> value)); }
+        else { do(value >> ch(BASE+stub_off+import_ids >> get(sym >> name)*stub_size)); }
+        do(value >> ch(value+f >> addend));
+        if arm and f >> kind>=101 and f >> kind<=108 {
+            mas data=get(sections,section_ids >> get(n >> section,0)) >> data;
+            num offset=n >> offset+f >> delta;
+            do(asm.patch(data,offset,armasm.patch(armasm.word(data,offset),f >> kind,value,place),4));
+        } else {
+        if f >> kind >= 1000 {
+            asm.Symbol sub=asm.symbol_at(o,f >> kind-1000);
+            if not (sub >> defined) { do(bad("undefined subtraction symbol")); }
+            do(value >> ch(value-(addresses >> get(sub >> section,0)+sub >> value)));
+        } else if f >> kind==1 {
+            if place < BASE+data_start { do(bad("absolute text relocation")); }
+            do(rebase(rebases,2,place-(BASE+data_start)));
+        } else { do(value >> ch(value-place)); }
+        if f >> width==4 and (value < -2147483648 or value > 2147483647) { do(bad("relative address exceeds i32")); }
+        do(asm.patch(get(sections,section_ids >> get(n >> section,0)) >> data,n >> offset+f >> delta,value,f >> width));
+        }
+    }
+    do(rebases >> add(0)); do(bindings >> add(0));
+    num rebase_off=linkedit_off; num bind_off=rebase_off+rebases >> sz;
+    mas strings=(0); mas symbols=(num); num local_count=0; num defined_count=0; num undefined_count=0;
+    num pass=0;
+    while pass < 3 {
+        for sym in o >> symbols {
+            bool selected=(pass==0 and sym >> defined and not (sym >> global)) or (pass==1 and sym >> defined and sym >> global) or (pass==2 and not (sym >> defined));
+            if selected {
+                num at=symbols >> sz; do(ownelf.reserve(symbols,at+16)); do(ownelf.put(symbols,at,ownelf.append_string(strings,sym >> name),4));
+                if sym >> defined {
+                    num kind=14; if sym >> global { do(kind >> ch(15)); }
+                    do(ownelf.put(symbols,at+4,kind,1)); do(ownelf.put(symbols,at+5,section_ids >> get(sym >> section,0)+1,1));
+                    do(ownelf.put(symbols,at+8,addresses >> get(sym >> section,0)+sym >> value,8));
+                    if pass==0 { do(local_count >> ch(local_count+1)); } else { do(defined_count >> ch(defined_count+1)); }
+                } else { do(ownelf.put(symbols,at+4,1,1)); do(ownelf.put(symbols,at+6,256,2)); do(undefined_count >> ch(undefined_count+1)); }
+            }
+        }
+        do(pass >> ch(pass+1));
+    }
+    num symoff=ownelf.align(bind_off+bindings >> sz,8); num stroff=symoff+symbols >> sz;
+    num signature_off=ownelf.align(stroff+strings >> sz,16); num sigsize=signature_size(signature_off);
+    num file_end=signature_off+sigsize; mas commands=(num);
+    mas text_sections=(MachSection); mas data_sections=(MachSection);
+    for sec in sections { if sec >> segment=="__TEXT" { do(text_sections >> add(sec)); } else { do(data_sections >> add(sec)); } }
+    do(segment_command(commands,MachSegment("__PAGEZERO",0,BASE,0,0,0,(MachSection))));
+    do(segment_command(commands,MachSegment("__TEXT",BASE,text_end,0,text_end,5,text_sections)));
+    do(segment_command(commands,MachSegment("__DATA",BASE+data_start,data_vmsize,data_start,data_end-data_start,3,data_sections)));
+    do(segment_command(commands,MachSegment("__LINKEDIT",linkedit_address,ownelf.align(file_end-linkedit_off,PAGE),linkedit_off,file_end-linkedit_off,1,(MachSection))));
+    num at=command(commands,0x80000022,48); do(ownelf.put(commands,at+8,rebase_off,4)); do(ownelf.put(commands,at+12,rebases >> sz,4)); do(ownelf.put(commands,at+16,bind_off,4)); do(ownelf.put(commands,at+20,bindings >> sz,4));
+    do(at >> ch(command(commands,2,24))); do(ownelf.put(commands,at+8,symoff,4)); do(ownelf.put(commands,at+12,symbols >> sz/16,4)); do(ownelf.put(commands,at+16,stroff,4)); do(ownelf.put(commands,at+20,strings >> sz,4));
+    do(at >> ch(command(commands,11,80))); do(ownelf.put(commands,at+12,local_count,4)); do(ownelf.put(commands,at+16,local_count,4)); do(ownelf.put(commands,at+20,defined_count,4)); do(ownelf.put(commands,at+24,local_count+defined_count,4)); do(ownelf.put(commands,at+28,undefined_count,4));
+    do(named_command(commands,14,"/usr/lib/dyld",12)); do(at >> ch(named_command(commands,12,"/usr/lib/libSystem.B.dylib",24))); do(ownelf.put(commands,at+16,65536,4)); do(ownelf.put(commands,at+20,65536,4));
+    do(at >> ch(command(commands,50,24))); do(ownelf.put(commands,at+8,1,4)); do(ownelf.put(commands,at+12,0xD0000,4)); do(ownelf.put(commands,at+16,0xD0000,4));
+    asm.Symbol entry=asm.symbol_at(o,o >> ids >> get("_main"));
+    do(at >> ch(command(commands,0x80000028,24))); do(ownelf.put(commands,at+8,addresses >> get(entry >> section,0)+entry >> value-BASE,8));
+    do(at >> ch(command(commands,29,16))); do(ownelf.put(commands,at+8,signature_off,4)); do(ownelf.put(commands,at+12,sigsize,4));
+    if commands >> sz+32 > PAGE { do(bad("load commands exceed reserved header")); }
+    mas out=(num); do(ownelf.reserve(out,signature_off));
+    do(ownelf.put(out,0,0xfeedfacf,4));
+    num cpu=0x1000007; num subtype=3; if arm { do(cpu >> ch(0x100000c)); do(subtype >> ch(0)); }
+    do(ownelf.put(out,4,cpu,4)); do(ownelf.put(out,8,subtype,4)); do(ownelf.put(out,12,2,4));
+    do(ownelf.put(out,16,12,4)); do(ownelf.put(out,20,commands >> sz,4)); do(ownelf.put(out,24,0x200085,4));
+    do(ownelf.copy(out,32,commands));
+    for sec in sections { if sec >> flags != 1 { do(ownelf.copy(out,sec >> offset,sec >> data)); } }
+    do(ownelf.copy(out,rebase_off,rebases)); do(ownelf.copy(out,bind_off,bindings)); do(ownelf.copy(out,symoff,symbols)); do(ownelf.copy(out,stroff,strings));
+    do(sign(out,signature_off,text_end));
+    bytes result=mem >> take(out >> sz); do(id >> ch(0));
+    for c in out { if id >= 0 and id < result >> sz { do(result >> set(id,c)); } do(id >> ch(id+1)); }
+    return result;
+}
