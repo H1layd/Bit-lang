@@ -1,0 +1,4 @@
+# Public language version. Build identity remains in version.bit.
+fn number() {
+    return "0.1.0";
+}

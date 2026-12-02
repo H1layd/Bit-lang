@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Checks install.sh and `bitc upgrade` without touching the network or the real home folder.
 
-A folder plays the part of GitHub (BIT_UPGRADE_SOURCE: a file named `latest` and one
-`<commit>.tar.gz` per commit, like codeload serves it). HOME is a temporary folder, so no real
+A folder plays GitHub: latest + <commit>/ native files for upgrade, and
+<commit>.tar.gz for the explicit shell installer. HOME is a temporary folder, so no real
 shell startup file or ~/.bit is changed. Two real builds of the compiler are made (about a
 minute), then the failure cases, which must leave the installed compiler untouched."""
 import io
+import platform
 import shlex
 import os
 import shutil
@@ -34,8 +35,8 @@ def make_commit(mirror, sha, mutate=None, garbage=False):
     stage = os.path.join(mirror, "stage", "Bit-lang-" + sha)
     shutil.rmtree(stage, ignore_errors=True)
     os.makedirs(stage)
-    for name in os.listdir(ROOT):
-        if name in SKIP:
+    for name in ("bitc.bit", "version.bit", "release.bit", "backend", "bootstrap", "bootstrap.sh", "bootstrap.ps1", "install.sh"):
+        if not os.path.exists(os.path.join(ROOT, name)):
             continue
         src = os.path.join(ROOT, name)
         dst = os.path.join(stage, name)
@@ -52,6 +53,12 @@ def make_commit(mirror, sha, mutate=None, garbage=False):
     else:
         with tarfile.open(archive, "w:gz") as t:
             t.add(stage, arcname="Bit-lang-" + sha)
+    source_tree = os.path.join(mirror, sha)
+    if os.path.lexists(source_tree):
+        if os.path.islink(source_tree): os.unlink(source_tree)
+        else: shutil.rmtree(source_tree)
+    if not garbage:
+        os.symlink(stage, source_tree, target_is_directory=True)
     with open(os.path.join(mirror, "latest"), "w") as f:
         f.write(sha + "\n")
 
@@ -60,9 +67,30 @@ def run(args, env, **kw):
     return subprocess.run(args, env=env, capture_output=True, text=True, **kw)
 
 
+def native_seed_name():
+    if sys.platform == 'linux': return 'bitc_x86_64-linux.elf'
+    return 'bitc_' + ('arm64' if platform.machine() == 'arm64' else 'x86_64') + '.macho'
+
+
 def make_probe_commit(mirror, sha):
-    """Tiny valid build output for testing installation failures, not compilation."""
-    payload = ("#!/bin/sh\necho bitc " + sha + "\n").encode()
+    """Native fake compiler for fault injection; installer archive also stays available."""
+    stage = os.path.join(mirror, sha)
+    os.makedirs(os.path.join(stage, 'bootstrap'))
+    seed = os.path.join(stage, 'bootstrap', native_seed_name())
+    with open(os.path.join(stage, 'bootstrap', 'sources.txt'), 'w') as stream:
+        stream.write('bit-sources-v1\nbitc.bit\nversion.bit\n')
+    code = ('host { mas args=term >> args;\n'
+            'if args >> get(0, "")=="build" {\n'
+            f'file original=r"{seed}"; file output=args >> get(3, "");\n'
+            'do(original >> copy(output >> path));\n'
+            'if _bitc_executable(output >> path)!=0 { do(term >> exit(1)); }\n'
+            '} else { print("bitc ' + sha[:7] + ' (' + sha + ')"); } }\n')
+    source = os.path.join(stage, 'bitc.bit')
+    with open(source, 'w') as stream: stream.write(code)
+    with open(os.path.join(stage, 'version.bit'), 'w') as stream: stream.write('fn build() { return "' + sha + '"; }\n')
+    result = run([os.path.join(ROOT, 'bitc'), 'build', source, '-o', seed], dict(os.environ, BIT_LINKER='own'))
+    check(result.returncode == 0, 'native installation probe failed: ' + result.stdout + result.stderr)
+    payload = open(seed, 'rb').read()
     bootstrap = b'#!/bin/sh\nset -e\ncd "$(dirname "$0")"\ncp payload bitc\n'
     with tarfile.open(os.path.join(mirror, sha + '.tar.gz'), 'w:gz') as archive:
         for name, data in [('payload', payload), ('bootstrap.sh', bootstrap)]:
@@ -70,8 +98,7 @@ def make_probe_commit(mirror, sha):
             info.mode = 0o755
             info.size = len(data)
             archive.addfile(info, io.BytesIO(data))
-    with open(os.path.join(mirror, 'latest'), 'w') as stream:
-        stream.write(sha + '\n')
+    with open(os.path.join(mirror, 'latest'), 'w') as stream: stream.write(sha + '\n')
 
 
 def install_failures(mirror, env, bitc):
@@ -83,25 +110,26 @@ def install_failures(mirror, env, bitc):
     os.makedirs(fake)
     real_chmod = shutil.which('chmod')
     real_mv = shutil.which('mv')
-    for mode in ('new-mode', 'backup-mode', 'installer-mode', 'installer-rename'):
-        chmod = '#!/bin/sh\n'
-        if mode in ('new-mode', 'installer-mode'):
-            chmod += 'exit 1\n'
-        elif mode == 'backup-mode':
-            chmod += 'case "$2" in */bitc.old.new) exit 1;; esac\nexec ' + shlex.quote(real_chmod) + ' "$@"\n'
+    for mode in ('new-destination', 'backup-destination', 'installer-mode', 'installer-rename'):
+        if not mode.startswith('installer-'):
+            suffix = '.new' if mode == 'new-destination' else '.old.new'
+            blocker = bitc + suffix
+            os.mkdir(blocker)
+            result = run([bitc, 'upgrade'], env)
+            os.rmdir(blocker)
         else:
-            chmod += 'exec ' + shlex.quote(real_chmod) + ' "$@"\n'
-        path = os.path.join(fake, 'chmod')
-        with open(path, 'w') as stream:
-            stream.write(chmod)
-        os.chmod(path, 0o755)
-        path = os.path.join(fake, 'mv')
-        with open(path, 'w') as stream:
-            stream.write('#!/bin/sh\ncase "$2" in */bitc.new) exit 1;; esac\nexec ' + shlex.quote(real_mv) + ' "$@"\n')
-        os.chmod(path, 0o755)
-        fault_env = dict(env, PATH=fake + ':' + env['PATH'])
-        command = ['sh', os.path.join(ROOT, 'install.sh')] if mode.startswith('installer-') else [bitc, 'upgrade']
-        result = run(command, fault_env)
+            chmod = '#!/bin/sh\n'
+            if mode == 'installer-mode': chmod += 'exit 1\n'
+            else: chmod += 'exec ' + shlex.quote(real_chmod) + ' "$@"\n'
+            path = os.path.join(fake, 'chmod')
+            with open(path, 'w') as stream: stream.write(chmod)
+            os.chmod(path, 0o755)
+            path = os.path.join(fake, 'mv')
+            with open(path, 'w') as stream:
+                stream.write('#!/bin/sh\ncase "$2" in */bitc.new) exit 1;; esac\nexec ' + shlex.quote(real_mv) + ' "$@"\n')
+            os.chmod(path, 0o755)
+            fault_env = dict(env, PATH=fake + ':' + env['PATH'])
+            result = run(['sh', os.path.join(ROOT, 'install.sh')], fault_env)
         check(result.returncode != 0, mode + ' incorrectly reported success: ' + result.stdout + result.stderr)
         check(open(bitc, 'rb').read() == before and os.access(bitc, os.X_OK), mode + ' damaged the installed compiler')
         if mode != 'installer-rename':
@@ -112,8 +140,8 @@ def install_failures(mirror, env, bitc):
 
 
 def main():
-    if sys.platform not in ("darwin", "linux") or (sys.platform == "darwin" and (not shutil.which("as") or not shutil.which("ld"))):
-        print("upgrade test skipped: needs Linux or macOS with as and ld")
+    if sys.platform not in ("darwin", "linux"):
+        print("upgrade test skipped: needs Linux or macOS")
         return
     tmp = tempfile.mkdtemp(prefix="bit_upgrade_test.")
     try:
@@ -125,7 +153,7 @@ def main():
             profile.write("# Existing Bash login profile\n")
         env = {
             "HOME": home, "PATH": BASE_PATH, "SHELL": "/bin/zsh",
-            "BIT_UPGRADE_SOURCE": mirror, "TMPDIR": tmp,
+            "BIT_UPGRADE_SOURCE": mirror, "TMPDIR": tmp, "BIT_NO_UPDATE_CHECK": "1",
         }
         bitc = os.path.join(home, ".bit", "bin", "bitc")
         sha_a, sha_b = "a" * 40, "b" * 40
@@ -136,7 +164,7 @@ def main():
         r = run(["sh", os.path.join(ROOT, "install.sh")], env)
         check(r.returncode == 0, "install.sh failed:\n" + r.stdout + r.stderr)
         check(os.access(bitc, os.X_OK), "bitc was not installed")
-        v = run([bitc, "--version"], env)
+        v = run([bitc, "--version", "--verbose"], env)
         check(sha_a in v.stdout, "installed bitc does not report its commit: " + v.stdout)
         for name in (".profile", ".zshenv", ".bash_profile"):
             text = open(os.path.join(home, name)).read()
@@ -152,8 +180,8 @@ def main():
         for argv, sh in shells:
             if not os.path.exists(sh):
                 continue
-            e = {"HOME": home, "PATH": BASE_PATH, "SHELL": sh}
-            r = run(argv + ["bitc --version"], e)
+            e = {"HOME": home, "PATH": BASE_PATH, "SHELL": sh, "BIT_NO_UPDATE_CHECK": "1"}
+            r = run(argv + ["bitc --version --verbose"], e)
             check(sha_a in r.stdout, sh + " does not find bitc in PATH: " + r.stdout + r.stderr)
 
         # 2. running the installer again changes nothing and does not build again
@@ -169,9 +197,19 @@ def main():
         make_commit(mirror, sha_b)
         r = run(["bitc", "upgrade", "--check"], env)
         check("newer version exists" in r.stdout, "--check with a new commit: " + r.stdout)
-        r = run(["bitc", "upgrade"], env)
+        traps = os.path.join(tmp, 'no-upgrade-tools')
+        os.mkdir(traps)
+        marker = os.path.join(tmp, 'upgrade-tool-called')
+        for tool in ('as', 'ld', 'tar', 'sh', 'chmod', 'codesign', 'xcrun', 'gcc'):
+            path = os.path.join(traps, tool)
+            with open(path, 'w') as stream:
+                stream.write('#!/bin/sh\nprintf called > "$BIT_UPGRADE_TOOL_MARKER"\nexit 99\n')
+            os.chmod(path, 0o755)
+        no_tools = dict(env, PATH=traps, BIT_UPGRADE_TOOL_MARKER=marker, BIT_LINKER='own')
+        r = run([bitc, "upgrade"], no_tools)
+        check(not os.path.exists(marker), "upgrade invoked an external utility")
         check(r.returncode == 0, "bitc upgrade failed:\n" + r.stdout + r.stderr)
-        check(sha_b in run(["bitc", "--version"], env).stdout, "bitc did not become the new version")
+        check(sha_b in run(["bitc", "--version", "--verbose"], env).stdout, "bitc did not become the new version")
         check(os.path.exists(bitc + ".old"), "the previous bitc was not kept as bitc.old")
         check("already the newest" in run(["bitc", "upgrade"], env).stdout, "second upgrade should do nothing")
 
@@ -184,11 +222,11 @@ def main():
         make_commit(mirror, sha_c, mutate=break_source)
         r = run(["bitc", "upgrade"], env)
         check(r.returncode != 0 and "untouched" in r.stdout + r.stderr, "broken commit was not refused")
-        check(sha_b in run(["bitc", "--version"], env).stdout, "a broken commit replaced the compiler")
+        check(sha_b in run(["bitc", "--version", "--verbose"], env).stdout, "a broken commit replaced the compiler")
         make_commit(mirror, sha_d, garbage=True)
         r = run(["bitc", "upgrade"], env)
         check(r.returncode != 0, "a corrupt archive was not refused")
-        check(sha_b in run(["bitc", "--version"], env).stdout, "a corrupt archive replaced the compiler")
+        check(sha_b in run(["bitc", "--version", "--verbose"], env).stdout, "a corrupt archive replaced the compiler")
         lang = os.path.join(home, ".bit", "lang")
         check(not os.path.isdir(lang) or not os.listdir(lang), "failed upgrades left build folders in ~/.bit/lang")
         print("installer and bitc upgrade passed")

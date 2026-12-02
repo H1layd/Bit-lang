@@ -8211,6 +8211,253 @@ _bit_exec:                          # rdi = mas строк, rsi = stdin (или 
     lea rdi, [rip + Lrt_erun]
     mov rsi, r13
     call _bit_die
+# BEGIN GENERATED COMPILER CAPTURE
+_bit_compiler_capture_direct:                          # rdi = mas строк, rsi = stdin (или 0), rdx = строка → stdout
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 152
+    xor ebx, ebx
+    mov r12, rsi
+    mov r13, rdx
+    mov qword ptr [rsp], -1
+    mov qword ptr [rsp + 8], -1
+    mov qword ptr [rsp + 16], -1
+    cmp qword ptr [rdi + 8], 0
+    je 9f
+    call _bit_mas_argv
+    mov rbx, rax
+    xor edi, edi
+    call fflush@PLT
+    lea rdi, [rsp]
+    call pipe@PLT
+    test eax, eax
+    js 9f
+    lea rdi, [rsp + 8]
+    call pipe@PLT
+    test eax, eax
+    js 9f
+    test r12, r12
+    jz 1f
+    lea rdi, [rsp + 16]
+    call pipe@PLT
+    test eax, eax
+    js 9f
+    mov edi, dword ptr [rsp + 20]
+    # F_GETFL
+    mov esi, 3
+    xor eax, eax
+    call fcntl@PLT
+    test eax, eax
+    js 9f
+    mov edx, eax
+    # O_NONBLOCK
+    or edx, 2048
+    mov edi, dword ptr [rsp + 20]
+    # F_SETFL
+    mov esi, 4
+    xor eax, eax
+    call fcntl@PLT
+    test eax, eax
+    js 9f
+1:  call fork@PLT
+    test eax, eax
+    js 9f
+    jnz 3f
+    mov edi, dword ptr [rsp + 4]
+    mov esi, 1
+    call dup2@PLT
+    mov edi, dword ptr [rsp + 12]
+    mov esi, 2
+    call dup2@PLT
+    test r12, r12
+    jz 2f
+    mov edi, dword ptr [rsp + 16]
+    xor esi, esi
+    call dup2@PLT
+    mov edi, dword ptr [rsp + 16]
+    call close@PLT
+    mov edi, dword ptr [rsp + 20]
+    call close@PLT
+2:  mov edi, dword ptr [rsp]
+    call close@PLT
+    mov edi, dword ptr [rsp + 4]
+    call close@PLT
+    mov edi, dword ptr [rsp + 8]
+    call close@PLT
+    mov edi, dword ptr [rsp + 12]
+    call close@PLT
+    mov rdi, [rbx]
+    mov rsi, rbx
+    call execv@PLT
+    mov edi, 127
+    call exit@PLT
+3:  mov dword ptr [rsp + 24], eax
+    mov rdi, rbx
+    call free@PLT
+    mov edi, dword ptr [rsp + 4]
+    call close@PLT
+    mov edi, dword ptr [rsp + 12]
+    call close@PLT
+    mov dword ptr [rsp + 144], -1
+    mov qword ptr [rsp + 104], 2
+    test r12, r12
+    jz 5f
+    mov edi, dword ptr [rsp + 16]
+    call close@PLT
+    mov rdi, r12
+    call strlen@PLT
+    mov r14, rax
+    mov r15, r12
+    test r14, r14
+    jz 6f
+    mov edi, 13
+    # SIG_IGN
+    mov esi, 1
+    call signal@PLT
+    mov [rsp + 112], rax
+    mov eax, dword ptr [rsp + 20]
+    mov dword ptr [rsp + 144], eax
+    # POLLOUT
+    mov dword ptr [rsp + 148], 4
+    mov qword ptr [rsp + 104], 3
+    jmp 5f
+6:  mov edi, dword ptr [rsp + 20]
+    call close@PLT
+5:  mov edi, 4096
+    call _bit_alloc
+    mov [rsp + 48], rax
+    mov qword ptr [rsp + 56], 0
+    mov qword ptr [rsp + 64], 4096
+    mov edi, 4096
+    call _bit_alloc
+    mov [rsp + 72], rax
+    mov qword ptr [rsp + 80], 0
+    mov qword ptr [rsp + 88], 4096
+    mov eax, dword ptr [rsp]
+    mov dword ptr [rsp + 128], eax
+    mov dword ptr [rsp + 132], 1
+    mov eax, dword ptr [rsp + 8]
+    mov dword ptr [rsp + 136], eax
+    mov dword ptr [rsp + 140], 1
+7:  cmp qword ptr [rsp + 104], 0
+    je 8f
+    lea rdi, [rsp + 128]
+    mov esi, 3
+    mov edx, -1
+    call poll@PLT
+    test eax, eax
+    js 7b
+    mov eax, dword ptr [rsp + 128]
+    test eax, eax
+    js 71f
+    movzx ecx, word ptr [rsp + 134]
+    test ecx, ecx
+    jz 71f
+    mov edi, eax
+    lea rsi, [rsp + 48]
+    call _bit_buf_read
+    test rax, rax
+    jg 71f
+    mov edi, dword ptr [rsp + 128]
+    call close@PLT
+    mov dword ptr [rsp + 128], -1
+    dec qword ptr [rsp + 104]
+71: mov eax, dword ptr [rsp + 136]
+    test eax, eax
+    js 72f
+    movzx ecx, word ptr [rsp + 142]
+    test ecx, ecx
+    jz 72f
+    mov edi, eax
+    lea rsi, [rsp + 72]
+    call _bit_buf_read
+    test rax, rax
+    jg 72f
+    mov edi, dword ptr [rsp + 136]
+    call close@PLT
+    mov dword ptr [rsp + 136], -1
+    dec qword ptr [rsp + 104]
+    jmp 72f
+72: mov edi, dword ptr [rsp + 144]
+    test edi, edi
+    js 7b
+    cmp word ptr [rsp + 150], 0
+    je 7b
+    mov rsi, r15
+    mov edx, 65536
+    cmp r14, rdx
+    cmovb rdx, r14
+    call write@PLT
+    test rax, rax
+    jg 73f
+    call __errno_location@PLT
+    mov eax, dword ptr [rax]
+    # EINTR
+    cmp eax, 4
+    je 7b
+    # EAGAIN
+    cmp eax, 11
+    je 7b
+    jmp 74f
+73: add r15, rax
+    sub r14, rax
+    jnz 7b
+74: mov edi, dword ptr [rsp + 144]
+    call close@PLT
+    mov dword ptr [rsp + 144], -1
+    mov edi, 13
+    mov rsi, [rsp + 112]
+    call signal@PLT
+    dec qword ptr [rsp + 104]
+    jmp 7b
+8:  mov edi, dword ptr [rsp + 24]
+    lea rsi, [rsp + 96]
+    xor edx, edx
+    call waitpid@PLT
+    test eax, eax
+    js 81f
+    mov edi, dword ptr [rsp + 96]
+    call _bit_wstatus
+    jmp 82f
+81: call __errno_location@PLT
+    # EINTR
+    cmp dword ptr [rax], 4
+    je 8b
+    mov qword ptr [rip + Lrt_status], 127
+82: mov rdi, [rip + Lrt_stderr]
+    call free@PLT
+    lea rdi, [rsp + 72]
+    call _bit_buf_finish
+    mov [rip + Lrt_stderr], rax
+    lea rdi, [rsp + 48]
+    call _bit_buf_finish
+    add rsp, 152
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+9:  mov rdi, rbx
+    call free@PLT
+    xor r14d, r14d
+91: mov edi, dword ptr [rsp + r14]
+    test edi, edi
+    js 92f
+    call close@PLT
+92: add r14, 4
+    cmp r14, 24
+    jne 91b
+    lea rdi, [rip + Lrt_erun]
+    mov rsi, r13
+    call _bit_die
+# END GENERATED COMPILER CAPTURE
 
 _bit_term_stderr:                   # → копия stderr последнего mas >> run ("" если не было)
     push rbp
@@ -10372,4 +10619,207 @@ chan_scalar_kind:
 .text
 
 
+
+
 .section .note.GNU-stack,"",@progbits
+
+# BEGIN GENERATED COMPILER CLI
+	.text
+	.globl	_bit_cli_tty                     # -- Begin function _bit_cli_tty
+	.p2align	4
+	.type	_bit_cli_tty,@function
+_bit_cli_tty:                            # @_bit_cli_tty
+# %bb.0:
+	push	rax
+	mov	edi, 1
+	call	isatty@PLT
+	xor	ecx, ecx
+	test	eax, eax
+	setne	cl
+	mov	rax, rcx
+	pop	rcx
+	ret
+L_bit_cli_0:
+	.size	_bit_cli_tty, L_bit_cli_0-_bit_cli_tty
+                                        # -- End function
+	.globl	_bit_cli_notice                  # -- Begin function _bit_cli_notice
+	.p2align	4
+	.type	_bit_cli_notice,@function
+_bit_cli_notice:                         # @_bit_cli_notice
+# %bb.0:
+	mov	rsi, rdi
+	xor	eax, eax
+	.p2align	4
+L_bit_cli_1:                                # =>This Inner Loop Header: Depth=1
+	mov	edx, eax
+	inc	eax
+	cmp	byte ptr [rsi + rdx], 0
+	jne	L_bit_cli_1
+# %bb.2:
+	mov	edi, 2
+	jmp	write@PLT                       # TAILCALL
+L_bit_cli_2:
+	.size	_bit_cli_notice, L_bit_cli_2-_bit_cli_notice
+                                        # -- End function
+	.globl	_bit_cli_self                    # -- Begin function _bit_cli_self
+	.p2align	4
+	.type	_bit_cli_self,@function
+_bit_cli_self:                           # @_bit_cli_self
+# %bb.0:
+	push	rbx
+	mov	edi, 65536
+	call	malloc@PLT
+	test	rax, rax
+	je	L_bit_cli_3
+# %bb.2:
+	mov	byte ptr [rax], 0
+	lea	rdi, [rip + L_bit_cli_15]
+	mov	edx, 65535
+	mov	rbx, rax
+	mov	rsi, rax
+	call	readlink@PLT
+	test	rax, rax
+	js	L_bit_cli_4
+# %bb.4:
+	mov	rcx, rax
+	mov	rax, rbx
+	mov	byte ptr [rbx + rcx], 0
+	pop	rbx
+	ret
+L_bit_cli_3:
+	xor	eax, eax
+	pop	rbx
+	ret
+L_bit_cli_4:
+	mov	rax, rbx
+	mov	byte ptr [rbx], 0
+	pop	rbx
+	ret
+L_bit_cli_5:
+	.size	_bit_cli_self, L_bit_cli_5-_bit_cli_self
+                                        # -- End function
+	.globl	_bit_cli_background              # -- Begin function _bit_cli_background
+	.p2align	4
+	.type	_bit_cli_background,@function
+_bit_cli_background:                     # @_bit_cli_background
+# %bb.0:
+	push	rbp
+	push	r15
+	push	r14
+	push	rbx
+	sub	rsp, 40
+	mov	rbx, rsi
+	mov	r14, rdi
+	mov	rdi, rsi
+	mov	esi, 193
+	mov	edx, 384
+	xor	eax, eax
+	call	open@PLT
+	mov	r15, -1
+	test	eax, eax
+	js	L_bit_cli_7
+# %bb.1:
+	mov	edi, eax
+	call	close@PLT
+	call	fork@PLT
+	test	eax, eax
+	js	L_bit_cli_6
+# %bb.3:
+	je	L_bit_cli_8
+# %bb.11:
+	mov	dword ptr [rsp], 0
+	mov	rsi, rsp
+	xor	r15d, r15d
+	mov	edi, eax
+	xor	edx, edx
+	call	waitpid@PLT
+	jmp	L_bit_cli_7
+L_bit_cli_6:
+	mov	rdi, rbx
+	call	unlink@PLT
+L_bit_cli_7:
+	mov	rax, r15
+	add	rsp, 40
+	pop	rbx
+	pop	r14
+	pop	r15
+	pop	rbp
+	ret
+L_bit_cli_8:
+	call	setsid@PLT
+	test	eax, eax
+	jns	L_bit_cli_10
+L_bit_cli_9:
+	mov	edi, 1
+	call	_exit@PLT
+L_bit_cli_10:
+	call	fork@PLT
+	test	eax, eax
+	jns	L_bit_cli_11
+# %bb.14:
+	mov	rdi, rbx
+	call	unlink@PLT
+	mov	edi, 1
+	call	_exit@PLT
+L_bit_cli_11:
+	jne	L_bit_cli_13
+# %bb.7:
+	lea	rdi, [rip + L_bit_cli_16]
+	mov	esi, 2
+	xor	eax, eax
+	call	open@PLT
+	test	eax, eax
+	js	L_bit_cli_9
+# %bb.8:
+	mov	ebp, eax
+	mov	edi, eax
+	xor	esi, esi
+	call	dup2@PLT
+	mov	edi, ebp
+	mov	esi, 1
+	call	dup2@PLT
+	mov	edi, ebp
+	mov	esi, 2
+	call	dup2@PLT
+	cmp	ebp, 3
+	jl	L_bit_cli_12
+# %bb.9:
+	mov	edi, ebp
+	call	close@PLT
+L_bit_cli_12:
+	mov	qword ptr [rsp], r14
+	lea	rax, [rip + L_bit_cli_17]
+	mov	qword ptr [rsp + 8], rax
+	mov	qword ptr [rsp + 16], rbx
+	mov	qword ptr [rsp + 24], 0
+	mov	rsi, rsp
+	mov	rdi, r14
+	call	execv@PLT
+	mov	rdi, rbx
+	call	unlink@PLT
+	mov	edi, 127
+	call	_exit@PLT
+L_bit_cli_13:
+	xor	edi, edi
+	call	_exit@PLT
+L_bit_cli_14:
+	.size	_bit_cli_background, L_bit_cli_14-_bit_cli_background
+                                        # -- End function
+	.type	L_bit_cli_15,@object                  # @.str
+	.section	.rodata.str1.1,"aMS",@progbits,1
+L_bit_cli_15:
+	.asciz	"/proc/self/exe"
+	.size	L_bit_cli_15, 15
+
+	.type	L_bit_cli_16,@object                # @.str.1
+L_bit_cli_16:
+	.asciz	"/dev/null"
+	.size	L_bit_cli_16, 10
+
+	.type	L_bit_cli_17,@object                # @.str.2
+L_bit_cli_17:
+	.asciz	"--internal-update-check"
+	.size	L_bit_cli_17, 24
+
+.text
+# END GENERATED COMPILER CLI

@@ -4,8 +4,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
 #
-# Later, `bitc upgrade` updates it. Needs: curl, tar and sh. macOS also needs as/ld
-# (xcode-select --install). Linux uses a native ELF seed and glibc runtime libraries.
+# Later, `bitc upgrade` updates it. Needs: curl, tar and sh. Native compiler seeds
+# build without as, ld, codesign, an SDK or a C toolchain.
 # macOS and x86-64 Linux only for now.
 #
 # Settings (all optional):
@@ -27,8 +27,7 @@ OS=$(uname -s)
 ARCH=$(uname -m)
 case "$OS" in
     Darwin)
-        need as "Run: xcode-select --install"
-        need ld "Run: xcode-select --install"
+        case "$ARCH" in arm64|x86_64) ;; *) die "unsupported macOS architecture: $ARCH";; esac
         ;;
     Linux)
         [ "$ARCH" = x86_64 ] || die "only x86-64 Linux is supported for now (this is $ARCH)"
@@ -56,7 +55,7 @@ case "$SHA" in
 esac
 [ "${#SHA}" -eq 40 ] || die "cannot read the newest version from GitHub (unexpected answer)"
 SHORT=$(printf '%s' "$SHA" | cut -c1-7)
-if [ -x "$BIN/bitc" ] && "$BIN/bitc" --version 2>/dev/null | grep -q "$SHA"; then
+if [ -x "$BIN/bitc" ] && "$BIN/bitc" --version --verbose 2>/dev/null | grep -q "$SHA"; then
     say "bit $SHORT is already installed: $BIN/bitc"
 else
     say "bit $SHORT: downloading"
@@ -79,7 +78,7 @@ else
 
     say "bit $SHORT: building (about 30 seconds)"
     ( cd "$TREE" && sh ./bootstrap.sh ) || die "the compiler did not build. Nothing was installed."
-    "$TREE/bitc" --version | grep -q "$SHORT" || die "the new compiler does not report its version. Nothing was installed."
+    "$TREE/bitc" --version --verbose | grep -q "$SHORT" || die "the new compiler does not report its version. Nothing was installed."
 
     # install by writing a new file and renaming it: the old bitc may be running right now
     mkdir -p "$BIN"

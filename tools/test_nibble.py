@@ -51,7 +51,9 @@ def main():
 
         expect(bit('search') == 'greet 2.0.0\nmathy 0.3.0\nstrict 0.1.0', 'search')
         expect(bit('search', 'ma') == 'mathy 0.3.0', 'search ma')
-        expect(bit('add', 'mathy') == 'mathy 0.3.0\ngreet 1.1.0', 'add mathy')
+        out = bit('add', 'mathy')
+        expect('Installed mathy@0.3.0' in out and 'Installed greet@1.1.0' in out, out)
+        expect('Size      ' in out and 'Released  ' in out and 'Source    ' in out, out)
         lock = (project / 'bit.lock').read_text(encoding='utf-8')
         expect(GREET_11 in lock, 'lock: ' + lock)
         expect((project / 'bit.deps').read_text(encoding='utf-8') == 'mathy\n', 'deps')
@@ -61,19 +63,23 @@ def main():
 
         shutil.rmtree(work / 'home')
         expect(bit('run', 'src/main.bit') == want, 'run downloads missing packages')
-        expect(bit('add', 'mathy') == 'mathy 0.3.0\ngreet 1.1.0', 'repeat add')
+        out = bit('add', 'mathy')
+        expect('Already installed mathy@0.3.0' in out and 'greet@' not in out, out)
         expect((project / 'bit.lock').read_text(encoding='utf-8') == lock, 'lock is reproducible')
 
         out = bit('add', 'strict', ok=False)
         expect('version conflict for greet' in out, out)
         expect((project / 'bit.deps').read_text(encoding='utf-8') == 'mathy\n', 'failed add keeps deps')
 
-        expect(bit('add', 'greet', '1.0') == 'mathy 0.3.0\ngreet 1.0.0', 'pin greet 1.0')
+        out = bit('add', 'greet', '1.0')
+        expect('Updated greet@1.0.0' in out and 'mathy@' not in out, out)
         expect('(greet 1.0)' in bit('run', 'src/main.bit'), 'pinned version is used')
-        expect(bit('update', 'greet') == 'mathy 0.3.0\ngreet 1.0.0', 'update keeps the pin')
-        expect(bit('add', 'greet', '1') == 'mathy 0.3.0\ngreet 1.1.0', 'widen greet')
-        expect(bit('remove', 'greet') == 'mathy 0.3.0\ngreet 1.1.0', 'remove keeps nested dep')
-        expect(bit('remove', 'mathy') == 'no packages', 'remove last')
+        out = bit('update', 'greet')
+        expect('Already installed greet@1.0.0' in out and 'mathy@' not in out, out)
+        out = bit('add', 'greet', '1')
+        expect('Updated greet@1.1.0' in out and 'mathy@' not in out, out)
+        expect('Removed direct dependency greet' in bit('remove', 'greet'), 'remove keeps nested dep')
+        expect(bit('remove', 'mathy') == 'No packages installed', 'remove last')
         expect((project / 'bit.lock').read_text(encoding='utf-8') == '', 'empty lock')
 
         for cmd, text in [(('add', 'Bad'), 'bad package name'), (('add', 'zzz'), 'not found in the index'),

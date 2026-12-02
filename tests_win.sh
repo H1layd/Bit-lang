@@ -69,7 +69,11 @@ else
     (cd "$W" && scp -q ./*.exe ./*.in all.bat "$H:bit-win-tests/") || exit 1
 fi
 ssh "$H" "cd bit-win-tests && all.bat" >/dev/null 2>&1
-scp -q "$H:bit-win-tests/*.got" "$H:bit-win-tests/*.code" "$W/got/" || exit 1
+if [ "${BIT_WIN_ARCHIVE:-0}" = 1 ]; then
+    python3 tools/transfer_windows_tests.py --download "$W" "$H" || exit 1
+else
+    scp -q "$H:bit-win-tests/*.got" "$H:bit-win-tests/*.code" "$W/got/" || exit 1
+fi
 ok=0; bad=0
 for e in "$W"/*.exp; do
     id=$(basename "$e" .exp)

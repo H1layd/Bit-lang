@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import shutil
 
 
 root = Path(__file__).resolve().parent.parent
@@ -10,6 +11,8 @@ probe = "\n_bit_linux_scope_probe:\n    mov rdi, -2\n    ret\n"
 with tempfile.TemporaryDirectory(prefix="bit-linux-rt-") as folder:
     work = Path(folder)
     (work / "rt").mkdir()
+    for folder in ("http", "channel", "compiler_cli"):
+        shutil.copytree(root / "rt" / folder, work / "rt" / folder)
     source = (root / "rt/x86_64.s").read_text()
     (work / "rt/x86_64.s").write_text(source + probe)
     subprocess.run(
@@ -17,6 +20,9 @@ with tempfile.TemporaryDirectory(prefix="bit-linux-rt-") as folder:
         cwd=work, check=True, stdout=subprocess.DEVNULL,
     )
     result = (work / "rt/x86_64-linux.s").read_text()
+    assert result.count("_bit_cli_tty:") == 1, "compiler CLI bridge duplicated"
+    assert result.count("_bit_compiler_capture_direct:") == 1, "native capture duplicated"
+    assert "\n// BEGIN GENERATED" not in result, "Darwin marker leaked into Linux"
     assert probe in result, "AT_FDCWD replacement changed an unrelated function"
     removal = result.split("\n_bit_dir_remove_all:", 1)[1].split(
         "\n_bit_remove_at:", 1

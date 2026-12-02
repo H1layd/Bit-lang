@@ -9,6 +9,11 @@ def func_replace(text, name, body):
     return text[:i + 1] + body.strip("\n") + "\n\n" + text[j + 1:]
 
 t = src
+cli_begin="// BEGIN GENERATED COMPILER CLI"
+cli_end="// END GENERATED COMPILER CLI"
+if cli_begin in t:
+    start=t.index(cli_begin)
+    t=t[:start]+t[t.index(cli_end)+len(cli_end):]
 # Substitute the independently compiled Linux HTTP bridge after all Darwin
 # assembly transformations, so they cannot alter its generated instructions.
 begin = '// BEGIN GENERATED MACOS HTTP BRIDGE'
@@ -918,6 +923,10 @@ def gas_comments(source):
         result.append(line)
     return "".join(result)
 
+t = gas_comments(t)
+from make_compiler_capture import add_capture
+t = add_capture(t, "#")
+t += "\n" + cli_begin + "\n" + open("rt/compiler_cli/x86_64-linux.s").read() + cli_end + "\n"
 t = gas_comments(t)
 open("rt/x86_64-linux.s", "w").write(t)
 left = sorted(set(re.findall(r"call (_[a-z][a-z_0-9]*)", t)) - set(re.findall(r"^(_bit_[a-z_0-9]+):", t, re.M)))

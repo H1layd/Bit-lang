@@ -48,7 +48,7 @@ def main():
         ]
         for label, overrides, expected in cases:
             env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ.get('PATH', ''),
-                       BIT_XCRUN_MARKER=str(work / 'ran-xcrun'), BIT_LD_ARGS=str(work / 'ld-args'),
+                       BIT_LINKER="system", BIT_XCRUN_MARKER=str(work / 'ran-xcrun'), BIT_LD_ARGS=str(work / 'ld-args'),
                        **overrides)
             result = subprocess.run([str(args.compiler.resolve()), 'build', 'main.bit', '-o', str(work / 'app')],
                                     cwd=work, env=env, capture_output=True, text=True, timeout=60)

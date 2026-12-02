@@ -98,6 +98,9 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_source_paths.py --compiler ./bitc; then pass; else fail "native source paths"; fi
     if python3 tools/test_nibble_fields.py; then pass; else fail "nibble fields with spaces"; fi
     if python3 tools/test_nibble.py; then pass; else fail "nibble packages"; fi
+    if python3 tools/test_package_cli.py; then pass; else fail "package installation receipts"; fi
+    if python3 tools/test_release_cli.py; then pass; else fail "language version and update notices"; fi
+    if python3 tools/test_native_build.py; then pass; else fail "four native targets without helpers"; fi
 else
     echo "extra runtime and compiler checks skipped: python3 is needed"
 fi

@@ -1,0 +1,16 @@
+bit-sources-v1
+bitc.bit
+version.bit
+release.bit
+backend/arm64_assemble.bit
+backend/arm64_encode.bit
+backend/assemble.bit
+backend/elf.bit
+backend/float_bits.bit
+backend/macho.bit
+backend/macos_asm.bit
+backend/pe.bit
+backend/sha256.bit
+backend/windows_asm.bit
+backend/windows_imports.bit
+backend/x86_encode.bit

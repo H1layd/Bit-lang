@@ -7856,6 +7856,245 @@ _bit_exec:                          // x0 = mas строк, x1 = stdin (или 0
     mov x1, x21
     bl _bit_die
 
+// BEGIN GENERATED COMPILER CAPTURE
+_bit_compiler_capture_direct:                          // x0 = mas строк, x1 = stdin (или 0), x2 = строка → stdout
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    stp x23, x24, [sp, #-16]!
+    sub sp, sp, #160
+    mov x19, #0
+    mov x20, x1
+    mov x21, x2
+    mov x3, #-1
+    stp x3, x3, [sp]
+    str x3, [sp, #16]
+    ldr x3, [x0, #8]
+    cbz x3, 9f
+    bl _bit_mas_argv
+    mov x19, x0
+    mov x0, #0
+    bl _fflush
+    mov x0, sp
+    bl _pipe
+    tbnz w0, #31, 9f
+    add x0, sp, #8
+    bl _pipe
+    tbnz w0, #31, 9f
+    cbz x20, 1f
+    add x0, sp, #16
+    bl _pipe
+    tbnz w0, #31, 9f
+    ldr w0, [sp, #20]
+    mov w1, #3                       // F_GETFL
+    bl _fcntl
+    tbnz w0, #31, 9f
+    orr w2, w0, #4                   // O_NONBLOCK on Darwin
+    ldr w0, [sp, #20]
+    mov w1, #4                       // F_SETFL
+    sub sp, sp, #16
+    str w2, [sp]                     // Darwin arm64 variadic argument
+    bl _fcntl
+    add sp, sp, #16
+    tbnz w0, #31, 9f
+1:  bl _fork
+    tbnz w0, #31, 9f
+    cbnz w0, 3f
+    ldr w0, [sp, #4]
+    mov w1, #1
+    bl _dup2
+    ldr w0, [sp, #12]
+    mov w1, #2
+    bl _dup2
+    cbz x20, 2f
+    ldr w0, [sp, #16]
+    mov w1, #0
+    bl _dup2
+    ldr w0, [sp, #16]
+    bl _close
+    ldr w0, [sp, #20]
+    bl _close
+2:  ldr w0, [sp]
+    bl _close
+    ldr w0, [sp, #4]
+    bl _close
+    ldr w0, [sp, #8]
+    bl _close
+    ldr w0, [sp, #12]
+    bl _close
+    ldr x0, [x19]
+    mov x1, x19
+    bl _execv
+    mov w0, #127
+    bl _exit
+3:  str w0, [sp, #24]
+    mov x0, x19
+    bl _free
+    ldr w0, [sp, #4]
+    bl _close
+    ldr w0, [sp, #12]
+    bl _close
+    mov w0, #-1
+    str w0, [sp, #144]
+    mov x0, #2
+    str x0, [sp, #104]
+    cbz x20, 5f
+    ldr w0, [sp, #16]
+    bl _close
+    mov x0, x20
+    bl _strlen
+    mov x22, x0
+    mov x23, x20
+    cbz x22, 6f
+    mov x0, #13
+    mov x1, #1                       // SIG_IGN
+    bl _signal
+    str x0, [sp, #112]
+    ldr w0, [sp, #20]
+    str w0, [sp, #144]
+    mov w0, #4                       // POLLOUT
+    str w0, [sp, #148]
+    mov x0, #3
+    str x0, [sp, #104]
+    b 5f
+6:  ldr w0, [sp, #20]
+    bl _close
+5:  mov x0, #4096
+    bl _bit_alloc
+    str x0, [sp, #48]
+    str xzr, [sp, #56]
+    mov x1, #4096
+    str x1, [sp, #64]
+    mov x0, #4096
+    bl _bit_alloc
+    str x0, [sp, #72]
+    str xzr, [sp, #80]
+    mov x1, #4096
+    str x1, [sp, #88]
+    ldr w0, [sp]
+    str w0, [sp, #128]
+    mov w1, #1
+    str w1, [sp, #132]
+    ldr w0, [sp, #8]
+    str w0, [sp, #136]
+    str w1, [sp, #140]
+7:  ldr x1, [sp, #104]
+    cbz x1, 8f
+    add x0, sp, #128
+    mov x1, #3
+    mov w2, #-1
+    bl _poll
+    tbnz w0, #31, 7b
+    ldr w0, [sp, #128]
+    tbnz w0, #31, 71f
+    ldrh w1, [sp, #134]
+    cbz w1, 71f
+    add x1, sp, #48
+    bl _bit_buf_read
+    cmp x0, #0
+    b.gt 71f
+    ldr w0, [sp, #128]
+    bl _close
+    mov w0, #-1
+    str w0, [sp, #128]
+    ldr x1, [sp, #104]
+    sub x1, x1, #1
+    str x1, [sp, #104]
+71: ldr w0, [sp, #136]
+    tbnz w0, #31, 72f
+    ldrh w1, [sp, #142]
+    cbz w1, 72f
+    add x1, sp, #72
+    bl _bit_buf_read
+    cmp x0, #0
+    b.gt 72f
+    ldr w0, [sp, #136]
+    bl _close
+    mov w0, #-1
+    str w0, [sp, #136]
+    ldr x1, [sp, #104]
+    sub x1, x1, #1
+    str x1, [sp, #104]
+    b 72f
+72: ldr w0, [sp, #144]
+    tbnz w0, #31, 7b
+    ldrh w1, [sp, #150]
+    cbz w1, 7b
+    mov x1, x23
+    mov x2, #65536
+    cmp x22, x2
+    csel x2, x22, x2, lo
+    bl _write
+    cmp x0, #0
+    b.gt 73f
+    bl ___error
+    ldr w0, [x0]
+    cmp w0, #4                       // EINTR
+    b.eq 7b
+    cmp w0, #35                      // EAGAIN on Darwin
+    b.eq 7b
+    b 74f
+73: add x23, x23, x0
+    subs x22, x22, x0
+    b.ne 7b
+74: ldr w0, [sp, #144]
+    bl _close
+    mov w0, #-1
+    str w0, [sp, #144]
+    mov x0, #13
+    ldr x1, [sp, #112]
+    bl _signal
+    ldr x1, [sp, #104]
+    sub x1, x1, #1
+    str x1, [sp, #104]
+    b 7b
+8:  ldr w0, [sp, #24]
+    add x1, sp, #96
+    mov w2, #0
+    bl _waitpid
+    tbnz w0, #31, 81f
+    ldr w0, [sp, #96]
+    bl _bit_wstatus
+    b 82f
+81: bl ___error
+    ldr w0, [x0]
+    cmp w0, #4                       // EINTR
+    b.eq 8b
+    mov x0, #127
+    adrp x1, Lrt_status@PAGE
+    str x0, [x1, Lrt_status@PAGEOFF]
+82: adrp x1, Lrt_stderr@PAGE
+    ldr x0, [x1, Lrt_stderr@PAGEOFF]
+    bl _free
+    add x0, sp, #72
+    bl _bit_buf_finish
+    adrp x1, Lrt_stderr@PAGE
+    str x0, [x1, Lrt_stderr@PAGEOFF]
+    add x0, sp, #48
+    bl _bit_buf_finish
+    add sp, sp, #160
+    ldp x23, x24, [sp], #16
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ldp x29, x30, [sp], #16
+    ret
+9:  mov x0, x19
+    bl _free
+    mov x22, #0
+91: ldr w0, [sp, x22]
+    tbnz w0, #31, 92f
+    bl _close
+92: add x22, x22, #4
+    cmp x22, #24
+    b.ne 91b
+    adrp x0, Lrt_erun@PAGE
+    add x0, x0, Lrt_erun@PAGEOFF
+    mov x1, x21
+    bl _bit_die
+
+// END GENERATED COMPILER CAPTURE
+
 _bit_term_stderr:                   // → копия stderr последнего mas >> run ("" если не было)
     stp x29, x30, [sp, #-16]!
     mov x29, sp
@@ -9444,3 +9683,172 @@ _chan_scalar_kind:
 	.quad	0                               ; 0x0
 .text
 // END GENERATED CHANNELS
+
+// BEGIN GENERATED COMPILER CLI
+	.section	__TEXT,__text,regular,pure_instructions
+	.globl	_bit_cli_tty                    ; -- Begin function bit_cli_tty
+	.p2align	2
+_bit_cli_tty:                           ; @bit_cli_tty
+; %bb.0:
+	stp	x29, x30, [sp, #-16]!           ; 16-byte Folded Spill
+	mov	x29, sp
+	mov	w0, #1                          ; =0x1
+	bl	_isatty
+	cmp	w0, #0
+	cset	w0, ne
+	ldp	x29, x30, [sp], #16             ; 16-byte Folded Reload
+	ret
+                                        ; -- End function
+	.globl	_bit_cli_notice                 ; -- Begin function bit_cli_notice
+	.p2align	2
+_bit_cli_notice:                        ; @bit_cli_notice
+; %bb.0:
+	mov	x1, x0
+	mov	w8, #0                          ; =0x0
+Lbit_cli_0:                                 ; =>This Inner Loop Header: Depth=1
+	mov	w2, w8
+	ldrb	w9, [x1, x2]
+	add	w8, w8, #1
+	cbnz	w9, Lbit_cli_0
+; %bb.2:
+	mov	w0, #2                          ; =0x2
+	b	_write
+                                        ; -- End function
+	.globl	_bit_cli_self                   ; -- Begin function bit_cli_self
+	.p2align	2
+_bit_cli_self:                          ; @bit_cli_self
+; %bb.0:
+	sub	sp, sp, #48
+	stp	x20, x19, [sp, #16]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #32]             ; 16-byte Folded Spill
+	add	x29, sp, #32
+	mov	w19, #65536                     ; =0x10000
+	mov	w0, #65536                      ; =0x10000
+	bl	_malloc
+	cbz	x0, Lbit_cli_1
+; %bb.1:
+	strb	wzr, [x0]
+	str	w19, [sp, #12]
+	add	x1, sp, #12
+	mov	x19, x0
+	bl	__NSGetExecutablePath
+	mov	x8, x0
+	mov	x0, x19
+	cbz	w8, Lbit_cli_1
+; %bb.2:
+	strb	wzr, [x0]
+Lbit_cli_1:
+	ldp	x29, x30, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
+	add	sp, sp, #48
+	ret
+                                        ; -- End function
+	.globl	_bit_cli_background             ; -- Begin function bit_cli_background
+	.p2align	2
+_bit_cli_background:                    ; @bit_cli_background
+; %bb.0:
+	sub	sp, sp, #96
+	stp	x22, x21, [sp, #48]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #64]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #80]             ; 16-byte Folded Spill
+	add	x29, sp, #80
+	mov	x19, x1
+	mov	x20, x0
+	mov	w8, #384                        ; =0x180
+	str	x8, [sp]
+	mov	x0, x1
+	mov	w1, #2561                       ; =0xa01
+	bl	_open
+	tbnz	w0, #31, Lbit_cli_3
+; %bb.1:
+	bl	_close
+	bl	_fork
+	tbnz	w0, #31, Lbit_cli_2
+; %bb.2:
+	cbz	w0, Lbit_cli_5
+; %bb.3:
+	str	wzr, [sp, #16]
+	add	x1, sp, #16
+	mov	w2, #0                          ; =0x0
+	bl	_waitpid
+	mov	x0, #0                          ; =0x0
+	b	Lbit_cli_4
+Lbit_cli_2:
+	mov	x0, x19
+	bl	_unlink
+Lbit_cli_3:
+	mov	x0, #-1                         ; =0xffffffffffffffff
+Lbit_cli_4:
+	ldp	x29, x30, [sp, #80]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #64]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #48]             ; 16-byte Folded Reload
+	add	sp, sp, #96
+	ret
+Lbit_cli_5:
+	bl	_setsid
+	tbz	w0, #31, Lbit_cli_7
+Lbit_cli_6:
+	mov	w0, #1                          ; =0x1
+	bl	__exit
+Lbit_cli_7:
+	bl	_fork
+	tbz	w0, #31, Lbit_cli_8
+; %bb.10:
+	mov	x0, x19
+	bl	_unlink
+	mov	w0, #1                          ; =0x1
+	bl	__exit
+Lbit_cli_8:
+	cbnz	w0, Lbit_cli_14
+; %bb.12:
+Lbit_cli_9:
+	adrp	x0, Lbit_cli_15@PAGE
+Lbit_cli_10:
+	add	x0, x0, Lbit_cli_15@PAGEOFF
+	mov	w1, #2                          ; =0x2
+	bl	_open
+	tbnz	w0, #31, Lbit_cli_6
+; %bb.13:
+	mov	x21, x0
+	mov	w1, #0                          ; =0x0
+	bl	_dup2
+	mov	x0, x21
+	mov	w1, #1                          ; =0x1
+	bl	_dup2
+	mov	x0, x21
+	mov	w1, #2                          ; =0x2
+	bl	_dup2
+	cmp	w21, #3
+	b.lt	Lbit_cli_11
+; %bb.14:
+	mov	x0, x21
+	bl	_close
+Lbit_cli_11:
+Lbit_cli_12:
+	adrp	x8, Lbit_cli_16@PAGE
+Lbit_cli_13:
+	add	x8, x8, Lbit_cli_16@PAGEOFF
+	stp	x20, x8, [sp, #16]
+	stp	x19, xzr, [sp, #32]
+	add	x1, sp, #16
+	mov	x0, x20
+	bl	_execv
+	mov	x0, x19
+	bl	_unlink
+	mov	w0, #127                        ; =0x7f
+	bl	__exit
+Lbit_cli_14:
+	mov	w0, #0                          ; =0x0
+	bl	__exit
+	.loh AdrpAdd	Lbit_cli_9, Lbit_cli_10
+	.loh AdrpAdd	Lbit_cli_12, Lbit_cli_13
+                                        ; -- End function
+	.section	__TEXT,__cstring,cstring_literals
+Lbit_cli_15:                                 ; @.str
+	.asciz	"/dev/null"
+
+Lbit_cli_16:                               ; @.str.1
+	.asciz	"--internal-update-check"
+
+.text
+// END GENERATED COMPILER CLI
