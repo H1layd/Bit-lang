@@ -63,7 +63,7 @@ normal users do not need them for `bitc build`.
 
 ## Reproduction
 
-- `python3 tools/refresh_native_seeds.py`: regenerate assembly and native seeds.
+- `python3 tools/refresh_native_seeds.py`: regenerate the four native seeds; `--assembly` adds ignored local listings.
 - `python3 tools/test_own_x86.py`: compare instruction bytes with GNU as.
 - `python3 tools/test_own_arm64.py`: compare emitted ARM64 instructions with LLVM.
 - `python3 tools/test_native_signature.py`: independently check signature hashes.

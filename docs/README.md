@@ -20,7 +20,7 @@ code examples and are maintained together.
 | [Roadmap](roadmap.md) | Planned work and principles |
 | [Native builds](native-build.md) | Own ELF/Mach-O/PE and native upgrades |
 | [Effects proposal](effects-proposal.md) | Planned analysis; not implemented |
-| [Own Linux backend](own-linux.md) | Experimental assembler/ELF work |
+| [Own Linux backend](own-linux.md) | Linux ELF layout and validation |
 | [Optional representation](optional-model.md) | Current model and earlier storage experiment |
 | [Memory history](memory-history.md) | Old measurements, not the current contract |
 

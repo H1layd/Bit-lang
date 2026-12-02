@@ -402,8 +402,8 @@ need the Python test runner.
 For a bug report include the smallest `.bit` file, the exact command, compiler
 version, OS/CPU, expected and actual output, and whether it happens after a clean
 bootstrap. Add a regression for compiler/runtime changes, update both language
-versions, regenerate assembly seeds with the compiler, and check supported targets.
-Never hand-edit generated bootstrap assembly. Do not mix unrelated working-tree
+versions, regenerate native seeds with the compiler, and check supported targets.
+Never hand-edit generated listings or native seeds. Do not mix unrelated working-tree
 changes into a release. [CLI](docs/cli.md) explains the developer workflow.
 
 
@@ -411,15 +411,20 @@ changes into a release. [CLI](docs/cli.md) explains the developer workflow.
 
 | Path | Purpose |
 |---|---|
-| `bitc.bit`, `backend/`, `version.bit` | compiler and its source helpers |
+| `bitc.bit`, `backend/`, `version.bit`, `release.bit` | compiler and its source helpers |
 | `rt/` | checked-in assembly runtimes and native bridge sources |
-| `bootstrap/` | generated assembly seeds and Linux ELF seed |
+| `bootstrap/` | four native compiler seeds and the source manifest |
 | `bootstrap.sh` | seed build and self-hosting convergence |
 | `install.sh` | installer for macOS/x86-64 Linux |
 | `examples/` | example programs |
 | `tests/`, `tests.sh`, `tests_win.sh` | regressions and host-specific runners |
 | `tools/` | runtime generators, ownership probes, benchmarks and doc checks |
 | `docs/` | guides, reference and implementation notes |
+
+
+Compiler assembly listings are generated under `build/bootstrap-asm/` when needed;
+only the four native bootstrap executables are versioned. Build outputs, analysis
+reports, logs and backups stay local and are ignored by Git.
 
 
 ## License

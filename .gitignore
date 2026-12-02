@@ -1,7 +1,20 @@
 .DS_Store
 *.o
 *.exe
+*.elf
+*.macho
 /build/
 /bitc
 /logo/
 /bootstrap/stage0_python/
+
+# Local analysis, bytecode, logs and backups are not release sources.
+/graphify-out/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.bak
+*.bundle
+/bootstrap/*.s
+/bootstrap/*.s.new

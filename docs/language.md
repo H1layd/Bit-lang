@@ -1475,8 +1475,7 @@ compares the output.
   network, processes). The Linux and Windows runtimes are generated from them by the scripts in
   `tools/`; the generated files are committed, so building needs no extra tools.
 - `tools/embed_rt.bit` embeds the runtime into the compiler, so a built `bitc` is self-contained.
-- `bootstrap/` holds native compiler seeds and assembly snapshots. `bootstrap.sh`
+- `bootstrap/` holds the four native compiler seeds. `bootstrap.sh`
   or `bootstrap.ps1` checks matching self-build generations without an external toolchain.
-- `tools/build_opt.sh` builds an experimental optimizing variant of the compiler into `build/`.
 
 The default build uses bit itself and its native encoders/image writers; system libraries remain dependencies.

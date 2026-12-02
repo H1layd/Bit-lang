@@ -1,5 +1,0 @@
-use "../backend/sha256.bit" as sha;
-host {
-    mas input=(num); for c in term >> args >> get(0,"") >> bytes { do(input >> add(c)); }
-    mas hash=sha.digest(input,0,input >> sz); print(hash >> each(it >> hex(2)) >> join(""));
-}

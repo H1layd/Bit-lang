@@ -1,8 +1,0 @@
-use "../backend/macho.bit" as ownmach;
-host {
-    mas args=term >> args; file source=args >> get(0,""); file output=args >> get(1,"");
-    bytes data=ownmach.link(source >> read,args >> get(2,"")=="arm64");
-    recover { do(output >> save(data)); do(output >> permissions("rwxr-xr-x")); }
-    else { do(data >> free); do(term >> fail(term >> error)); }
-    print("Mach-O bytes: {data >> sz}"); do(data >> free);
-}

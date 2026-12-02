@@ -203,8 +203,9 @@ application-defined term fail. Inspect status and stderr where the API exposes i
 3. Run the relevant runtime generators, then `./bitc run tools/embed_rt.bit`.
 4. Build a compiler with the changed embedded runtime. A second generation may be
    needed before the compiler's own executable uses that runtime; use bootstrap.
-5. Run `python3 tools/refresh_native_seeds.py` to regenerate the three assembly
-   snapshots and four native compiler seeds through bitc. Never patch seeds by hand.
+5. Run `python3 tools/refresh_native_seeds.py` to regenerate the four native
+   compiler seeds. `--assembly` optionally writes local listings to
+   `build/bootstrap-asm/`; these are ignored by Git. Never patch seeds by hand.
 6. Run bootstrap and appropriate regressions, including live platforms for their behavior.
 7. Check Windows native self-hosting separately when touching compiler/runtime code.
 8. Update English/Russian docs and retain reproducible measurements for ownership work.

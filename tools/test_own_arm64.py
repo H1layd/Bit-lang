@@ -2,6 +2,7 @@
 from pathlib import Path
 import re,struct,subprocess
 import argparse
+from compiler_assembly import emit
 parser=argparse.ArgumentParser(description="Compare emitted ARM64 encodings with LLVM's integrated assembler")
 parser.add_argument('--compiler',type=Path,default=Path(__file__).resolve().parent.parent/'bitc')
 parser.add_argument('--assembly',type=Path,nargs='+')
@@ -11,7 +12,8 @@ root=Path(__file__).resolve().parent.parent
 r=subprocess.run([str(args.compiler.resolve()),'build',str(root/'tools/own_arm64_probe.bit'),'-o',str(root/'build/own-arm64-probe')],capture_output=True,text=True)
 assert r.returncode==0,r.stdout+r.stderr
 cmds={}
-for f in (args.assembly or [root/'bootstrap/bitc_arm64.s']):
+assemblies=args.assembly or [emit(args.compiler, 'macos', 'arm64', root/'build/bootstrap-asm/bitc_arm64.s')]
+for f in assemblies:
  for x in f.read_text().splitlines():
   x=x.strip().split('//')[0].split(';')[0].strip();x=re.sub(r'^[\w.]+:\s*','',x)
   if not re.match(r'^[a-z][a-z0-9.]*\s|^ret$',x):continue

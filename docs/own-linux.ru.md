@@ -62,29 +62,32 @@ BIT_LINKER=system bitc build app.bit --os linux -o app
 
 ## Семена и самосборка
 
-Bootstrap Linux копирует `bootstrap/bitc_x86_64-linux.elf` в рабочую папку и
-запускает его; `.s`-семя не ассемблируется. Компилятор собирает следующий
-компилятор, тот — ещё одну копию, bootstrap сравнивает ассемблерный вывод.
-ELF-семя и три ассемблерных семени регенерируются вместе:
+Bootstrap копирует `bootstrap/bitc_x86_64-linux.elf` в отдельную рабочую папку.
+Два следующих поколения компилятора должны дать одинаковые бинарники и ассемблер.
+Четыре нативных семени обновляются через bitc:
 
 ```sh
-./bitc asm bitc.bit --arch arm64 > bootstrap/bitc_arm64.s
-./bitc asm bitc.bit --arch x86_64 > bootstrap/bitc_x86_64.s
-./bitc asm bitc.bit --os linux > bootstrap/bitc_x86_64-linux.s
-./bitc build bitc.bit --os linux -o bootstrap/bitc_x86_64-linux.elf
+python3 tools/refresh_native_seeds.py
 ```
 
-ELF-семя — сгенерированный исполняемый файл. Его проверяют регенерация и нативная
-самосборка. macOS пока собирает ассемблерное семя инструментами Apple.
-После правок компилятора нельзя незаметно оставлять прежнее ELF-семя.
+Ассемблер компилятора — локальный диагностический результат, не файл в Git.
+Перед сравнением с GNU as получи свежий снимок:
+
+```sh
+python3 tools/compiler_assembly.py --os linux -o build/bootstrap-asm/bitc_x86_64-linux.s
+```
+
+`refresh_native_seeds.py --assembly` также сохраняет все три снимка
+в build/bootstrap-asm. Внешний ассемблер для их получения не нужен.
+После изменений компилятора нельзя молча использовать старое нативное семя.
 
 ## Проверки
 
 ```sh
 python3 tools/test_own_build.py --compiler ./bitc
 python3 tools/test_own_elf.py --compiler ./bitc --execute
-python3 tools/test_own_x86.py --assembly bootstrap/bitc_x86_64-linux.s
-python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s bootstrap/bitc_x86_64-linux.s
+python3 tools/test_own_x86.py --assembly build/bootstrap-asm/bitc_x86_64-linux.s
+python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s build/bootstrap-asm/bitc_x86_64-linux.s
 ```
 
 `--execute` требует нативный Linux x86-64; без него на Mac проверяется структура ELF.

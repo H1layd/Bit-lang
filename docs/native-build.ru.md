@@ -58,7 +58,9 @@ C-компиляторы и ассемблеры; для обычного `bitc 
 
 ## Проверки
 
-`tools/refresh_native_seeds.py` обновляет семена через bitc, без ручной правки.
+`tools/refresh_native_seeds.py` обновляет четыре нативных семени через bitc.
+Флаг `--assembly` дополнительно сохраняет локальные снимки в build/bootstrap-asm;
+в Git они не включаются.
 `test_own_x86.py` сравнивает команды с GNU as, `test_own_arm64.py` — с LLVM,
 `test_native_signature.py` независимо проверяет хеши, `test_native_build.py`
 проверяет четыре формата с пустым PATH инструментов. `test_upgrade.py` проверяет

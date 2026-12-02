@@ -61,28 +61,32 @@ spelling in comments. Runtime decimal input is a separate policy.
 
 ## Seeds and self-hosting
 
-Linux bootstrap copies `bootstrap/bitc_x86_64-linux.elf` to its work folder and
-runs it; it does not assemble the `.s` seed. The compiler builds the next
-compiler, which builds itself again, and bootstrap compares assembly output.
-The ELF seed and three assembly seeds must be regenerated together:
+Linux bootstrap copies `bootstrap/bitc_x86_64-linux.elf` to a private work folder.
+The next two compiler generations must produce identical binaries and assembly.
+All four native seeds are regenerated through bitc:
 
 ```sh
-./bitc asm bitc.bit --arch arm64 > bootstrap/bitc_arm64.s
-./bitc asm bitc.bit --arch x86_64 > bootstrap/bitc_x86_64.s
-./bitc asm bitc.bit --os linux > bootstrap/bitc_x86_64-linux.s
-./bitc build bitc.bit --os linux -o bootstrap/bitc_x86_64-linux.elf
+python3 tools/refresh_native_seeds.py
 ```
 
-The ELF seed is a generated executable, not handwritten source. Regeneration
-and native self-hosting are its checks. macOS also bootstraps from native Mach-O seeds. Do not silently use a stale ELF after changing compiler sources.
+Compiler assembly is a diagnostic artifact, generated locally rather than stored
+in Git. Generate it before GNU-as comparison:
+
+```sh
+python3 tools/compiler_assembly.py --os linux -o build/bootstrap-asm/bitc_x86_64-linux.s
+```
+
+`refresh_native_seeds.py --assembly` also writes all three diagnostic listings
+under `build/bootstrap-asm/`. No external assembler is used to produce them.
+Do not silently use a stale native seed after changing compiler sources.
 
 ## Verification
 
 ```sh
 python3 tools/test_own_build.py --compiler ./bitc
 python3 tools/test_own_elf.py --compiler ./bitc --execute
-python3 tools/test_own_x86.py --assembly bootstrap/bitc_x86_64-linux.s
-python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s bootstrap/bitc_x86_64-linux.s
+python3 tools/test_own_x86.py --assembly build/bootstrap-asm/bitc_x86_64-linux.s
+python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s build/bootstrap-asm/bitc_x86_64-linux.s
 ```
 
 `--execute` requires native Linux x86-64; omit it for static ELF checks on Mac.

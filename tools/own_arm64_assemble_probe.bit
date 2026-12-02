@@ -1,7 +1,0 @@
-use "../backend/arm64_assemble.bit" as armasm;
-host {
-    mas args=term >> args; file source=args >> get(0,"");
-    asm.Object o=armasm.assemble(source >> read);
-    for sec in o >> sections { print("{sec >> name}: {sec >> size}"); }
-    print("relocations: {o >> fixups >> sz}");
-}
