@@ -18,7 +18,7 @@
 An installed compiler is normally `~/.bit/bin/bitc`; a repository compiler is
 `./bitc`. They can be different versions. `command -v bitc` shows the PATH selection
 in a POSIX shell. `bitc --version` prints the public language version, currently
-`bitc 0.1.0`. `bitc --version --verbose` also shows the source commit (or `dev`),
+`bitc 0.1.1`. `bitc --version --verbose` also shows the source commit (or `dev`),
 target and native builder. The installer stamps build identity in `version.bit`;
 the language version is maintained separately in `release.bit`. A version number
 does not by itself mean a GitHub Release has been published.
@@ -231,3 +231,18 @@ pin. New and updated dependencies get their own receipts. Redirected output is
 plain; terminal progress reflects completed transfers, without simulated delays.
 A source commit returning HTML or 404 text is diagnosed as invalid package
 metadata with its source location, rather than as an empty package name.
+
+## Updating a pre-0.1 compiler
+
+Older upgraders validate `tree/bitc --version` by searching stdout and stderr for
+its source hash. Starting with 0.1.1, only an executable in the matching
+`lang/build-<short-sha>/tree/bitc` archive staging directory with `source.tar.gz`
+present emits the compatibility build line on stderr. Normal installed commands
+still print just the semantic version, including redirected output. Native
+staging does not use this compatibility response. Verbose identity remains
+available explicitly with `--version --verbose`.
+
+If an old updater has already refused 0.1.0, use the repository's new
+`./bitc upgrade`, or rerun the current installer. The old installed binary is
+kept as a backup. `tools/test_legacy_upgrade.py --legacy-compiler PATH` tests the
+complete transition with an actual old executable and isolated offline mirror.

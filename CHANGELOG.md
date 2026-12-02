@@ -2,6 +2,14 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 0.1.1 — 2026-12-02
+
+- Restore upgrades from pre-0.1 compilers, which checked the staged executable's
+  plain `--version` output for a source hash. The archive-stage compatibility
+  response adds build identity on stderr; installed version output stays clean.
+- Add a regression for the legacy probe and an offline migration test accepting
+  an actual archived compiler. Keep the 0.1.0 tag unchanged.
+
 ## 0.1.0 — 2026-12-02
 
 Initial preview release. APIs and source compatibility may change before 1.0.

@@ -10802,6 +10802,16 @@ fn lang_check_worker(string marker) {
     } else { }
     recover { file lockfile=marker; if lockfile >> exists { do(lockfile >> remove); } } else { }
 }
+# Pre-0.1 upgraders check --version without --verbose in this archive staging
+# layout. Keep their machine handshake on stderr, never in normal version output.
+fn lang_legacy_version_probe() {
+    string built=ver.build();
+    if not nib_sha_ok(built) { return false; }
+    string self=_bitc_cli_self() >> replace("\\","/");
+    if not (self >> ends("/lang/build-{lang_short(built)}/tree/bitc")) { return false; }
+    file archive=source_folder(self)+"../source.tar.gz";
+    return archive >> exists;
+}
 fn lang_update_notice() {
     if term >> env("BIT_NO_UPDATE_CHECK")!="" or term >> env("CI")!="" { return; }
     if ver.build()=="dev" and term >> env("BIT_UPDATE_CHECK")=="" { return; }
@@ -10836,9 +10846,14 @@ host {
         if marker!="" { do(lang_check_worker(marker)); }
         return;
     }
-    do(lang_update_notice());
+    bool legacy_version=false;
+    if (cmd=="--version" or cmd=="version") and args >> get(1,"")!="--verbose" {
+        do(legacy_version >> ch(lang_legacy_version_probe()));
+    }
+    if not legacy_version { do(lang_update_notice()); }
     if cmd == "--version" or cmd == "version" {
         print("bitc {rel.number()}");
+        if legacy_version { do(_bitc_cli_notice("Build: {ver.build()}\n")); }
         if args >> get(1,"")=="--verbose" {
             print("Build: {ver.build()}");
             print("Target: {_bitc_host_arch()}-{_bitc_host_os()}");

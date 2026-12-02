@@ -171,6 +171,26 @@ def main():
             check(text.count(".bit/env") == 1, name + " does not source ~/.bit/env exactly once")
         check(os.path.exists(os.path.join(home, ".bit", "env")), "~/.bit/env is missing")
 
+        # Compatibility with the unchanged pre-0.1 upgrader: it invokes the
+        # staged image without --verbose and searches stdout+stderr for its SHA.
+        legacy_work = os.path.join(home, '.bit', 'lang', 'build-' + sha_a[:7])
+        legacy_tree = os.path.join(legacy_work, 'tree')
+        os.makedirs(legacy_tree)
+        staged = os.path.join(legacy_tree, 'bitc')
+        shutil.copy2(bitc, staged)
+        archive = os.path.join(legacy_work, 'source.tar.gz')
+        with open(archive, 'wb') as stream: stream.write(b'legacy archive marker')
+        r = run([staged, '--version'], env)
+        check(r.returncode == 0 and sha_a in r.stderr and sha_a not in r.stdout,
+              'old upgrader version handshake: ' + r.stdout + r.stderr)
+        check(run([bitc, '--version'], env).stderr == '', 'installed version leaked the legacy handshake')
+        verbose = run([staged, '--version', '--verbose'], env)
+        check(sha_a in verbose.stdout and not verbose.stderr, 'verbose legacy probe must not duplicate build identity')
+        os.unlink(archive)
+        check(run([staged, '--version'], env).stderr == '', 'native staging must not use legacy handshake')
+        shutil.rmtree(legacy_work)
+        print('legacy archive version probe and clean installed version passed')
+
         # a new terminal finds `bitc` without ./
         shells = [(["/bin/zsh", "-c"], "/bin/zsh"), (["/bin/bash", "-lc"], "/bin/bash")]
         check(os.path.exists(os.path.join(home, ".config/fish/conf.d/bit.fish")), "fish file is missing")
