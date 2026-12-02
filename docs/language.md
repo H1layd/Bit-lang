@@ -18,6 +18,14 @@ For a short overview see the [README](../README.md).
 - [Operators](#operators)
 - [Control flow](#control-flow)
 - [Functions](#functions)
+- [Enums](#enums)
+- [Optional values: `mb(T)`](#optional-values-mbt)
+- [Channels between threads](#channels-between-threads)
+- [Records, maps and function values](#records-maps-and-function-values)
+  - [Your own methods](#your-own-methods)
+- [Including files](#including-files)
+  - [Namespaces](#namespaces)
+  - [Packages (nibble)](#packages-nibble)
 - [Installing and upgrading the language](#installing-and-upgrading-the-language)
 - [Failures: recover and else](#failures-recover-and-else)
 - [Methods by type](#methods-by-type)
@@ -26,29 +34,32 @@ For a short overview see the [README](../README.md).
   - [mas (array)](#mas-array)
   - [file](#file)
   - [dir (folder)](#dir-folder)
+  - [Permissions (file and dir)](#permissions-file-and-dir)
   - [bytes (raw memory)](#bytes-raw-memory)
   - [mem (computer memory)](#mem-computer-memory)
+  - [random](#random)
   - [os (system)](#os-system)
   - [term (terminal)](#term-terminal)
   - [Running programs](#running-programs)
   - [Network](#network)
+  - [window: native Windows windows](#window-native-windows-windows)
   - [proc: other processes](#proc-other-processes)
 - [Compiler checks](#compiler-checks)
 - [Building for other platforms](#building-for-other-platforms)
 - [How the compiler works](#how-the-compiler-works)
 
----
-
 ## Philosophy: do and ch
 
 bit is about **simple control over your computer, out of the box**, and about seeing what a program
-does. There are no hidden overloads, implicit conversions or concealed effects, so the language
+does. Types are checked before execution; supported conversions such as `num` to `dec`
+and wrapping a value in `mb(T)` are described in the relevant sections. The language
 separates two things:
 
 - a **value** is something computed: `2 + 2`, `a >> get(0)`, `mem >> free`;
 - an **action** changes the world: writing a file, sending data, **assigning a variable**.
 
-Every action is wrapped in `do(...)`, and assignment itself is written `ch` (change):
+Standalone action statements use `do(...)`, and reassignment is written `ch` (change).
+A value-producing operation can also occur in an initializer or another expression:
 
 ```
 num x = 10;
@@ -122,9 +133,17 @@ host {
 | `conn` | a network connection | `conn c = "host:port" >> connect;` |
 | `server` | a listening socket | `server s = net >> listen(9100);` |
 | `proc` | another process | see [proc](#proc-other-processes) |
+| `map` | string keys and one value type | `map counts = (num);` |
+| `record` | shared typed fields | `Point p = Point(1, 2);` |
+| `enum` | distinct named values | `Color c = Color.red;` |
+| `mb(T)` | T or absence | `mb(num) n = none;` |
+| `chan(T)` | bounded scalar queue | `chan(num) q(16);` |
+| `lock` | shared lock | `lock guard;` |
+| `window` | explicit Windows window token | `window w = ui_window("Bit", 320, 200);` |
 | `all` | type taken from the value | `all n = a >> get(0);` |
 
 `all` means "work it out": the compiler takes the real type from the right-hand side.
+The resulting variable has a static type; `all` is not a dynamic any-value type.
 
 `dec` constants use IEEE 754 binary64, rounded to the nearest value, with ties
 going to the even significand. Scientific notation is accepted: `1e23`, `1E+23`,
@@ -159,7 +178,7 @@ do(e >> ch(x * 2));       # now it can be read
 
 Declarations outside functions are **global** and visible in every function.
 
-Global `server`, `conn`, and `proc` variables may omit an initializer: `server listener;`,
+Global `server`, `conn`, `proc`, and `window` variables may omit an initializer: `server listener;`,
 `conn peer;`, `proc worker;` (the `worker()` form also works). Declaration performs no
 socket or process operation. Initialize explicitly with `ch`, including from a module
 function. Reading before initialization raises a failure for `recover`; uninitialized
@@ -301,7 +320,7 @@ pick status {
 }
 ```
 
-`pick` works with `num` and `string`. Each branch opens its own scope, like any block.
+`pick` works with `num`, `string`, and enum values of one type. Each branch opens its own scope, like any block.
 `break` inside `pick` belongs to the enclosing loop, not to the choice.
 
 `break` leaves the nearest loop; `next` skips to its next iteration:
@@ -574,8 +593,8 @@ Two libraries can now both define `parse` without clashing. Rules:
 A bare name includes a package; a quoted string is always a local file:
 
 ```
-use json;                # package json, reached as json.parse(...)
-use unlib as math;       # package under another name
+use strx;                # package strx, reached as strx.shout(...)
+use test as checks;       # package under another name
 use "test/json.bit";     # local file
 ```
 
@@ -585,12 +604,12 @@ Manage it from the project folder:
 
 | Command | What it does |
 |---|---|
-| `bitc add json` | add the latest version; `bitc add json 1.2` takes the newest `1.2.x` |
-| `bitc remove json` | remove it from `bit.deps` |
-| `bitc update [json]` | move to the newest versions that still match `bit.deps` |
+| `bitc add strx` | add the latest version; `bitc add strx 0.1` takes the newest `0.1.x` |
+| `bitc remove strx` | remove it from `bit.deps` |
+| `bitc update [strx]` | move to the newest versions that still match `bit.deps` |
 | `bitc search [text]` | list packages in the index with their latest version |
 
-`bit.deps` holds the wanted versions (`json 1.2`); `bit.lock` holds exact versions, sources and
+`bit.deps` holds the wanted versions (`strx 0.1`); `bit.lock` holds exact versions, sources and
 full commit SHAs of every package, nested ones included. Commit `bit.lock` so builds are
 reproducible. `run` and `build` download locked packages missing from the cache
 `~/.bit/nibble/<name>/<version>-<commit>/` (`BIT_HOME` replaces `~/.bit`); no `git` is needed.
@@ -740,6 +759,7 @@ printed directly. `dec` division stays decimal, but integer division gives an in
 | `s >> replace(from, to)` | every `from` replaced with `to` |
 | `s >> starts(p)` / `s >> ends(p)` | `true` if the text starts / ends with `p` |
 | `s >> bytes` | `mas` of the string's bytes |
+| `s >> shell` | explicitly run a shell command and return its output |
 | `s >> run` | run as a shell command, return the output |
 | `s >> find(p)` | character index of the first `p`, or -1 |
 | `s >> contains(p)` | `true` if `p` occurs in the text |
@@ -1424,7 +1444,8 @@ The compiler checks types, initialization and index ranges before generating cod
 
 ## Building for other platforms
 
-One source builds for every supported platform:
+Portable source can be built for each supported target. Platform-specific APIs still
+produce a build error on targets where they are unavailable:
 
 ```bash
 ./bitc build prog.bit -o prog                  # current OS and architecture

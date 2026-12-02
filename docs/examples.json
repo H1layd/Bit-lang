@@ -1,0 +1,63 @@
+{
+  "hello": {
+    "stdout": "hello, bit\n"
+  },
+  "basics": {
+    "stdout": "42\n3.5\ntrue\n"
+  },
+  "raw": {
+    "stdout": "host { print(\"test\"); }\nC:\\work\\new\\\nname: bit\n"
+  },
+  "arrays": {
+    "stdout": "2,4,6\n8,8,12\n3,1,2\n"
+  },
+  "records": {
+    "stdout": "9\n9\n1\n"
+  },
+  "optional": {
+    "stdout": "false\n42\ntrue\n0\n"
+  },
+  "enums": {
+    "stdout": "green\ncontinue\n"
+  },
+  "closures": {
+    "stdout": "8\n11\n"
+  },
+  "files": {
+    "stdout": "first\nsecond\n13\n"
+  },
+  "bytes": {
+    "stdout": "12345678\n"
+  },
+  "recover": {
+    "stdout": "invalid number\nafter recover\n"
+  },
+  "locks": {
+    "stdout": "200\n"
+  },
+  "channels": {
+    "stdout": "42\n"
+  },
+  "methods": {
+    "stdout": "12\n"
+  },
+  "window": {
+    "mode": "compile",
+    "os": "windows"
+  },
+  "network-client": {
+    "mode": "compile"
+  },
+  "package-test": {
+    "package": "test",
+    "stdout": "[PASS] sum\nпрошло 1, упало 0\n"
+  },
+  "package-strx": {
+    "package": "strx",
+    "stdout": "HI!\n"
+  },
+  "package-web": {
+    "package": "web",
+    "mode": "compile"
+  }
+}

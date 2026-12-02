@@ -1,260 +1,178 @@
-# bit memory: agreed rules and implementation status
+# Memory, ownership and resource lifetimes
 
-Reference counting is not fully integrated yet. This document distinguishes the agreed
-contract from behavior already available in ordinary programs.
+[Русский](memory.ru.md)
 
-Fixed the leak for a local `string` → `dir` or `file` alias, for example
-`string p = "missing-{term >> pid}"; dir d = p;`. When the alias does not escape
-into shared storage, both variables retain and release their own references.
-Container and record field ownership remains conservative and may still leak.
+This page describes the current user-visible contract. Older implementation stages,
+unresolved measurements and superseded checklists are preserved separately in the
+[measurement history](memory-history.md). They are not the current ownership rules.
 
-Local chains and branches also release their references if none escape into shared
-storage. Analysis uses a cache and an explicit traversal stack; the automated tests
-include a chain of 1,200 variables. In a synthetic assembly-generation measurement,
-that chain took 0.026 s on the previous compiler, which leaked references, and
-0.700 s after the fix: large chains still have overhead. Three macOS ARM64
-self-builds had medians of 7.021 s before and 6.712 s after; median peak
-`mem >> used` was 820,576,256 and 821,657,600 bytes. The machine was not isolated
-and sources differ, so this does not establish a sustained speedup.
-Full runs after this stage: macOS 273/273 with self-hosting; Arch Linux 145/145
-with self-hosting; Windows 74/74 executions and 55 expected build errors. The
-test also found and fixed large Windows frames skipping stack guard pages; the
-1,200-variable case is now part of the regular suite.
+- [The lifetime table](#the-lifetime-table)
+- [Sharing versus rebinding](#sharing-versus-rebinding)
+- [Scope, arguments and recover](#scope-arguments-and-recover)
+- [Manual bytes](#manual-bytes)
+- [Threads and the ownership registry](#threads-and-the-ownership-registry)
+- [Channels, processes and windows](#channels-processes-and-windows)
+- [Cycles and retained errors](#cycles-and-retained-errors)
+- [Measuring memory](#measuring-memory)
 
-Three macOS ARM64 self-builds had medians of 6.519 s before and 6.653 s after;
-median peak `mem >> used` was 820,183,040 and 820,576,256 bytes. That is roughly
-2% in time and 0.4 MiB in memory; the machine was not isolated and sources differ.
-Tests cover normal exit, return, `recover`, source mutation and alias storage in
-an array. The internal registry probe passed on macOS, Windows and Arch Linux.
-Full runs: macOS 272/272 with self-hosting; Arch Linux 144/144 with self-hosting;
-Windows 73/73 executions and 55 expected build errors.
 
-After changing path ownership for `exists` and `remove_all`, three self-builds
-on macOS ARM64 had median times of 5.503 s before and 5.517 s after; peak
-`mem >> used` was 710.75 MiB and 713.97 MiB respectively. The machine was not
-isolated and the sources differ; this measurement shows no notable slowdown.
+## The lifetime table
 
-## Author decisions
+| Value/resource | Ownership | Completion |
+|---|---|---|
+| num, dec, bool, enum | value | no heap cleanup for the value itself |
+| string, file, dir | managed string/path references | released automatically when owners leave |
+| mas, map, record | shared managed data | last owner releases contained managed values |
+| captured function value | managed environment | captured owners live as long as needed |
+| mb(T) | payload ownership | scalar boxes managed; references share their existing owner |
+| chan(T) | shared queue | last owner releases queue; close communicates end-of-stream |
+| bytes | explicit buffer ownership | exactly one free after last use |
+| conn, server | explicit OS socket resource | close, coordinated across aliases |
+| proc | process identity/lifecycle | wait for a started child; scope exit does not stop it |
+| thread | native thread resources | wait for completion/release |
+| lock | shared lock with process lifetime | explicit enter/leave; reuse rather than allocating in a loop |
+| window | explicit generation-checked token | close on creating thread; repeat close is safe |
 
-- Ordinary reference counts without atomic operations.
-- Implement `string` first, then `mas`, `map`, and records; preserve shared ownership.
-- Keep explicit `free` for `bytes`.
-- Shared-data cycles are not reclaimed automatically; links must be broken explicitly.
-- Measure self-build time and `mem >> used` before and after each stage.
-- Show significant slowdowns to the author before deciding how to proceed.
-- Stop before the package manager and wait for author instruction.
+An OS resource is not made safe to abandon merely because its variable has a
+static type. In particular, reference cleanup is not a general destructor protocol.
 
-## String implementation checklist
 
-- [x] Capture a baseline and add a repeatable measurement tool.
-- [x] Add private adoption, retain, and release operations.
-- [x] Test idempotent adoption, multiple owners, last-reference release, null, literals,
-  and hash collisions with 1,048,577 strings on macOS ARM64 and x86-64.
-- [x] Assemble standalone Linux and Windows probes.
-- [x] Update cleanup records on `ch` and `input` for nonescaping local strings; retain
-  the replacement before releasing the old value, including self-assignment.
-- [x] Borrow immutable, nonescaping parameters from the reference held by the caller.
-- [ ] Finish ownership for declarations, assignment, parameters, and returns,
-  including aliases and global strings.
-- [ ] Cover record fields and container-held strings, including copying and replacement.
-- [x] Include string call arguments in `recover` cleanup, covering later-argument
-  failures and failures inside the called function; check for remaining references.
-- [ ] Balance other temporaries and exits through `return`, loops, and `recover`.
-- [ ] Audit internal runtime string buffers and system-call results.
-- [ ] Pass functional and long-running checks on three OSes and repeat measurements.
+## Sharing versus rebinding
 
-Code generation now adopts known fresh strings, holds string arguments for the duration
-of calls, and preserves returned strings when leaving functions. A regression test covers
-returns, nested calls, and function values. Integration remains partial: escape analysis
-conservatively keeps potentially shared strings alive, leaving leaks. Aliased assignments,
-containers, fields, some temporary method receivers, and other expression temporaries
-on `recover` exits still need work. String arguments of ordinary and function-value calls
-now join the cleanup chain: a failing later argument or called function releases them
-automatically when unwinding to `recover`. Nonescaping locals now update their cleanup
-records on replacement, retaining the new value before releasing the old one so that
-self-assignment is safe. Concatenation, comparisons, copying interpolation, and ordinary
-calls no longer require keeping the source string alive forever. Immutable, nonescaping
-parameters borrow the reference held by the caller. Temporary string receivers are held
-through `sz`, string methods, `get`, and ordinary methods returning independent results; `recover` releases them if an argument or the
-method fails. For 50,000 `make(i) >> sz` calls returning roughly 1 KB strings, peak
-memory fell from 80,248,832 to 1,785,856 bytes with the same checksum, 51,438,890.
-String arguments to `starts`, `ends`, `split`, and `replace` are held until the call
-finishes and released on later-argument failure via `recover`. For 50,000 calls to
-`starts(make(i))` with a roughly 1 KB argument, peak memory fell from 80,232,448 to
-1,802,240 bytes with the same result. Ordinary runtime calls now hold string arguments until return and release them on
-failure; map insertion is excluded because it stores the supplied values and still
-needs explicit container ownership. For 50,000 `random >> seed(make(i))` calls with
-roughly 1 KB arguments, peak memory fell from 80,265,216 to 1,835,008 bytes with the
-same result. Other argument paths and temporaries still require auditing.
-Parameters captured in shared storage still retain a permanent reference: this preserves
-correctness but leaks until explicit container-held string ownership is implemented.
+Assigning a managed value adds an owner of the same data. Container/record mutation
+is visible to other aliases. Rebinding one variable changes that variable's owner;
+other aliases still refer to the prior data. A returned string or a value obtained
+from a container remains usable while a separate owner holds it, even after the
+original entry is removed/replaced. This is why freeing only the string at removal
+without considering other owners would be incorrect.
 
-## Current internal implementation
+Use a new literal, transformation or explicitly constructed record when independent
+data is needed. A new outer record containing an existing array still shares that
+array. There is no implicit recursive deep-copy operation on assignment.
 
-Reference counts live in a separate address-indexed registry. This preserves UTF-8 pointer
-representation and avoids reading headers before unknown pointers. Unknown pointers
-are not freed. The registry is allocated on first adoption; the current version uses
-1,048,576 buckets and separate nodes. Pointers outside the conservative address range of
-adopted strings are rejected before lookup; the range never shrinks after release.
-The compiler emits no ownership operations for literal string arguments.
+```bit
+mas first = (1, 2);
+mas alias = first;
+do(alias >> add(3));       # first now sees (1, 2, 3)
+mas replacement = (9,);
+do(alias >> ch(replacement)); # first still sees the previous array
+```
 
-File names are copied from interior pointers. `file >> get(index)` produces an independent
-string and releases its source buffer; empty slices own their memory too. Reference counts
-are partially connected to file, network, and string operation results; temporary receivers
-and remaining results still need an audit.
 
-Measure the cost after integration. This design still requires distinguishing new strings,
-borrowed results, and interior pointers. Integration must retain the owner or create
-a separate string before releasing its backing storage.
+## Scope, arguments and recover
 
-## Baseline
+The compiler emits retain/release operations for managed assignments, parameters,
+returns, container entries and record fields. It tracks temporary values through
+calls and expressions, including a failure in a later argument. Leaving a scope
+normally or unwinding to recover releases its managed owners. Returning a value
+preserves an owner for the caller; a value stored in an outer container remains
+owned by that container.
 
-macOS ARM64, three self-builds using an instrumented compiler copy. Median:
+Globals are retained as roots until process exit, because workers can use them
+after host returns. Do not interpret a reachable global's memory as an unreferenced
+object leak. Conversely, data kept forever in a global array grows as requested.
 
-| Stage | Time | Peak `mem >> used` |
-|---|---:|---:|
-| Before string reference counting | 2.939 s | 518,176,768 bytes |
-| Partial call and return integration | 4.914 s | 595,476,480 bytes |
-| Early rejection outside the string address range | 4.466 s | 597,753,856 bytes |
-| Additionally skip literal argument ownership | 4.706 s | 589,725,696 bytes |
-| Clean up call arguments on `recover` unwinding | 4.579 s | 594,001,920 bytes |
-| Local replacement and copying reads | 3.714 s | 553,943,040 bytes |
-| Borrow immutable parameters | 3.744 s | 553,353,216 bytes |
-| Account for call argument and result ownership | 3.618 s | 549,437,440 bytes |
-| Partially integrate runtime string results | 5.351 s | 607,928,320 bytes |
-| Expand the string registry | 3.422 s | 615,383,040 bytes |
-| Clean up temporary method receivers | 3.622 s | 616,448,000 bytes |
-| Clean up string method arguments | 3.546 s | 616,792,064 bytes |
-| Clean up runtime-call arguments | 3.404 s | 616,939,520 bytes |
+recover does not undo prior side effects. It does not automatically close sockets,
+free bytes, leave a lock, or close a window. An early return before explicit resource
+cleanup still skips that cleanup. Structure code so each manual resource has one
+clear owner and every exit path completes its lifecycle.
 
-The first partial integration increased time by 67% and memory by 15%; those figures
-were shown to the author. Partially integrating runtime results increased median time from 3.618 to 5.351 s (+48%)
-and peak memory from 549,437,440 to 607,928,320 bytes (+11%). Compared with baseline,
-that is about 82% slower and 17% higher peak memory. The figures were shown to the author;
-profiling was the next step. Registry lookup accounted for about 60% of self-build
-samples. Expanding the table from 65,536 to 1,048,576 buckets lowered the median to
-3.422 s but raised the peak by another 7,454,720 bytes. A small example with one dynamic
-string peaked at 1,703,936 bytes in either version; other programs may differ.
-After receiver cleanup, three self-build runs took 5.307, 3.583, and 3.622 s; median
-3.622 s and peak 616,448,000 bytes. The first run was markedly slower than the others. After string method argument cleanup,
-three runs took 3.704, 3.434, and 3.546 s; median 3.546 s, peak 616,792,064 bytes.
-After runtime-call argument cleanup, three runs took 3.706, 3.395, and 3.404 s; median
-3.404 s, peak 616,939,520 bytes. Small differences between adjacent measurements are
-not treated as guaranteed speedups because individual run times vary. Finish string
-ownership and reassess its cost before starting arrays.
 
-A returned-string example reached 2,015,232 bytes of peak RSS at 10,000 calls and
-11,337,728 bytes at 300,000 calls before integration. After partial integration, both
-sizes reached 1,785,856 bytes with matching checksums. This validates one scenario,
-not the absence of all string leaks. At this stage macOS ARM64/x86-64 functional checks
-passed 205/205 after runtime argument cleanup and self-hosting converged. Windows 11
-via SSH passed 48/48 runtime checks, 53 expected compile errors, and both registry and
-cleanup probes. `remove_all` tests cover HOME and USERPROFILE, their ancestors, a sibling,
-and the failure path. Linux x86-64 under QEMU in Colima: self-hosting converged,
-the latest full run passed 103/103 tests, as did both private probes. One earlier full run had an unexplained
-`envaction` mismatch; 100 isolated repetitions and subsequent full runs passed.
-Subsequent checks showed intermittent SIGSEGV of the ARM `qemu-x86_64` process:
-2 of 1,000 runs for the current compiler and 6 of 1,500 on the previous commit.
-The underlying cause is unknown and limits confidence in emulated runs. The author confirmed the previous native Linux server was deleted; no replacement native
-host is currently available for checks. Linux checks ran as an unprivileged user.
+## Manual bytes
 
-Repeat with `python3 tools/measure_self.py --label NAME --runs 3`.
-JSON and individual run output are saved under `build/memory-profile/`.
-The instrumented copy reads `mem >> used` at build completion without modifying
-the primary source. Measurements cover command wall time and compiler peak memory.
+<!-- bit-example: bytes -->
 
-Run private-operation checks with `python3 tools/test_string_refs.py --cross`.
-The tool also checks that successful calls, function-value calls, and caught failures
-leave no live string references or cleanup records. The pre-fix compiler fails this
-probe; the fixed compiler passes on both macOS architectures. In a stress case with
-50,000 caught failures following creation of a roughly 1 KB argument, peak `mem >> used`
-fell from 72,384,512 to 1,818,624 bytes.
-A stress case with 50,000 replacements of a roughly 1 KB local string and self-assignment
-reduced peak memory from 72,400,896 to 1,802,240 bytes; both checksums were 51,438,890.
-The expanded private probe covers local replacement, mutable parameters, returning from
-`recover` handlers, and the absence of remaining references after program completion.
-Add `--windows-host dtwin` to execute the probe on a real Windows machine.
+```bit
+host {
+    bytes data = mem >> take(4);
+    do(data >> write(0, 0x12345678, "u32", "little"));
+    num value = data >> read(0, "u32", "little");
+    print(value >> hex(8));
+    do(data >> free);
+}
+```
+take returns a zeroed allocation. Typed accesses check bounds, format and byte order.
+After free, every alias and numeric address into that buffer is invalid. No automatic
+reference count keeps it alive. Do not double-free, use an alias after free, or
+assume that every lifetime error becomes a clean recoverable diagnostic.
 
-After threads were introduced, a string-release regression increased the median self-build
-on macOS ARM64 from 4.613 s and 643.84 MiB (commit `885a4e5`) to 5.740 s and 937.00 MiB
-(`5d4f06f`). After fixing the saved string pointer and runtime initialization, the median
-was 4.950 s and 655.73 MiB. Each state was measured over three runs of an instrumented
-compiler, including build wall time and peak `mem >> used`; compiler sources differ across
-states and the machine was not isolated. These measurements do not isolate the mutex cost.
-`tests.sh` now runs `tools/test_string_refs.py` when Python 3 is available and reports a
-skip when it is not.
+For operations that may fail, catch locally while the buffer is still available,
+then free before propagating the saved message. The following is a structural
+pattern, not a complete program; replace the body with your actual operation:
 
-Thread lifecycle checks found two more leaks: the POSIX `pthread_create` result buffer and
-per-thread state were not freed; on Windows, `wait` left the operating-system handle open.
-On macOS ARM64, peak RSS in `tests/rt/thread_lifecycle.bit` grew from 2,719,744 to 4,456,448
-bytes across three batches of 10,000 threads before the fix, and from 1,835,008 to 1,867,776
-afterward. RSS is a peak, not an exact object counter. On Windows, `tests/windows/thread_handles.ps1`
-reported 1,068 handles after 1,000 spawned and joined threads before the fix, and 68 after.
-Run the script in a fresh empty directory next to `thread-handles.exe`, built from
-`tests/rt/thread_handles.bit`. Linux-under-QEMU RSS was not useful for this measurement: a
-control program using only `pthread_create` / `pthread_join` also added about 60 KB per
-emulated thread. A native Linux memory run remains outstanding.
+```bit
+bytes data = mem >> take(4096);
+recover {
+    # use data here
+} else {
+    string message = term >> error;
+    do(data >> free);
+    do(term >> fail(message));
+}
+do(data >> free);
+```
 
-`python3 tools/test_thread_lifecycle.py` checks repeated and concurrent joins with a child-process
-timeout; `tests.sh` runs it when Python 3 is available.
 
-After the stack-alignment fixes, three self-builds per version on macOS ARM64 gave
-medians of 5.123 s and 668.30 MiB before, and 5.153 s and 669.20 MiB after. Compiler
-sources differ slightly and the machine was not isolated; the difference below 1% is
-not evidence of a slowdown.
+## Threads and the ownership registry
 
-After adding signals, three self-builds of each version on macOS ARM64 gave medians of
-5.531 s and 669.20 MiB before, and 5.514 s and 676.39 MiB after. Measured time was
-essentially unchanged and peak memory rose by about 1.1%; the machine was not isolated
-and the compiler sources differ between versions.
+String and object registries are process-wide; ordinary reference counters are
+protected by an internal lock. The last owner may run in a different thread from
+the creator. This protects lifetime bookkeeping, not the contents of your objects.
+Concurrent reads/writes of a shared array, record, map or global variable require
+a consistent application lock. Holding a reference does not serialize mutation.
 
-Local strings used as receivers of `starts`, `ends`, `trim`, and `replace` are now
-released at scope exit when not stored in shared data. Tests also cover argument
-failure through `recover` and retained values in containers and records. For 50,000
-calls using roughly 1 KiB strings, peak `mem >> used` fell from 80,216,064 to
-1,835,008 bytes with the same checksum of 51,438,890. Three self-builds on macOS
-ARM64 gave medians of 5.171 s and 676.39 MiB before, and 5.229 s and 676.70 MiB
-after. The machine was not isolated and the sources differ.
+Closures capture scalar/string values at creation; captured containers remain
+shared. A thread block has separate rules: it sees globals/functions rather than
+enclosing locals. Channels synchronize their queue operations. A shared variable
+holding a channel still needs protection when reassigned.
 
-`pad` and `pad_left` now release computed fill strings and the temporary string
-created for numeric receivers, including during `recover`. In 50,000 calls with a
-number and a computed approximately 1 KiB fill, peak `mem >> used` decreased from
-81,870,848 to 1,851,392 bytes with the same checksum of 600,000. For 300,000 calls
-with a number and the default fill, peak memory decreased from 11,436,032 to
-1,835,008 bytes with the same checksum of 3,600,000.
+A lock is not released automatically during recover. Save error text before other
+operations can replace it, release the lock, then propagate if needed. Avoid joining
+a worker while holding a lock that worker needs to finish.
 
-Three self-builds per version on macOS ARM64 initially gave medians of 5.296 s and
-676.66 MiB before, and 5.596 s and 676.55 MiB after. Repeating in reverse order gave
-5.414 s and 676.56 MiB after, and 5.741 s and 676.53 MiB before. The machine was
-not isolated and the sources differ; these results do not establish a speed change.
 
-`mas >> run(input)` now retains the computed input through process launch and
-releases it after a normal return or `recover`. In a test with 50,000 recovered
-failures and roughly 1 KiB inputs, peak `mem >> used` fell from 80,265,216 to
-1,802,240 bytes with 50,000 caught errors in both versions. Tests also cover 1 MiB
-of input to a running child and cleanup when the command returns status 127.
+## Channels, processes and windows
 
-On macOS ARM64, three self-builds per version gave medians of 8.311 s and 640.92 MiB
-before, and 11.465 s and 676.58 MiB after. Repeated in reverse order: 12.472 s and
-503.55 MiB after, and 8.840 s and 676.58 MiB before. The machine was heavily loaded,
-and both time and memory measurements varied considerably. Both compilers produced
-identical assembly for the same previous source; four alternating assembly-generation
-runs gave medians of 3.921 s before and 4.300 s after. The cause of the difference
-is unresolved; repeat on a less loaded machine before drawing a performance conclusion.
+close on a channel signals end-of-stream, wakes waiters and keeps buffered values
+readable. It is not the same as releasing the last reference. Dropping an unclosed
+queue does not notify consumers by policy; arrange close before joining a consumer
+that waits for more values. Sending/receiving holds an owner during a blocked call.
 
-A repeat of self-build measurements after the `mas >> run` fix on a less loaded
-machine alternated each version three times in the same temporary directory.
-Times before: 5.653, 5.318, and 5.220 s; after: 5.341, 5.428, and 5.319 s.
-Medians were 5.318 s and 5.341 s, with median peaks of 709,525,504 and 709,558,272
-bytes respectively. The previous large discrepancy did not recur; the measurements
-do not establish the absence of all overhead.
+Closing a socket must be coordinated with users of its aliases. Do not assume the
+window token's stale-handle guarantees apply to file descriptors or sockets. A
+started child needs wait; leaving the proc variable's scope does not kill it.
 
-Local string analysis now recognizes independent results and reads from `upper`,
-`lower`, `get`, `repeat`, `pad`, `pad_left`, `contains`, `find`, `code`, and `num`.
-Such uses no longer prevent cleanup by themselves; storing a value in shared data
-is still tracked separately. Tests cover returning results, shared storage, and
-cleanup through `recover`. For 50,000 `contains` calls on roughly 1 KiB strings,
-peak memory fell from 80,216,064 to 1,785,856 bytes, with a count of 50,000 in
-both cases. Three macOS ARM64 self-builds gave medians of 5.153 s and 676.67 MiB
-before, and 5.151 s and 677.00 MiB after. The machine was not isolated and the
-sources differ.
+window tokens are generation checked. Repeated close and old closed aliases are
+safe, but operations on a live window require the creator thread. present copies
+the pixels for repaint; your frame bytes can be freed afterwards. close frees the
+cached image. The ui package owns its drawing bytes and needs explicit close, or
+release for a headless surface.
+
+
+## Cycles and retained errors
+
+Reference counting does not collect shared-data cycles. Break cycle edges explicitly
+using the operations supported by those types before discarding external owners.
+A new outer container does not sever references inside an old cyclic graph.
+
+term fail copies its message and retains that copy until process exit. Repeated
+application failures with large dynamically created messages therefore consume
+memory even when caught. For expected absence or normal stream termination,
+prefer mb, a fallback, or a protocol-specific value rather than treating every
+iteration as an exceptional failure.
+
+
+## Measuring memory
+
+mem used reports program memory according to the runtime's platform-specific
+measurement. It is not an exact count of live language objects. RSS, allocator
+reservations and peaks can remain high after objects are released. Compare the
+same workload, checksums, compiler source and target; alternate versions and report
+multiple runs. Do not generalize a single machine's noisy result into a speed claim.
+
+The repository also has private registry probes that check whether managed objects
+and cleanup frames remain after controlled workloads. They complement functional
+results and OS memory observations; they do not prove all possible programs leak-free.
+See tools/test_string_refs.py, test_mas_lifetime.py, test_map_lifetime.py and
+test_record_lifetime.py. Historical figures live in [the archive](memory-history.md),
+not in the current API contract.
