@@ -12,7 +12,7 @@ import time
 root = Path(__file__).resolve().parent.parent
 if os.name != 'posix':
     raise SystemExit('this test requires POSIX signals')
-arches = ['x86_64'] if platform.system() == 'Linux' else ['arm64', 'x86_64']
+arches = ['arm64', 'x86_64'] if platform.system() == 'Darwin' and platform.machine() == 'arm64' else ['x86_64']
 with tempfile.TemporaryDirectory(prefix='bit-signals-') as folder:
     work = Path(folder)
     for arch in arches:

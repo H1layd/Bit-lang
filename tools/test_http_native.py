@@ -185,7 +185,7 @@ def main():
             clients.append(('prebuilt', args.client.resolve(),
                             args.thread_client.resolve() if args.thread_client else None))
         else:
-            arches = ['x86_64'] if platform.system() == 'Linux' else ['arm64', 'x86_64']
+            arches = ['arm64', 'x86_64'] if platform.system() == 'Darwin' and platform.machine() == 'arm64' else ['x86_64']
             for arch in arches:
                 client = work / f'client-{arch}'
                 subprocess.run([str(ROOT / 'bitc'), 'build', str(ROOT / 'tests/rt/http_native.bit'),

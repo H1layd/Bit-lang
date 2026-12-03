@@ -1,0 +1,74 @@
+name: Native checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, macos-15-intel, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      BIT_NO_UPDATE_CHECK: '1'
+      BIT_LINKER: own
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Enable x86-64 checks on Apple silicon
+        if: matrix.os == 'macos-15'
+        run: sudo softwareupdate --install-rosetta --agree-to-license
+      - name: Native bootstrap
+        if: runner.os != 'Windows'
+        run: sh bootstrap.sh
+      - name: Native bootstrap on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./bootstrap.ps1
+      - name: Full POSIX checks
+        if: runner.os != 'Windows'
+        run: sh tests.sh
+      - name: Windows checks
+        if: runner.os == 'Windows'
+        run: python tools/test_windows_local.py
+      - name: Windows compiler and package checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python tools/test_native_build.py --compiler ./bitc.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/test_nibble.py --compiler ./bitc.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/test_source_paths.py --compiler ./bitc.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/test_release_cli.py --compiler ./bitc.exe
+          exit $LASTEXITCODE
+      - name: Save checked compiler
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bitc-${{ matrix.os }}
+          path: |
+            bitc
+            bitc.exe
+          if-no-files-found: error
+
+  packages:
+    needs: native
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      BIT_NO_UPDATE_CHECK: '1'
+      BIT_LINKER: own
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: sh bootstrap.sh
+      - run: python3 tools/package_release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-candidate
+          path: build/release/
+          if-no-files-found: error

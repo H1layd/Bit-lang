@@ -21,7 +21,7 @@ def main():
         if args.client:
             clients = [('prebuilt', args.client.resolve())]
         else:
-            arches = ['x86_64'] if platform.system() == 'Linux' else ['arm64', 'x86_64']
+            arches = ['arm64', 'x86_64'] if platform.system() == 'Darwin' and platform.machine() == 'arm64' else ['x86_64']
             clients = []
             for arch in arches:
                 binary = work / f'mkdtemp-{arch}'

@@ -75,7 +75,7 @@ def main():
             if name in examples:assert examples[name]==source,(name,'translations have different code')
             examples[name]=source
     assert set(examples)==set(definitions),('missing example',set(definitions)-set(examples))
-    native_arches=['arm64','x86_64'] if platform.system()=='Darwin' else [None]
+    native_arches=['arm64','x86_64'] if platform.system()=='Darwin' and platform.machine()=='arm64' else [None]
     with tempfile.TemporaryDirectory(prefix='bit documentation ') as folder:
         work=Path(folder);env=package_environment(work,args.nibble.resolve()) if args.nibble else None
         skipped=[]

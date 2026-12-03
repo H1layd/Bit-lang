@@ -6,7 +6,7 @@ pass() { ok=$((ok+1)); }
 fail() { bad=$((bad+1)); echo "MISMATCH: $1"; }
 
 ARCHES="arm64 x86_64"
-[ "$(uname -s)" = Linux ] && ARCHES="x86_64"
+[ "$(uname -m)" = arm64 ] || ARCHES="x86_64"
 mkdir -p build/test-helpers
 for a in $ARCHES; do
     helper="build/test-helpers/workenv_child_$a"

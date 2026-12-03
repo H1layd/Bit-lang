@@ -42,7 +42,7 @@ def main():
         spy.chmod(0o755)
         marker = work / 'spawned'
         env = dict(os.environ, PATH=str(work), BIT_PING_MARKER=str(marker))
-        archs = ['x86_64'] if platform.system() == 'Linux' else ['arm64', 'x86_64']
+        archs = ['arm64', 'x86_64'] if platform.system() == 'Darwin' and platform.machine() == 'arm64' else ['x86_64']
         cases = [('', False)]
         for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
             if available(family, address):

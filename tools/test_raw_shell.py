@@ -22,7 +22,7 @@ def main():
  args=parser.parse_args();compiler=args.compiler.resolve()
  with tempfile.TemporaryDirectory(prefix='bit raw shell ') as folder:
   work=Path(folder);source=work/'writer.bit';source.write_text(SOURCE,encoding='utf-8')
-  arches=['arm64','x86_64'] if platform.system()=='Darwin' else [None]
+  arches=['arm64','x86_64'] if platform.system()=='Darwin' and platform.machine()=='arm64' else [None]
   for arch in arches:
    flags=['--arch',arch] if arch else []
    extension='.exe' if os.name=='nt' else ''

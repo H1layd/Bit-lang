@@ -67,7 +67,7 @@ def main():
     differences = []
     with tempfile.TemporaryDirectory(prefix='bit-ieee-') as name:
         folder = Path(name)
-        native_arches = ['arm64', 'x86_64'] if platform.system() == 'Darwin' else ['x86_64']
+        native_arches = ['arm64', 'x86_64'] if platform.system() == 'Darwin' and platform.machine() == 'arm64' else ['x86_64']
         suffix = '.exe' if platform.system() == 'Windows' else ''
         for arch in native_arches:
             constants = folder / ('constants-' + arch + suffix)

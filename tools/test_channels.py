@@ -46,6 +46,8 @@ def main():
         source.write_text(LAYOUT)
         targets = [('arm64', ['--arch', 'arm64'], ['cc', '-arch', 'arm64']),
                    ('x86_64', ['--arch', 'x86_64'], ['cc', '-arch', 'x86_64'])]
+        if platform.system() == 'Darwin' and platform.machine() != 'arm64':
+            targets = [targets[1]]
         if platform.system() == 'Linux':
             targets = [('linux', ['--os', 'linux'], ['cc'])]
         for name, flags, cc in targets:

@@ -7,7 +7,7 @@ import subprocess
 root = Path(__file__).resolve().parent.parent
 work = root / 'build/thread-lifecycle'
 work.mkdir(parents=True, exist_ok=True)
-arches = ['x86_64'] if platform.system() == 'Linux' else ['arm64', 'x86_64']
+arches = ['arm64', 'x86_64'] if platform.system() == 'Darwin' and platform.machine() == 'arm64' else ['x86_64']
 for arch in arches:
     for case in ('thread_token_reuse', 'thread_wait_shared'):
         binary = work / f'{case}_{arch}'

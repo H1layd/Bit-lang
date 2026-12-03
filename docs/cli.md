@@ -18,7 +18,7 @@
 An installed compiler is normally `~/.bit/bin/bitc`; a repository compiler is
 `./bitc`. They can be different versions. `command -v bitc` shows the PATH selection
 in a POSIX shell. `bitc --version` prints the public language version, currently
-`bitc 0.1.1`. `bitc --version --verbose` also shows the source commit (or `dev`),
+`bitc 0.1.2`. `bitc --version --verbose` also shows the source commit (or `dev`),
 target and native builder. The installer stamps build identity in `version.bit`;
 the language version is maintained separately in `release.bit`. A version number
 does not by itself mean a GitHub Release has been published.
