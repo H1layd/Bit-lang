@@ -112,14 +112,17 @@ def main():
             exe=folder/(name+'-'+variant);images[variant]=exe
             run([compiler,'build',path,'-o',exe],name+'-build-'+variant)
             warmups[variant],warm_output=run([exe,*arguments],name+'-warmup-'+variant)
-            assert warm_output==expected(name),(name,warm_output,expected(name))
-        if a.require_identical_images:assert len({p.read_bytes() for p in images.values()})==1,(name,'code changed')
+            if warm_output != expected(name):
+                raise RuntimeError(f'{name} warmup returned {warm_output!r}; expected {expected(name)!r}')
+        if a.require_identical_images and len({p.read_bytes() for p in images.values()}) != 1:
+            raise RuntimeError(f'{name}: compiler images differ')
         for i in range(a.runs):
             order=list(compilers)
             if i%2:order.reverse()
             for variant in order:
                 sample,output=run([images[variant],*arguments],f'{name}-{variant}-{i}')
-                assert output==expected(name),(name,output,expected(name))
+                if output != expected(name):
+                    raise RuntimeError(f'{name} returned {output!r}; expected {expected(name)!r}')
                 samples[variant].append(sample)
         for variant in compilers:
             record(name+'-'+variant,samples[variant],warmup=warmups[variant],
@@ -134,7 +137,8 @@ def main():
                 sample,_=run([compilers[variant],'build','bitc.bit','-o',images[variant]],f'self-{variant}-{i}')
                 sample['image_sha256']=hashlib.sha256(images[variant].read_bytes()).hexdigest()
                 samples[variant].append(sample)
-            if a.require_identical_images:assert len({p.read_bytes() for p in images.values()})==1,'self-build code changed'
+            if a.require_identical_images and len({p.read_bytes() for p in images.values()}) != 1:
+                raise RuntimeError('self-build: compiler images differ')
         for variant in compilers:
             record('self-build-'+variant,samples[variant],output_sha256=hashlib.sha256(images[variant].read_bytes()).hexdigest())
 
