@@ -11,7 +11,10 @@ host {
 
     # бинарные файлы: load / save — байты как есть
     string tmp = term >> env("TMPDIR");
-    file f = "{tmp}bit_mem.bin";
+    if tmp == "" { do(tmp >> ch(term >> env("TEMP"))); }
+    if tmp == "" { do(tmp >> ch("/tmp")); }
+    dir base = tmp;
+    file f = base >> file("bit_mem.bin");
     do(f >> save(b));
     bytes back = f >> load;
     print("с диска {back >> sz} байт, число на месте: {back >> read(8)}");

@@ -4,7 +4,10 @@ host {
     # ── папки ──
     # всё делаем во временной папке системы — чужие файлы не трогаем
     string tmp = term >> env("TMPDIR");
-    dir top = "{tmp}bit_files_demo";
+    if tmp == "" { do(tmp >> ch(term >> env("TEMP"))); }
+    if tmp == "" { do(tmp >> ch("/tmp")); }
+    dir base = tmp;
+    dir top = base >> dir("bit_files_demo");
     dir d = top >> dir("inner");
     do(d >> make);                         # создаст и bit_files_demo, и inner
     print("папка {d >> name} есть: {d >> exists}");

@@ -2,12 +2,15 @@
 
 host {
     string tmp = term >> env("TMPDIR");
-    string path = "{tmp}bit_chain.txt";
+    if tmp == "" { do(tmp >> ch(term >> env("TEMP"))); }
+    if tmp == "" { do(tmp >> ch("/tmp")); }
+    dir base = tmp;
+    file path = base >> file("bit_chain.txt");
 
     # действие возвращает свой объект — можно ставить >> сколько угодно
-    do(path >> open >> write("ноль\n") >> append("один\n") >> append("два\n") >> append("три\n"));
+    do(path >> write("ноль\n") >> append("один\n") >> append("два\n") >> append("три\n"));
 
-    file f = path >> open;
+    file f = path;
     print("строка 1: {f >> get(1)}");
     print("строки 1..2: {f >> get(1:2)}");
     print("нет строки 9: '{f >> get(9)}'");
