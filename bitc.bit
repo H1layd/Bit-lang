@@ -4693,7 +4693,9 @@ fn narrow_cmp(num l, string op, num r, mas st) {
             do(range_of(r));
             if RLK and RHK and RL == RH {
                 num least = -1;
-                if op == ">" {
+                # A length cannot exceed MAXV; avoid overflowing while
+                # deriving a lower bound for that unreachable branch.
+                if op == ">" and RL < MAXV {
                     do(least >> ch(RL + 1));
                 } else if op == ">=" or op == "==" {
                     do(least >> ch(RL));

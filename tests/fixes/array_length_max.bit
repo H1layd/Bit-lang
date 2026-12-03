@@ -1,0 +1,13 @@
+host {
+    mas values = (1, 2);
+    if values >> sz > 9223372036854775807 {
+        print("unreachable");
+    } else {
+        print("size within num");
+    }
+    if values >> sz <= 9223372036854775807 {
+        print("size within num");
+    } else {
+        print("unreachable");
+    }
+}
