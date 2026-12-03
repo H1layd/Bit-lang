@@ -12,7 +12,7 @@ fn word(mas(num) data,num offset) {
 }
 fn assemble(string source) {
     string normalized=macasm.normalize(source,true);
-    mas lines=(string); map relocs=(Relocation); map cache=(num); num line_number=1;
+    mas words=(num); map relocs=(Relocation); map cache=(num); num line_number=1;
     for raw in normalized >> split("\n") {
         string text=raw >> trim; string prefix=""; string name=asm.label(text);
         while name!="" { do(prefix >> ch(prefix+name+": ")); do(text >> ch(asm.slice(text,name >> sz+1,text >> sz) >> trim)); do(name >> ch(asm.label(text))); }
@@ -55,11 +55,11 @@ fn assemble(string source) {
                 do(cache >> set(text,code));
             }
             if kind!=0 { do(relocs >> set("{line_number}",Relocation(kind,target))); }
-            do(lines >> add(prefix+".long {code}"));
-        } else { do(lines >> add(prefix+text)); }
+            do(words >> add(code));
+        } else { do(words >> add(-1)); }
         do(line_number >> ch(line_number+1));
     }
-    asm.Object o=asm.assemble(lines >> join("\n")+"\n"); num id=0;
+    asm.Object o=asm.assemble_words(normalized,words); num id=0;
     for n in o >> nodes {
         if n >> kind==0 and relocs >> has("{n >> line}") {
             Relocation r=relocs >> get("{n >> line}"); asm.Expression expr=asm.expression(o,r >> target,n >> line);

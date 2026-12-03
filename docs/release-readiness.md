@@ -10,7 +10,7 @@ the listed cases; they do not prove that every possible program is correct.
 
 ## Checks
 
-Audit results: macOS **421/421**, Arch **230/230**, Windows **106/106**, plus
+Previous complete platform audit: macOS **421/421**, Arch **230/230**, Windows **106/106**, plus
 88 Windows build-error checks. Native Windows self-hosting also converged.
 
 - Fresh checkout bootstraps from committed seeds (native ELF/Mach-O/PE) and converges.
@@ -30,6 +30,9 @@ Reproduce the core checks with `./bootstrap.sh`, `./tests.sh`,
 `./tests_win.sh dtwin-wan` and `python3 tools/test_window_windows.py --host dtwin-wan`.
 The nibble repository has separate package tests. Host aliases and cross-toolchains
 are test-environment configuration, not language runtime dependencies.
+
+For the subsequent native-assembler optimization, see [performance measurements](performance.md):
+macOS and Windows were rerun, while a fresh Arch run is still pending.
 
 ## Known limits
 

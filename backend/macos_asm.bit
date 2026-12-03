@@ -2,6 +2,7 @@ use "assemble.bit" as asm;
 use "windows_asm.bit" as winasm;
 fn uncomment(string source, bool arm) {
     if not arm { return winasm.uncomment(source); }
+    if source >> find(";")<0 and source >> find("//")<0 { return source >> trim; }
     mas data = source >> bytes; bool quoted=false; bool escaped=false; num i=0;
     while i < data >> sz {
         num c=data >> get(i,0);

@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--compiler',type=Path,default=ROOT/'bitc');a=p.parse_args();compiler=a.compiler.resolve()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--compiler',type=Path,default=ROOT/'bitc');p.add_argument('--baseline-compiler',type=Path);a=p.parse_args();compiler=a.compiler.resolve()
     with tempfile.TemporaryDirectory(prefix='bit native build ') as tmp:
         work=Path(tmp);empty=work/'no tools';empty.mkdir();source=work/'source with spaces.bit'
         source.write_text('host { print("native image"); }\n');env=dict(os.environ,PATH=str(empty),BIT_LINKER='own',BIT_NO_UPDATE_CHECK='1')
@@ -22,6 +22,10 @@ def main():
                 # Relocation directory must describe actual mapped data, even without DIR64 fixups.
                 rva,size=struct.unpack_from('<II',data,pe+24+112+5*8);assert rva and size>=8
             r=run(*cmd);assert r.returncode==0 and target.read_bytes()==data,'nondeterministic build'
+            if a.baseline_compiler:
+                baseline=work/('baseline-'+target.name)
+                r=run(a.baseline_compiler.resolve(),*cmd[1:-1],baseline)
+                assert r.returncode==0 and baseline.read_bytes()==data,('native encoder changed bytes',osname,arch,r.stdout,r.stderr)
             host={'Darwin':'macos','Linux':'linux','Windows':'windows'}[platform.system()]
             if osname==host and (arch==platform.machine() or osname!='macos' or platform.machine()=='arm64'):
                 r=run(target);assert (r.returncode,r.stdout.replace(b'\r\n',b'\n'),r.stderr)==(0,b'native image\n',b''),(osname,arch,r)

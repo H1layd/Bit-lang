@@ -110,6 +110,7 @@ fn head(string line) {
 }
 fn rest(string line) { return slice(line, head(line) >> sz, line >> sz) >> trim; }
 fn comment(string source) {
+    if source >> find("#")<0 { return source >> trim; }
     mas data = source >> bytes;
     bool quoted = false;
     bool escaped = false;
@@ -143,9 +144,11 @@ fn label(string s) {
 fn numeric_name(string name, num line) { return ".Lown_{name}_{line}"; }
 fn numeric_target(Object o, string name, num line) {
     num n = name >> sz;
-    string number = slice(name, 0, n - 1);
+    if n<2 { return name; }
     string direction = slice(name, n - 1, n);
-    if not digits(number) or (direction != "b" and direction != "f") { return name; }
+    if direction != "b" and direction != "f" { return name; }
+    string number = slice(name, 0, n - 1);
+    if not digits(number) { return name; }
     if not (o >> numeric >> has(number)) { do(bad(line, "missing numeric label {name}")); }
     mas positions = (o >> numeric >> get(number)) >> lines;
     num lo = 0;
@@ -176,12 +179,12 @@ fn expression(Object o, string source, num line) {
     num end = 1;
     while end < s >> sz and s >> get(end) != "+" and s >> get(end) != "-" { do(end >> ch(end + 1)); }
     string name = slice(s, 0, end);
-    string resolved = numeric_target(o, name, line);
     bool numeric = name >> starts("0x") or name >> starts("-0x") or digits(name) or (name >> starts("-") and digits(slice(name, 1, name >> sz)));
     if numeric {
         if end != s >> sz or form != 0 { do(bad(line, "unsupported constant expression {source}")); }
         return Expression(-1, x86.number(name), 0);
     }
+    string resolved = numeric_target(o, name, line);
     num addend = 0;
     if end < s >> sz {
         string tail = slice(s, end, s >> sz);
@@ -385,13 +388,16 @@ fn directive(Object o, string op, string args, num sec, num line) {
     else { do(bad(line, "unsupported directive {op}")); }
 }
 
-fn parse(string source) {
+fn parse_words(string source, mas(num) words) {
     Object o = fresh();
     mas lines = source >> split("\n");
     num line = 1;
     # Index numeric labels before parsing their forward references.
     for raw in lines {
-        string text = comment(raw);
+        num encoded=words >> get(line-1,-1);
+        string text="";
+        if encoded>=0 { do(text >> ch(raw >> trim)); }
+        else { do(text >> ch(comment(raw))); }
         string name = label(text);
         while name != "" {
             if digits(name) {
@@ -406,7 +412,10 @@ fn parse(string source) {
     num sec = section(o, ".text");
     do(line >> ch(1));
     for raw in lines {
-        string text = comment(raw);
+        num encoded=words >> get(line-1,-1);
+        string text="";
+        if encoded>=0 { do(text >> ch(raw >> trim)); }
+        else { do(text >> ch(comment(raw))); }
         string name = label(text);
         while name != "" {
             string key = name;
@@ -434,12 +443,17 @@ fn parse(string source) {
                 recover { do(directive(o, op, args, sec, line)); }
                 else { do(bad(line, term >> error)); }
             }
-            else { do(instruction(o, text, sec, line)); }
+            else if encoded>=0 {
+                num start=o >> pool >> sz;
+                do(x86.imm(o >> pool,encoded,32));
+                do(node(o,0,sec,line,4,start,-1,0,0));
+            } else { do(instruction(o, text, sec, line)); }
         }
         do(line >> ch(line + 1));
     }
     return o;
 }
+fn parse(string source) { return parse_words(source,(num)); }
 fn local_branch(Object o, Node n) {
     Symbol sym = symbol_at(o, n >> symbol);
     bool direct = n >> payload == 0 or n >> payload == 100 or (n >> payload == 4 and not (sym >> global));
@@ -622,6 +636,11 @@ fn emit(Object o) {
 }
 fn assemble(string source) {
     Object o = parse(source);
+    do(emit(o));
+    return o;
+}
+fn assemble_words(string source, mas(num) words) {
+    Object o=parse_words(source,words);
     do(emit(o));
     return o;
 }

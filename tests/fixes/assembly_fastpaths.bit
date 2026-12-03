@@ -1,0 +1,23 @@
+use "../../backend/assemble.bit" as asm;
+use "../../backend/macos_asm.bit" as macasm;
+use "../../backend/windows_asm.bit" as winasm;
+use "../../backend/arm64_assemble.bit" as armasm;
+host {
+    print(asm.comment("  mov rax, 17  "));
+    print(asm.comment(r'.ascii "#; //" # tail'));
+    print(macasm.uncomment("  add x0, x0, #7  ",true));
+    print(macasm.uncomment(r'.ascii "http://host;#x" // tail',true));
+    print(winasm.uncomment(r'.ascii "#; //" ; tail'));
+    string source=".text\n.quad 123456789\n.long 0xdeadbeef\n1: .byte 7\njmp 1f\n.ascii \"#; //\"\n1: ret\n.data\n.quad 1b\n.quad -17\n";
+    asm.Object object=asm.assemble(source);
+    print(asm.section_at(object,0) >> data >> each(it >> hex(2)) >> join(""));
+    print(object >> fixups >> sz);
+    recover {
+        asm.Object invalid=asm.assemble(".text\njmp 7f\n");
+        print("unexpected");
+    } else { print("missing label"); }
+    asm.Object arm=armasm.assemble(".text\nLstart: mov x0, #1\nb 1f\n.long 17\n.p2align 3\n1: ret\n.data\n.quad Lstart\n");
+    print(asm.section_at(arm,0) >> data >> each(it >> hex(2)) >> join(""));
+    print(arm >> fixups >> sz);
+    for fixup in arm >> fixups { print(fixup >> kind); }
+}

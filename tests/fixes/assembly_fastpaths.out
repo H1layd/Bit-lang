@@ -1,0 +1,13 @@
+mov rax, 17
+.ascii "#; //"
+add x0, x0, #7
+.ascii "http://host;#x"
+.ascii "#; //"
+15cd5b0700000000efbeadde07eb05233b202f2fc3
+1
+missing label
+200080d200000014110000001f2003d5c0035fd6
+2
+1
+101
+0 

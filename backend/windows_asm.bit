@@ -1,6 +1,7 @@
 # Normalize only syntax emitted by bitc's Windows runtime; unknown directives fail.
 use "assemble.bit" as asm;
 fn uncomment(string source) {
+    if source >> find("#")<0 and source >> find(";")<0 and source >> find("//")<0 { return source >> trim; }
     mas data = source >> bytes; bool quoted = false; bool escaped = false;
     num i = 0;
     while i < data >> sz {
