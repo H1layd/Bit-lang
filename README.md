@@ -356,7 +356,8 @@ the creating thread. Linux/macOS window calls are build errors. See the
 ## Limits to know before writing a project
 
 - Automatic reference counting does not collect shared cycles. `bytes` has manual lifetime.
-- Locks must be released on every exit path; misuse can deadlock or cause undefined behavior.
+- Locks must be released on every exit path. Ownership misuse is a recoverable failure;
+  waiting on several locks in an inconsistent order can still deadlock.
 - Channels currently accept scalar types and enums, not reference payloads.
 - Recursive record declarations and the intended recursive JSON package model are pending.
 - TCP/UDP socket addresses use numeric IPv4; DNS resolution is a separate operation.

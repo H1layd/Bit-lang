@@ -88,3 +88,25 @@ the Mac cross-toolchain. Documentation: 19 complete examples passed.
 Arch SSH timed out; this change has **not** had a fresh native Linux execution
 suite. Local commits are permitted, but this report does not authorize or imply
 publication. Earlier Arch results concern the earlier revision.
+
+## Checked lock ownership (2026-12-03)
+
+Five serial ARM64 self-builds before and after the runtime change, on the same
+source checkout and machine, using wait4 for compiler peak RSS:
+
+| | Before | Checked locks |
+|---|---:|---:|
+| Median self-build | 14.908 s | 15.653 s |
+| Largest peak RSS | 490.3 MiB | 494.6 MiB |
+
+Time increased by 5.0%; peak RSS by 4.3 MiB. The final candidate is the
+converged compiler, not the intermediate compiler used to bootstrap it. The generated runtime is larger; the
+TLS block keeps its existing 64-byte size. Each user lock now has two native
+mutexes and one owner word (168 bytes instead of 80). Locks have process lifetime.
+These measurements concern the current, larger compiler; earlier rows above use
+an older source revision and are not a direct baseline.
+
+Lock validation: macOS **432/432**, native Arch **236/236**; native self-hosting
+converged on Arch and both macOS architectures. Windows payload: 111 runnable
+fixtures and 88 expected build errors prepared successfully. Native Windows
+execution is pending host availability; no publication is implied.

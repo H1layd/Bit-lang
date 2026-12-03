@@ -82,10 +82,11 @@ already exist; the agreed rules will apply to them as well.
 - [x] **Threads**: `thread name { ... }` starts a second flow on its own stack and
   `do(name >> wait)` joins it. Threads see globals.
 - [x] **Locks**: `lock guard;`, `do(guard >> enter)` and `do(guard >> leave)` protect shared data.
-- [ ] Improve lock safety: incorrect acquisition or release can cause undefined
-  behavior, and `return`, `break`, and `recover` do not automatically release a lock.
-  Agree on the rules and syntax first, then test all exits and failures on macOS,
-  Linux, and Windows.
+- [x] **Checked manual lock ownership.** Recursive entry, leaving an unlocked lock,
+  and leaving a lock owned by another thread raise recoverable failures. Per-lock
+  metadata guards and non-reused thread tokens preserve aliases and thread lifetime.
+  `return`, `break` and `recover` still require an explicit `leave`; inconsistent
+  ordering of several locks can still deadlock.
 - [x] **Immediate keyboard**: `do(term >> raw(true))` stops waiting for Enter and echoing, and
   `term >> key` returns one UTF-8 character, so interactive programs are possible.
 

@@ -1,0 +1,26 @@
+lock guard;
+lock abandoned;
+num rejected = 0;
+host {
+    recover { do(guard >> leave); } else { print(term >> error); }
+    do(guard >> enter);
+    lock alias = guard;
+    recover { do(alias >> enter); } else { print(term >> error); }
+    thread other {
+        recover { do(guard >> leave); } else { print(term >> error); }
+    }
+    do(other >> wait);
+    do(guard >> leave);
+    recover { do(alias >> leave); } else { print(term >> error); }
+    do(alias >> enter);
+    do(guard >> leave);
+    thread departed { do(abandoned >> enter); }
+    do(departed >> wait);
+    for i in 1:100 {
+        thread later {
+            recover { do(abandoned >> leave); } else { do(rejected >> ch(rejected + 1)); }
+        }
+        do(later >> wait);
+    }
+    print(rejected);
+}

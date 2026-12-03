@@ -297,8 +297,13 @@ host {
 `enter` waits for and acquires the lock; `leave` releases it. A lock can be passed as a
 `lock` parameter, and `lock other = guard;` makes another name for the same lock. All
 accesses to shared data, including reads, must use the same lock. The thread that entered
-must leave it; do not enter the same lock recursively or wait while holding a lock needed
-by another thread. Violating these rules may deadlock or cause undefined behavior.
+must leave it. Recursive entry, leaving an unlocked lock, and leaving a lock owned by
+another thread raise a failure caught by `recover`. Aliases share ownership. Owner
+tokens are unique for the process lifetime, even after a thread exits.
+
+Do not wait while holding a lock needed by another thread: ownership checks cannot
+prevent deadlocks involving several locks. A thread exiting with a held lock leaves
+it held; another thread cannot take over or release it.
 
 A lock is not released automatically by `return`, `break`, or a failure caught by `recover`;
 release it explicitly on every path. Each created lock lasts until program termination, so

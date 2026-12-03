@@ -42,8 +42,8 @@ macOS and Windows were rerun, while a fresh Arch run is still pending.
 - HTTP uses system libcurl on macOS/Linux and WinHTTP on Windows.
 - Windows windows require Windows 10+, explicit close and creator-thread access.
 - `bytes` requires explicit free; shared reference cycles must be broken manually.
-- Locks are not automatically released on return or recover; misuse can deadlock
-  or cause undefined behavior. Shared data must obey one synchronization protocol.
+- Locks are not automatically released on return or recover; ownership misuse raises a recoverable failure,
+  while inconsistent ordering of several locks can still deadlock. Shared data must obey one synchronization protocol.
 - Channels currently accept scalar values; reference payloads are a later stage.
 - Recursive records are not supported yet; the requested JSON model is pending.
 - term fail retains a copy of its text until process exit, as documented.

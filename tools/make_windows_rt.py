@@ -3960,46 +3960,7 @@ _bit_tcp_connect_timed:               // rdi = "ip:port", rsi = таймаут �
     pop rbx
     pop rbp
     jmp _bit_die
-# User locks have process lifetime; aliases refer to the same critical section.
-_bit_user_lock_new:
-    push rbp
-    mov rbp, rsp
-    push rbx
-    and rsp, -16
-    sub rsp, 32
-    mov edi, 80
-    call _bit_alloc
-    mov rbx, rax
-    mov rcx, rbx
-    call InitializeCriticalSection
-    mov rax, rbx
-    lea rsp, [rbp - 8]
-    pop rbx
-    pop rbp
-    ret
-
-_bit_user_lock_enter:                # rdi = lock
-    push rbp
-    mov rbp, rsp
-    and rsp, -16
-    sub rsp, 32
-    mov rcx, rdi
-    call EnterCriticalSection
-    mov rsp, rbp
-    pop rbp
-    ret
-
-_bit_user_lock_leave:                # rdi = lock
-    push rbp
-    mov rbp, rsp
-    and rsp, -16
-    sub rsp, 32
-    mov rcx, rdi
-    call LeaveCriticalSection
-    mov rsp, rbp
-    pop rbp
-    ret
-
+# Checked user locks are generated from rt/lock/native.c.
 _bit_thread_start:                   # rdi = код → rax = поток
     push rbp
     mov rbp, rsp
@@ -5420,11 +5381,13 @@ FOOT = FOOT_HEAD + "".join("%s: .asciz %s\n" % (k, octal(v)) for k, v in NEWSTR.
 out = CORE + GENW + "\n" + WINEXTRA + NET_WRAPPERS + "\n" + transformed + "\n" + files_asm + WINPROC + FOOT
 channel_asm = open("rt/channel/windows.s").read()
 out += "\n" + channel_asm
+lock_asm = open("rt/lock/windows.s").read()
+out += "\n" + lock_asm
 out += "\n" + open("rt/window/windows.s").read()
 out += "\n// BEGIN GENERATED COMPILER CLI\n" + open("rt/compiler_cli/x86_64-windows.s").read() + "// END GENERATED COMPILER CLI\n"
 open("rt/x86_64-windows.s", "w").write(out)
 
-defined = set(re.findall(r"^(_[a-z_0-9]+):", CORE + GENW + WINEXTRA + NET_WRAPPERS + transformed + files_asm + WINPROC + channel_asm, re.M))
+defined = set(re.findall(r"^(_[a-z_0-9]+):", CORE + GENW + WINEXTRA + NET_WRAPPERS + transformed + files_asm + WINPROC + channel_asm + lock_asm, re.M))
 left = sorted(set(re.findall(r"call ([a-z_][a-z_0-9]*)", transformed + files_asm)) - defined)
 print("перенесено: массивы", len(NEED), "| сеть", len(NET), "| файлы/ввод/ОС", len(FILES))
 print("неразрешённые вызовы (должны быть только libc/WinAPI):", left)

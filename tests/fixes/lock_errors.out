@@ -1,0 +1,6 @@
+cannot leave an unlocked lock
+cannot enter a lock recursively
+cannot leave a lock owned by another thread
+cannot leave an unlocked lock
+100
+0 
