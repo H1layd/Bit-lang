@@ -7,6 +7,7 @@ macOS, not a substitute for the required GNU as and live Linux validation.
 import argparse
 from collections import Counter
 from pathlib import Path
+import re
 import struct
 import subprocess
 import tempfile
@@ -88,7 +89,60 @@ def read_native(output, prefix):
     return {sec['name']: sec for sec in sections.values()}, Counter(relocs)
 
 
-def compare(native, reference, ours_relocs, ref_relocs):
+# GNU as versions can split the same .text alignment fill into different
+# sequences of multi-byte NOPs. Keep every other byte comparison exact.
+NOP_ENCODINGS = tuple(map(bytes.fromhex, (
+    '90', '6690', '0f1f00', '0f1f4000', '0f1f440000', '660f1f440000',
+    '0f1f8000000000', '0f1f840000000000', '660f1f840000000000',
+    '662e0f1f840000000000', '66662e0f1f840000000000',
+)))
+ALIGNMENT = re.compile(r'\.(?:p2align|balign|align)\s+(?:0x[0-9a-fA-F]+|[0-9]+)(?:\s*#.*)?$')
+
+
+def only_nops(data):
+    while data:
+        encoding = next((x for x in NOP_ENCODINGS if data.startswith(x)), None)
+        if encoding is None:
+            return False
+        data = data[len(encoding):]
+    return True
+
+
+def gnu_text_alignment(listing):
+    section = None
+    for line in listing:
+        columns, separator, source = line.partition('\t')
+        if not separator:
+            continue
+        source = source.strip()
+        if re.match(r'^\.text(?:\s|$)', source):
+            section = '.text'
+        elif re.match(r'^\.section\s+\.text(?:\s|,|$)', source):
+            section = '.text'
+        elif re.match(r'^\.(?:data|bss|rodata|section|pushsection|popsection|previous|subsection)(?:\s|$)', source):
+            section = None
+        fields = columns.split()
+        if section == '.text' and ALIGNMENT.fullmatch(source) and len(fields) >= 3:
+            try:
+                yield int(fields[1], 16), bytes.fromhex(''.join(fields[2:]))
+            except ValueError:
+                continue
+
+
+def normalize_equivalent_padding(native, reference, spans):
+    if len(native) != len(reference):
+        return native
+    normalized = bytearray(native)
+    for start, expected in spans:
+        end = start + len(expected)
+        actual = native[start:end]
+        if (len(actual) == len(expected) and reference[start:end] == expected
+                and only_nops(actual) and only_nops(expected)):
+            normalized[start:end] = expected
+    return bytes(normalized)
+
+
+def compare(native, reference, ours_relocs, ref_relocs, text_padding=()):
     issues = []
     for name, ours in native.items():
         ref = reference.get(name)
@@ -98,8 +152,10 @@ def compare(native, reference, ours_relocs, ref_relocs):
         for field in ('size', 'alignment'):
             if ours[field] != ref[field]:
                 issues.append(f'{name} {field}: ours {ours[field]}, reference {ref[field]}')
-        if ours['data'] != ref['data']:
-            a, b = ours['data'], ref['data']
+        a, b = ours['data'], ref['data']
+        if name == '.text' and text_padding:
+            a = normalize_equivalent_padding(a, b, text_padding)
+        if a != b:
             pos = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
             issues.append(f'{name} bytes at {pos:#x}: ours {a[pos:pos+16].hex()}, '
                           f'reference {b[pos:pos+16].hex()}')
@@ -139,10 +195,21 @@ def main():
             native, our_relocs = read_native(output, prefix)
             reference, ref_relocs = read_elf(target)
             issues = compare(native, reference, our_relocs, ref_relocs)
+            if args.oracle == 'as' and any(issue.startswith('.text bytes at ') for issue in issues):
+                listing_path = folder / 'reference.list'
+                with listing_path.open('wb') as listing:
+                    subprocess.run(
+                        [args.as_tool, '--64', '-alh', '--listing-lhs-width=4',
+                         '-o', str(target), str(source.resolve())],
+                        stdout=listing, check=True,
+                    )
+                with listing_path.open(encoding='ascii', errors='replace') as listing:
+                    spans = tuple(gnu_text_alignment(listing))
+                issues = compare(native, reference, our_relocs, ref_relocs, spans)
             report += [str(source), *issues]
             if issues:
                 raise AssertionError('\n'.join(report))
-            message = (f'{source.name}: all sections match {args.oracle}; '
+            message = (f'{source.name}: sections match {args.oracle} (equivalent GNU .text NOP padding accepted); '
                        f'.text {native[".text"]["size"]} bytes, '
                        f'{sum(our_relocs.values())} relocations match without order')
             report.append(message)
