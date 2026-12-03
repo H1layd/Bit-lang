@@ -1,0 +1,15 @@
+fn bits(dec value) {
+    bytes raw = mem >> take(8);
+    do(raw >> write(0, value, "f64", "little"));
+    num value_bits = raw >> read(0);
+    do(raw >> free);
+    return value_bits >> hex(16);
+}
+host {
+    mas bad = ("", " ", "oops", "1.2x", "nan", "NaN", "nan(42)");
+    for value in bad {
+        recover { dec n = value >> dec; print("unexpected {n}"); }
+        else { print(term >> error); }
+    }
+    print(bits("  +0.3 " >> dec));
+}

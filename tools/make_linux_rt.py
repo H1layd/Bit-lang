@@ -36,6 +36,12 @@ if lock_begin in t:
     assert t.count(lock_begin) == t.count(lock_end) == 1
     start = t.index(lock_begin)
     t = t[:start] + '// LINUX_LOCKS_PLACEHOLDER' + t[t.index(lock_end) + len(lock_end):]
+decimal_begin = '// BEGIN GENERATED DECIMAL'
+decimal_end = '// END GENERATED DECIMAL'
+if decimal_begin in t:
+    assert t.count(decimal_begin) == t.count(decimal_end) == 1
+    start = t.index(decimal_begin)
+    t = t[:start] + '// LINUX_DECIMAL_PLACEHOLDER' + t[t.index(decimal_end) + len(decimal_end):]
 # процессы macOS (libproc) Linux не нужны: ниже свой блок PROC через /proc
 t = re.sub(r"// ── proc \(macOS\).*?// ── конец proc \(macOS\) ──\n", "", t, flags=re.S)
 t = t.replace(".section __TEXT,__text,regular,pure_instructions", ".text")
@@ -905,6 +911,7 @@ if '// LINUX_HTTP_BRIDGE_PLACEHOLDER' in t:
     t = t.replace('// LINUX_HTTP_BRIDGE_PLACEHOLDER', open('rt/http/linux_native.s').read(), 1)
 t = t.replace('// LINUX_CHANNELS_PLACEHOLDER', open('rt/channel/linux.s').read(), 1)
 t = t.replace('// LINUX_LOCKS_PLACEHOLDER', open('rt/lock/linux.s').read(), 1)
+t = t.replace('// LINUX_DECIMAL_PLACEHOLDER', open('rt/decimal/linux.s').read(), 1)
 t += '\n.section .note.GNU-stack,"",@progbits\n'
 
 # Darwin's assembler accepts // comments. GNU as treats inline // as a

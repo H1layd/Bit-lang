@@ -152,6 +152,15 @@ The compiler emits the final bits on every target, so rounding does not depend
 on the system assembler. Converting a `num` to `dec` may also round, for example
 `9007199254740993` becomes `9007199254740992`.
 
+`"0.3" >> dec` and `dec value >> input` use the same conversion policy. Decimal
+strings round to the same binary64 bits as literals: subnormals are accepted,
+underflow preserves signed zero, and overflow preserves signed infinity. Empty
+text, NaN and trailing non-space text are invalid. Leading whitespace and trailing
+ASCII spaces are allowed. `string >> dec` fails through `recover`; interactive
+input asks again for malformed or out-of-range values. A finite input range also
+rejects infinities. There is no implicit string-to-number conversion.
+
+
 ---
 
 ## Declaring variables
@@ -758,6 +767,7 @@ printed directly. `dec` division stays decimal, but integer division gives an in
 | `s >> get(i)` | character at an index |
 | `s >> get(a:b)` | substring (by characters) |
 | `s >> num` | parse a signed decimal integer, with surrounding ASCII whitespace allowed |
+| `s >> dec` | explicitly parse a floating-point value; invalid text raises a recoverable failure |
 | `s >> lines` | `mas` of lines |
 | `s >> split(sep)` | `mas` of parts between separators |
 | `s >> trim` | without spaces, tabs and line breaks at both ends |

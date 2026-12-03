@@ -1,0 +1,8 @@
+host {
+    dec value >> input(0.0:1.0);
+    bytes raw = mem >> take(8);
+    do(raw >> write(0, value, "f64", "little"));
+    num value_bits = raw >> read(0);
+    do(raw >> free);
+    print(value_bits >> hex(16));
+}

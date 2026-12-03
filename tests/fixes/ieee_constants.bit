@@ -22,4 +22,11 @@ host {
     print(bits(1.7976931348623157e308));
     print(bits(-0.0));
     print(bits(1e309));
+    print(bits(0.0));
+    print(bits(1e-9999));
+    print(bits(-1e-9999));
+    print(bits(-1e309));
+    print(bits(-5e-324));
+    print(bits(2.4703282292062327e-324));
+    print(bits(4.9406564584124654e-324));
 }

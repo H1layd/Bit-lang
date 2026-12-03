@@ -3134,28 +3134,10 @@ _bit_input_dec:                     // x0 = есть границы, x1 = от, 
     mov x22, x3
 1:  mov x0, x22
     bl _bit_readline
-    mov x23, x0
-    bl ___error
-    str wzr, [x0]
-    mov x0, x23
     mov x1, sp
-    bl _strtod
-    fmov x24, d0
-    ldr x1, [sp]
-    cmp x1, x23
-    b.eq 5f
-2:  ldrb w2, [x1]
-    cmp w2, #32
-    b.ne 3f
-    add x1, x1, #1
-    b 2b
-3:  cbnz w2, 5f
-    bl ___error
-    ldr w0, [x0]
-    cbnz w0, 5f
-    fmov d0, x24
-    fcmp d0, d0
-    b.vs 5f
+    bl _bit_try_dec
+    cbz x0, 5f
+    ldr x24, [sp]
     cbz x19, 4f
     fmov d0, x24
     fmov d1, x20
@@ -10108,3 +10090,134 @@ l_bit_user_lock_.str.10:                              ; @.str.10
 	.asciz	"lock owner tokens exhausted"
 .text
 // END GENERATED LOCKS
+
+// BEGIN GENERATED DECIMAL
+	.section	__TEXT,__text,regular,pure_instructions
+	.globl	_bit_try_dec                    ; -- Begin function bit_try_dec
+	.p2align	2
+_bit_try_dec:                           ; @bit_try_dec
+; %bb.0:
+	sub	sp, sp, #64
+	stp	x22, x21, [sp, #16]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #32]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #48]             ; 16-byte Folded Spill
+	add	x29, sp, #48
+	mov	x19, x1
+	mov	x21, x0
+	bl	___error
+	mov	x20, x0
+	str	wzr, [x0]
+	add	x1, sp, #8
+	mov	x0, x21
+	bl	_strtod
+	ldr	x8, [sp, #8]
+	cmp	x8, x21
+	b.ne	Lbit_decimal_BB0_2
+	b	Lbit_decimal_BB0_6
+Lbit_decimal_BB0_1:                                 ;   in Loop: Header=BB0_2 Depth=1
+	add	x8, x8, #1
+Lbit_decimal_BB0_2:                                 ; =>This Inner Loop Header: Depth=1
+	ldrb	w9, [x8]
+	cmp	w9, #32
+	b.eq	Lbit_decimal_BB0_1
+; %bb.3:
+	cbnz	w9, Lbit_decimal_BB0_7
+; %bb.4:
+	str	x8, [sp, #8]
+	ldr	w8, [x20]
+	cmp	w8, #34
+	ccmp	w8, #0, #4, ne
+	b.ne	Lbit_decimal_BB0_6
+; %bb.5:
+	fmov	x8, d0
+	and	x8, x8, #0x7fffffffffffffff
+	mov	x9, #9218868437227405312        ; =0x7ff0000000000000
+	cmp	x8, x9
+	b.ls	Lbit_decimal_BB0_8
+Lbit_decimal_BB0_6:
+	mov	x0, #0                          ; =0x0
+	b	Lbit_decimal_BB0_9
+Lbit_decimal_BB0_7:
+	mov	x0, #0                          ; =0x0
+	str	x8, [sp, #8]
+	b	Lbit_decimal_BB0_9
+Lbit_decimal_BB0_8:
+	str	d0, [x19]
+	mov	w0, #1                          ; =0x1
+Lbit_decimal_BB0_9:
+	ldp	x29, x30, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #16]             ; 16-byte Folded Reload
+	add	sp, sp, #64
+	ret
+                                        ; -- End function
+	.globl	_bit_str_dec_checked            ; -- Begin function bit_str_dec_checked
+	.p2align	2
+_bit_str_dec_checked:                   ; @bit_str_dec_checked
+; %bb.0:
+	sub	sp, sp, #64
+	stp	x22, x21, [sp, #16]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #32]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #48]             ; 16-byte Folded Spill
+	add	x29, sp, #48
+	mov	x19, x1
+	mov	x21, x0
+	bl	___error
+	mov	x20, x0
+	str	wzr, [x0]
+	add	x1, sp, #8
+	mov	x0, x21
+	bl	_strtod
+	ldr	x8, [sp, #8]
+	cmp	x8, x21
+	b.ne	Lbit_decimal_BB1_2
+	b	Lbit_decimal_BB1_6
+Lbit_decimal_BB1_1:                                 ;   in Loop: Header=BB1_2 Depth=1
+	add	x8, x8, #1
+Lbit_decimal_BB1_2:                                 ; =>This Inner Loop Header: Depth=1
+	ldrb	w9, [x8]
+	cmp	w9, #32
+	b.eq	Lbit_decimal_BB1_1
+; %bb.3:
+	cbnz	w9, Lbit_decimal_BB1_5
+; %bb.4:
+	str	x8, [sp, #8]
+	ldr	w8, [x20]
+	mov	w9, #1                          ; =0x1
+	fmov	x10, d0
+	and	x11, x10, #0x7fffffffffffffff
+	mov	x12, #9218868437227405312       ; =0x7ff0000000000000
+	cmp	x11, x12
+	cset	w11, hi
+	cmp	w8, #34
+	ccmp	w8, #0, #4, ne
+	csel	x0, x8, x10, ne
+	csel	w8, w9, w11, ne
+	b	Lbit_decimal_BB1_7
+Lbit_decimal_BB1_5:
+	str	x8, [sp, #8]
+Lbit_decimal_BB1_6:
+	mov	w8, #1                          ; =0x1
+                                        ; implicit-def: $x0
+Lbit_decimal_BB1_7:
+	cbnz	w8, Lbit_decimal_BB1_9
+; %bb.8:
+	ldp	x29, x30, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #16]             ; 16-byte Folded Reload
+	add	sp, sp, #64
+	ret
+Lbit_decimal_BB1_9:
+Lbit_decimal_loh0:
+	adrp	x0, l_bit_decimal_.str@PAGE
+Lbit_decimal_loh1:
+	add	x0, x0, l_bit_decimal_.str@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+	.loh AdrpAdd	Lbit_decimal_loh0, Lbit_decimal_loh1
+                                        ; -- End function
+	.section	__TEXT,__cstring,cstring_literals
+l_bit_decimal_.str:                                 ; @.str
+	.asciz	"cannot convert string to dec"
+.text
+// END GENERATED DECIMAL

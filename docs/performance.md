@@ -110,3 +110,22 @@ Lock validation: macOS **432/432**, native Arch **236/236**; native self-hosting
 converged on Arch and both macOS architectures. Windows payload: 111 runnable
 fixtures and 88 expected build errors prepared successfully. Native Windows
 execution is pending host availability; no publication is implied.
+
+## Shared decimal conversion (2026-12-03)
+
+Five serial ARM64 self-builds with converged compilers, measured with wait4:
+
+| | Checked-lock baseline | Shared decimal parser |
+|---|---:|---:|
+| Median self-build | 15.653 s | 15.882 s |
+| Largest peak RSS | 494.6 MiB | 498.5 MiB |
+
+Time increased by 1.5%; peak RSS by 3.9 MiB. The runtime now embeds the shared
+conversion helper for four targets and the compiler recognizes the explicit
+string method. The IEEE regression checks 23 edge values against Python binary64
+bits, including signed underflow zero, signed infinity and subnormals.
+
+Decimal validation: macOS **440/440**, native Arch **240/240**, including self-builds
+and IEEE bit comparisons. Documentation: 19 complete examples passed. The Windows
+payload prepares 114 executions and checks 89 expected build errors; live Windows
+execution is pending. No sources or releases have been pushed.

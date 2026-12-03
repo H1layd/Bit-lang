@@ -3377,30 +3377,11 @@ _bit_input_dec:                     // rdi = есть границы, rsi = от
     mov r14, rcx
 1:  mov rdi, r14
     call _bit_readline
-    mov r15, rax
-    call ___error
-    mov dword ptr [rax], 0
-    mov rdi, r15
-    mov rsi, rsp
-    call _strtod
-    movq rax, xmm0
-    mov [rsp + 8], rax
-    mov rcx, [rsp]
-    cmp rcx, r15
-    je 5f
-2:  movzx edx, byte ptr [rcx]
-    cmp edx, 32
-    jne 3f
-    inc rcx
-    jmp 2b
-3:  test edx, edx
-    jnz 5f
-    call ___error
-    cmp dword ptr [rax], 0
-    jne 5f
-    movq xmm0, [rsp + 8]
-    ucomisd xmm0, xmm0
-    jp 5f
+    mov rdi, rax
+    lea rsi, [rsp + 8]
+    call _bit_try_dec
+    test rax, rax
+    jz 5f
     test rbx, rbx
     jz 4f
     movq xmm0, [rsp + 8]
@@ -10643,3 +10624,143 @@ Lbit_user_lock__.str.10:                              ## @.str.10
 	.asciz	"lock owner tokens exhausted"
 .text
 // END GENERATED LOCKS
+
+// BEGIN GENERATED DECIMAL
+	.section	__TEXT,__text,regular,pure_instructions
+	.globl	_bit_try_dec                    ## -- Begin function bit_try_dec
+	.p2align	4
+_bit_try_dec:                           ## @bit_try_dec
+## %bb.0:
+	push	rbp
+	mov	rbp, rsp
+	push	r15
+	push	r14
+	push	rbx
+	push	rax
+	mov	rbx, rsi
+	mov	r15, rdi
+	call	___error
+	mov	r14, rax
+	mov	dword ptr [rax], 0
+	lea	rsi, [rbp - 32]
+	mov	rdi, r15
+	call	_strtod
+	mov	rax, qword ptr [rbp - 32]
+	cmp	rax, r15
+	jne	Lbit_decimal_BB0_1
+	jmp	Lbit_decimal_BB0_8
+	.p2align	4
+Lbit_decimal_BB0_10:                                ##   in Loop: Header=BB0_1 Depth=1
+	inc	rax
+Lbit_decimal_BB0_1:                                 ## =>This Inner Loop Header: Depth=1
+	movzx	ecx, byte ptr [rax]
+	cmp	ecx, 32
+	je	Lbit_decimal_BB0_10
+## %bb.2:
+	test	ecx, ecx
+	jne	Lbit_decimal_BB0_7
+## %bb.3:
+	mov	qword ptr [rbp - 32], rax
+	mov	eax, dword ptr [r14]
+	cmp	eax, 34
+	je	Lbit_decimal_BB0_5
+## %bb.4:
+	test	eax, eax
+	jne	Lbit_decimal_BB0_8
+Lbit_decimal_BB0_5:
+	movq	rax, xmm0
+	movabs	rcx, 9223372036854775807
+	and	rcx, rax
+	movabs	rax, 9218868437227405312
+	cmp	rcx, rax
+	ja	Lbit_decimal_BB0_8
+## %bb.6:
+	movq	qword ptr [rbx], xmm0
+	mov	eax, 1
+	jmp	Lbit_decimal_BB0_9
+Lbit_decimal_BB0_7:
+	mov	qword ptr [rbp - 32], rax
+Lbit_decimal_BB0_8:
+	xor	eax, eax
+Lbit_decimal_BB0_9:
+	add	rsp, 8
+	pop	rbx
+	pop	r14
+	pop	r15
+	pop	rbp
+	ret
+                                        ## -- End function
+	.globl	_bit_str_dec_checked            ## -- Begin function bit_str_dec_checked
+	.p2align	4
+_bit_str_dec_checked:                   ## @bit_str_dec_checked
+## %bb.0:
+	push	rbp
+	mov	rbp, rsp
+	push	r15
+	push	r14
+	push	rbx
+	push	rax
+	mov	rbx, rsi
+	mov	r15, rdi
+	call	___error
+	mov	r14, rax
+	mov	dword ptr [rax], 0
+	lea	rsi, [rbp - 32]
+	mov	rdi, r15
+	call	_strtod
+	mov	rax, qword ptr [rbp - 32]
+	mov	cl, 1
+	cmp	rax, r15
+	jne	Lbit_decimal_BB1_1
+	jmp	Lbit_decimal_BB1_7
+	.p2align	4
+Lbit_decimal_BB1_10:                                ##   in Loop: Header=BB1_1 Depth=1
+	inc	rax
+Lbit_decimal_BB1_1:                                 ## =>This Inner Loop Header: Depth=1
+	movzx	edx, byte ptr [rax]
+	cmp	edx, 32
+	je	Lbit_decimal_BB1_10
+## %bb.2:
+	test	edx, edx
+	jne	Lbit_decimal_BB1_6
+## %bb.3:
+	mov	qword ptr [rbp - 32], rax
+	mov	edx, dword ptr [r14]
+	cmp	edx, 34
+	je	Lbit_decimal_BB1_5
+## %bb.4:
+                                        ## implicit-def: $rax
+	test	edx, edx
+	jne	Lbit_decimal_BB1_8
+Lbit_decimal_BB1_5:
+	movq	rax, xmm0
+	movabs	rcx, 9223372036854775807
+	and	rcx, rax
+	movabs	rdx, 9218868437227405312
+	cmp	rcx, rdx
+	seta	cl
+	jmp	Lbit_decimal_BB1_8
+Lbit_decimal_BB1_6:
+	mov	qword ptr [rbp - 32], rax
+Lbit_decimal_BB1_7:
+                                        ## implicit-def: $rax
+Lbit_decimal_BB1_8:
+	test	cl, cl
+	jne	Lbit_decimal_BB1_11
+## %bb.9:
+	add	rsp, 8
+	pop	rbx
+	pop	r14
+	pop	r15
+	pop	rbp
+	ret
+Lbit_decimal_BB1_11:
+	lea	rdi, [rip + Lbit_decimal__.str]
+	mov	rsi, rbx
+	call	_bit_die
+                                        ## -- End function
+	.section	__TEXT,__cstring,cstring_literals
+Lbit_decimal__.str:                                 ## @.str
+	.asciz	"cannot convert string to dec"
+.text
+// END GENERATED DECIMAL

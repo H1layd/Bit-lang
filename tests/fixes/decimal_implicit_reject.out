@@ -1,0 +1,4 @@
+Error in tests/fixes/decimal_implicit_reject.bit, line 1:
+  1 | host { dec value = "0.3"; print(value); }
+  in dec value: expected dec, found string
+1 
