@@ -74,6 +74,8 @@ def main():
     p.add_argument('--runs',type=int,default=5)
     p.add_argument('--self-runs',type=int,default=3)
     a=p.parse_args()
+    if a.require_identical_images and a.compare_compiler is None:
+        p.error('--require-identical-images requires --compare-compiler')
     if a.runs<1 or a.self_runs<0:p.error('runs must be positive and self-runs nonnegative')
     if not hasattr(os,'wait4'):p.error('peak-RSS measurement requires POSIX wait4')
     if not a.label or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in a.label):p.error('invalid label')

@@ -104,6 +104,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_package_cli.py; then pass; else fail "package installation receipts"; fi
     if python3 tools/test_release_cli.py; then pass; else fail "language version and update notices"; fi
     if python3 tools/test_native_build.py; then pass; else fail "four native targets without helpers"; fi
+    if python3 tools/test_bench_performance_cli.py; then pass; else fail "benchmark CLI validation"; fi
 else
     echo "extra runtime and compiler checks skipped: python3 is needed"
 fi
