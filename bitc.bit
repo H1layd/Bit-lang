@@ -2267,6 +2267,15 @@ fn xmul(num a, num b) {
         do(XV >> ch(a * b));
         return;
     }
+    # Avoid forming the unrepresentable magnitude |MINV| in lim.
+    if a == -1 {
+        do(xsub(0, b));
+        return;
+    }
+    if b == -1 {
+        do(xsub(0, a));
+        return;
+    }
     if a == MINV or b == MINV {
         if neg {
             do(XF >> ch(-1));
