@@ -1,0 +1,26 @@
+fn power(num base, num exponent) { return base >> pow(exponent); }
+
+host {
+    print(power(3, 4));
+    print(power(0, 0));
+    print(power(2, -1));
+    print(power(-1, 9223372036854775807));
+    print(power(1, 9223372036854775807));
+    print(power(-2, 63));
+    print(power(9223372036854775807, 1));
+    recover {
+        print(4 + power(2, 63));
+    } else {
+        print("positive overflow caught");
+    }
+    recover {
+        print(power(-2, 65));
+    } else {
+        print("negative overflow caught");
+    }
+    recover {
+        print(power(3037000500, 2));
+    } else {
+        print("square overflow caught");
+    }
+}

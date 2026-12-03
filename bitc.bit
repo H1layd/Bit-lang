@@ -8107,6 +8107,57 @@ fn str_method(num n, string mn, num line) {
     }
 }
 
+# Checked exponentiation by squaring. Do not square once no exponent bits
+# remain: a final, unused square may overflow even when the result fits.
+fn checked_ipow(num line) {
+    string negative = newlab("pownegative");
+    string loop = newlab("powloop");
+    string square_step = newlab("pownext");
+    string done = newlab("powdone");
+    string overflow = ovf_stub(line);
+    if IS_ARM {
+        do(em("mov x2, x0"));
+        do(em("mov x0, #1"));
+        do(em("cmp x1, #0"));
+        do(em("b.lt {negative}"));
+        do(em("cbz x1, {done}"));
+        do(emlab(loop));
+        do(em("tst x1, #1"));
+        do(em("b.eq {square_step}"));
+        do(em("smulh x3, x0, x2"));
+        do(em("mul x0, x0, x2"));
+        do(em("cmp x3, x0, asr #63"));
+        do(em("b.ne {overflow}"));
+        do(emlab(square_step));
+        do(em("lsr x1, x1, #1"));
+        do(em("cbz x1, {done}"));
+        do(em("smulh x3, x2, x2"));
+        do(em("mul x2, x2, x2"));
+        do(em("cmp x3, x2, asr #63"));
+        do(em("b.ne {overflow}"));
+    } else {
+        do(em("mov rdx, rax"));
+        do(em("mov eax, 1"));
+        do(em("test rcx, rcx"));
+        do(em("js {negative}"));
+        do(em("jz {done}"));
+        do(emlab(loop));
+        do(em("test ecx, 1"));
+        do(em("jz {square_step}"));
+        do(em("imul rax, rdx"));
+        do(em("jo {overflow}"));
+        do(emlab(square_step));
+        do(em("shr rcx, 1"));
+        do(em("jz {done}"));
+        do(em("imul rdx, rdx"));
+        do(em("jo {overflow}"));
+    }
+    do(op_jmp(loop));
+    do(emlab(negative));
+    do(op_imm(acc(), 0));
+    do(emlab(done));
+}
+
 # математика: n >> abs, n >> sqrt, n >> pow(k), a >> min(b), a >> max(b)
 fn math_method(num n, string ot, string mn, num line) {
     if mn == "abs" {
@@ -8176,9 +8227,9 @@ fn math_method(num n, string ot, string mn, num line) {
         do(push());
         do(expr(arg(n, 0)));
         do(coerce(RT, "num", line, "power in pow"));
-        do(op_acc_to(1));
-        do(pop(pr(0)));
-        do(op_call("_bit_ipow"));
+        do(op_mov(cr("x1"), acc()));
+        do(pop(acc()));
+        do(checked_ipow(line));
         do(res("num"));
         return;
     }

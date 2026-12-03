@@ -716,7 +716,7 @@ floating-point number. A `num` overflow that occurs at runtime can be handled wi
 |---|---|
 | `n >> abs` | absolute value (`num` or `dec`) |
 | `n >> sqrt` | square root, result is `dec` |
-| `n >> pow(k)` | `n` to the whole power `k` (`num` only) |
+| `n >> pow(k)` | `n` to the whole power `k` (`num` only; negative `k` gives 0, overflow raises an error) |
 | `a >> min(b)` / `a >> max(b)` | smaller / larger of two (`num` or `dec`) |
 | `n >> hex` / `n >> hex(w)` | lowercase hex text; `w` zero-pads it to that width |
 | `d >> fixed(k)` | text with exactly `k` digits after the point, rounded |
