@@ -2,6 +2,9 @@ name: Native checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
 jobs:
   native:
     name: ${{ matrix.os }}
@@ -46,6 +49,14 @@ jobs:
           python tools/test_source_paths.py --compiler ./bitc.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/test_release_cli.py --compiler ./bitc.exe
+          exit $LASTEXITCODE
+      - name: Windows DLL checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python tools/test_dll.py --compiler ./bitc.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/windows/dll/load.py build/dll-artifacts/scalars.dll
           exit $LASTEXITCODE
       - name: Save checked compiler
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

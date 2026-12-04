@@ -42,7 +42,7 @@ def main():
             if ok and r.returncode:
                 raise RuntimeError(f'{cmd}: rc={r.returncode}\n{out}')
             if not ok and not r.returncode:
-                raise RuntimeError(f'{cmd}: должно было упасть\n{out}')
+                raise RuntimeError(f'{cmd}: expected command to fail\n{out}')
             return out
 
         def expect(cond, what):
@@ -139,7 +139,7 @@ def main():
         env['BIT_NIBBLE_INDEX'] = str(bad_index)
         out = bit('update', ok=False)
         expect('broken path' in out, out)
-    print('nibble: пакеты, lock, кэш и ошибки проверены')
+    print('nibble: packages, lock, cache and errors checked')
 
 
 if __name__ == '__main__':
