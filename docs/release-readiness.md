@@ -10,6 +10,8 @@ the listed cases; they do not prove that every possible program is correct.
 
 ## Checks
 
+Current checkpoint (2026-12-04): macOS **442/442**, Arch **241/241**, Windows **115/115** plus **89** build-error checks. Native self-builds converge. Font and UI desktop/resource checks pass; see [0.1.3 notes](release-0.1.3.md). This checkpoint is local and has not been published.
+
 Previous complete platform audit: macOS **421/421**, Arch **230/230**, Windows **106/106**, plus
 88 Windows build-error checks. Native Windows self-hosting also converged.
 

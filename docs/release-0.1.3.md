@@ -20,12 +20,19 @@ Five paired ARM64 self-builds: median 16.747 -> 16.857 s (+0.7%); largest peak R
 498.5 -> 505.2 MiB (+6.7 MiB). Both compiler revisions were measured on the same
 machine, alternating order. Raw samples are under build/font-benchmark/.
 
-Status: local preview only. Portable pixel/scaling/layout tests and Windows
-cross-builds pass. Native Windows text/visual/resource tests are prepared but
-have not run because the test machine's SSH service is unavailable. Publishing
-the language or indexing ui 0.2.0 waits for that live validation.
+Status: locally validated preview; not published yet. Checks on 2026-12-04:
 
-Local checks: macOS **442/442**, 19 documentation examples, four native image
-writers without helper utilities, and Windows payload preparation (115 executions,
-89 expected build errors). Native ARM64 bootstrap and two successive x86-64 native seed self-builds converged. These counts do not
-include live Windows or a fresh Arch run.
+- macOS: **442/442**, both ARM64 and x86-64 fixtures; native seed self-builds converge.
+- Arch Linux: **241/241**, native bootstrap and self-build convergence.
+- Windows: **115/115** executions and **89** expected build errors. Native bootstrap
+  converges; its compiler is byte-identical to the cross-built native PE seed.
+- Native Windows package, source-path, release CLI and own-image tests pass.
+- UI: installed families, lowercase/Cyrillic, clipping, validation and widget input
+  pass on a live Windows desktop. After 1,000 rendering cycles GDI objects remain
+  **1 -> 1**. A four-family demo window was opened, captured and closed successfully.
+- 19 documentation examples and all 14 currently indexed package imports pass.
+
+The UI test driver synchronizes the real cursor before injecting mouse messages;
+slider drag assertions remain enabled. The source package is installed through an
+offline index for these checks. Publish Bit 0.1.3 before the ui 0.2.0 index, since
+native font rendering needs the new runtime primitives.
