@@ -44,6 +44,20 @@ typedef struct {
     __typeof__(&DestroyWindow) DestroyWindow;
     __typeof__(&SetDIBitsToDevice) SetDIBitsToDevice;
     __typeof__(&GetStockObject) GetStockObject;
+    __typeof__(&CreateCompatibleDC) CreateCompatibleDC;
+    __typeof__(&CreateFontW) CreateFontW;
+    __typeof__(&GetTextMetricsW) GetTextMetricsW;
+    __typeof__(&GetTextFaceW) GetTextFaceW;
+    __typeof__(&SelectObject) SelectObject;
+    __typeof__(&DeleteObject) DeleteObject;
+    __typeof__(&DeleteDC) DeleteDC;
+    __typeof__(&CreateDIBSection) CreateDIBSection;
+    __typeof__(&SetTextColor) SetTextColor;
+    __typeof__(&SetBkColor) SetBkColor;
+    __typeof__(&SetBkMode) SetBkMode;
+    __typeof__(&GdiFlush) GdiFlush;
+    __typeof__(&DrawTextW) DrawTextW;
+    __typeof__(&CompareStringOrdinal) CompareStringOrdinal;
 } WindowAPI;
 static WindowAPI api;
 static INIT_ONCE api_once = INIT_ONCE_STATIC_INIT;
@@ -77,6 +91,20 @@ static BOOL CALLBACK initialize_api(PINIT_ONCE once, PVOID parameter, PVOID *con
     api.DestroyWindow=(__typeof__(api.DestroyWindow))GetProcAddress(user,"DestroyWindow"); if (!api.DestroyWindow) goto failed;
     api.SetDIBitsToDevice=(__typeof__(api.SetDIBitsToDevice))GetProcAddress(gdi,"SetDIBitsToDevice"); if (!api.SetDIBitsToDevice) goto failed;
     api.GetStockObject=(__typeof__(api.GetStockObject))GetProcAddress(gdi,"GetStockObject"); if (!api.GetStockObject) goto failed;
+    api.CreateCompatibleDC=(__typeof__(api.CreateCompatibleDC))GetProcAddress(gdi,"CreateCompatibleDC"); if (!api.CreateCompatibleDC) goto failed;
+    api.CreateFontW=(__typeof__(api.CreateFontW))GetProcAddress(gdi,"CreateFontW"); if (!api.CreateFontW) goto failed;
+    api.GetTextMetricsW=(__typeof__(api.GetTextMetricsW))GetProcAddress(gdi,"GetTextMetricsW"); if (!api.GetTextMetricsW) goto failed;
+    api.GetTextFaceW=(__typeof__(api.GetTextFaceW))GetProcAddress(gdi,"GetTextFaceW"); if (!api.GetTextFaceW) goto failed;
+    api.SelectObject=(__typeof__(api.SelectObject))GetProcAddress(gdi,"SelectObject"); if (!api.SelectObject) goto failed;
+    api.DeleteObject=(__typeof__(api.DeleteObject))GetProcAddress(gdi,"DeleteObject"); if (!api.DeleteObject) goto failed;
+    api.DeleteDC=(__typeof__(api.DeleteDC))GetProcAddress(gdi,"DeleteDC"); if (!api.DeleteDC) goto failed;
+    api.CreateDIBSection=(__typeof__(api.CreateDIBSection))GetProcAddress(gdi,"CreateDIBSection"); if (!api.CreateDIBSection) goto failed;
+    api.SetTextColor=(__typeof__(api.SetTextColor))GetProcAddress(gdi,"SetTextColor"); if (!api.SetTextColor) goto failed;
+    api.SetBkColor=(__typeof__(api.SetBkColor))GetProcAddress(gdi,"SetBkColor"); if (!api.SetBkColor) goto failed;
+    api.SetBkMode=(__typeof__(api.SetBkMode))GetProcAddress(gdi,"SetBkMode"); if (!api.SetBkMode) goto failed;
+    api.GdiFlush=(__typeof__(api.GdiFlush))GetProcAddress(gdi,"GdiFlush"); if (!api.GdiFlush) goto failed;
+    api.DrawTextW=(__typeof__(api.DrawTextW))GetProcAddress(user,"DrawTextW"); if (!api.DrawTextW) goto failed;
+    api.CompareStringOrdinal=(__typeof__(api.CompareStringOrdinal))GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"CompareStringOrdinal"); if (!api.CompareStringOrdinal) goto failed;
     api_ready=1; return TRUE;
 failed:
     if (user) FreeLibrary(user); if (gdi) FreeLibrary(gdi); return TRUE;
@@ -106,6 +134,20 @@ failed:
 #define DestroyWindow api.DestroyWindow
 #define SetDIBitsToDevice api.SetDIBitsToDevice
 #define GetStockObject api.GetStockObject
+#define CreateCompatibleDC api.CreateCompatibleDC
+#define CreateFontW api.CreateFontW
+#define GetTextMetricsW api.GetTextMetricsW
+#define GetTextFaceW api.GetTextFaceW
+#define SelectObject api.SelectObject
+#define DeleteObject api.DeleteObject
+#define DeleteDC api.DeleteDC
+#define CreateDIBSection api.CreateDIBSection
+#define SetTextColor api.SetTextColor
+#define SetBkColor api.SetBkColor
+#define SetBkMode api.SetBkMode
+#define GdiFlush api.GdiFlush
+#define DrawTextW api.DrawTextW
+#define CompareStringOrdinal api.CompareStringOrdinal
 
 typedef struct {
     HWND handle;
@@ -126,6 +168,106 @@ static size_t slot_count;
 static const wchar_t class_name[] = L"bit.native.window.v1";
 static const U frame_kind[] = {17, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 typedef struct { unsigned char *data; U length; } Bytes;
+
+/* Native font rendering uses a clipped grayscale mask, not a copy of the
+ * whole frame. Every GDI object belongs to this call and is released on error. */
+typedef struct { I *data; U length, capacity; I limit; } TextGeometry;
+typedef struct { HDC dc; HFONT font; HGDIOBJ old_font; } FontContext;
+static void font_done(FontContext *f) {
+    if (f->old_font) SelectObject(f->dc,f->old_font);
+    if (f->font) DeleteObject(f->font);
+    if (f->dc) DeleteDC(f->dc);
+}
+static int font_open(FontContext *f,const char *family,I size) {
+    wchar_t face[LF_FACESIZE], actual[LF_FACESIZE];
+    memset(f,0,sizeof(*f));
+    if (size<6 || size>256) return 0;
+    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,family,-1,face,LF_FACESIZE);
+    if (count<2) return 0;
+    f->dc=CreateCompatibleDC(0);
+    if (!f->dc) return 0;
+    f->font=CreateFontW(-(int)size,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,
+        DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,
+        DEFAULT_PITCH|FF_DONTCARE,face);
+    if (!f->font) { font_done(f); return 0; }
+    f->old_font=SelectObject(f->dc,f->font);
+    if (!f->old_font || f->old_font==HGDI_ERROR || !GetTextFaceW(f->dc,LF_FACESIZE,actual) ||
+        CompareStringOrdinal(face,-1,actual,-1,TRUE)!=CSTR_EQUAL) {
+        if (f->old_font==HGDI_ERROR) f->old_font=0;
+        font_done(f); return 0;
+    }
+    return 1;
+}
+I bit_ui_font_height(const char *,I,I) EXPORT(bit_ui_font_height) BITABI;
+void bit_ui_text(Bytes *,TextGeometry *,const char *,const char *,I,I) EXPORT(bit_ui_text) BITABI;
+I BITABI bit_ui_font_height(const char *family,I size,I line) {
+    InitOnceExecuteOnce(&api_once,initialize_api,0,0);
+    if (!api_ready) bit_die("Windows font APIs are unavailable",line);
+    if (size<6 || size>256) bit_die("font size must be in 6..256 pixels",line);
+    FontContext f;TEXTMETRICW metrics;
+    if (!font_open(&f,family,size)) bit_die("font family is invalid or not installed",line);
+    int ok=GetTextMetricsW(f.dc,&metrics);font_done(&f);
+    if (!ok) bit_die("cannot measure font",line);
+    return metrics.tmHeight;
+}
+void BITABI bit_ui_text(Bytes *pixels,TextGeometry *g,const char *text,const char *family,I size,I line) {
+    InitOnceExecuteOnce(&api_once,initialize_api,0,0);
+    if (!api_ready) bit_die("Windows font APIs are unavailable",line);
+    if (!pixels || !g || g->length!=5) bit_die("text geometry requires width, height, x, y and color",line);
+    I width=g->data[0],height=g->data[1],x=g->data[2],y=g->data[3],color=g->data[4];
+    if (width<0 || height<0 || width>32768 || height>32768 ||
+        pixels->length!=(U)width*(U)height*4 || (pixels->length && !pixels->data))
+        bit_die("text buffer dimensions do not match its byte length",line);
+    if (x < -1000000000 || x>1000000000 || y < -1000000000 || y>1000000000)
+        bit_die("text coordinates are outside the supported range",line);
+    if (color<0 || (U)color>0xffffffffu) bit_die("text color must be in 0x00000000..0xFFFFFFFF",line);
+    if (size<6 || size>256) bit_die("font size must be in 6..256 pixels",line);
+    size_t input_size=strlen(text);
+    if (input_size>1048576) bit_die("text exceeds one MiB of UTF-8",line);
+    FontContext f;
+    if (!font_open(&f,family,size)) bit_die("font family is invalid or not installed",line);
+    const char *error=0;wchar_t *wide=0;HBITMAP bitmap=0;HGDIOBJ old_bitmap=0;void *mask=0;
+    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,(int)input_size,0,0);
+    if (!input_size) goto done;
+    if (!count) { error="text must be valid UTF-8"; goto done; }
+    wide=malloc(((size_t)count+1)*sizeof(*wide));
+    if (!wide) { error="cannot allocate text"; goto done; }
+    if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,(int)input_size,wide,count)) { error="text must be valid UTF-8"; goto done; }
+    wide[count]=0;
+    RECT extent={0,0,0,0};
+    UINT flags=DT_LEFT|DT_TOP|DT_NOPREFIX|DT_EXPANDTABS;
+    if (!DrawTextW(f.dc,wide,count,&extent,flags|DT_CALCRECT)) { error="cannot measure text"; goto done; }
+    I left=x<0?0:x,top=y<0?0:y,right=x+extent.right,bottom=y+extent.bottom;
+    if (right>width) right=width;if (bottom>height) bottom=height;
+    if (left>=right || top>=bottom) goto done;
+    int cw=(int)(right-left),ch=(int)(bottom-top);
+    BITMAPINFO info;memset(&info,0,sizeof(info));
+    info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=cw;
+    info.bmiHeader.biHeight=-ch;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+    bitmap=CreateDIBSection(f.dc,&info,DIB_RGB_COLORS,&mask,0,0);
+    if (!bitmap || !mask) { error="cannot allocate text mask"; goto done; }
+    old_bitmap=SelectObject(f.dc,bitmap);
+    if (!old_bitmap || old_bitmap==HGDI_ERROR) { old_bitmap=0;error="cannot select text mask";goto done; }
+    memset(mask,0,(size_t)cw*(size_t)ch*4);
+    SetTextColor(f.dc,RGB(255,255,255));SetBkColor(f.dc,RGB(0,0,0));SetBkMode(f.dc,TRANSPARENT);
+    RECT target={(LONG)(x-left),(LONG)(y-top),(LONG)(x-left+extent.right),(LONG)(y-top+extent.bottom)};
+    if (!DrawTextW(f.dc,wide,count,&target,flags) || !GdiFlush()) { error="cannot render text";goto done; }
+    for (int row=0;row<ch;++row) for (int col=0;col<cw;++col) {
+        unsigned coverage=((unsigned char*)mask)[((size_t)row*cw+col)*4];
+        if (!coverage) continue;
+        unsigned char *dst=pixels->data+(((size_t)(top+row)*width)+(size_t)(left+col))*4;
+        for (unsigned channel=0;channel<3;++channel) {
+            unsigned ink=((U)color>>(channel*8))&255;
+            dst[channel]=(unsigned char)((ink*coverage+dst[channel]*(255-coverage)+127)/255);
+        }
+        dst[3]=(unsigned char)((U)color>>24);
+    }
+done:
+    if (old_bitmap) SelectObject(f.dc,old_bitmap);
+    if (bitmap) DeleteObject(bitmap);
+    free(wide);font_done(&f);
+    if (error) bit_die(error,line);
+}
 
 static void size_of(Window *w, int *width, int *height) {
     RECT r;

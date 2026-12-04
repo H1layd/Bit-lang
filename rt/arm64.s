@@ -1,6 +1,18 @@
 
 // ─────────── среда выполнения bit ───────────
 .p2align 2
+_bit_ui_font_height:
+    mov x1, x2
+    b Lrt_no_system_font
+_bit_ui_text:
+    mov x1, x5
+Lrt_no_system_font:
+    adrp x0, Lrt_efont@PAGE
+    add x0, x0, Lrt_efont@PAGEOFF
+    b _bit_die
+.section __TEXT,__cstring,cstring_literals
+Lrt_efont: .asciz "system fonts are available only on Windows; use font(\"pixel\", size)"
+.text
 _bit_signal_handler:                 // async-signal-safe: set one aligned flag
     adrp x9, Lrt_signalled@PAGE
     add x9, x9, Lrt_signalled@PAGEOFF

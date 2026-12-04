@@ -113,7 +113,7 @@ cd Bit-lang
 Native seeds build the next generation; bootstrap checks identical bytes after
 two self-builds. Windows uses `./bootstrap.ps1` and its PE seed. Python, C
 compilers and external assemblers/linkers are not needed for normal builds;
-some developer generators/tests use them. `bitc --version` prints `bitc 0.1.2`;
+some developer generators/tests use them. `bitc --version` prints `bitc 0.1.3`;
 `--version --verbose` includes the source commit or `dev`.
 
 
@@ -378,6 +378,7 @@ for the distinction between implemented behavior and future work.
 | [Tutorial](docs/tutorial.md) | learn with complete runnable programs |
 | [CLI and troubleshooting](docs/cli.md) | install, build, pass arguments, select targets |
 | [0.1.2 preview notes](docs/release-0.1.2.md) | corrective release and packaging |
+| [0.1.3 font preview](docs/release-0.1.3.md) | native fonts and validation status |
 | [Language reference](docs/language.md) | look up syntax, types and methods |
 | [Memory and resource lifetime](docs/memory.md) | understand sharing, cleanup and manual resources |
 | [Package guide](docs/packages.md) | use and publish nibble packages |

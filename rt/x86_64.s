@@ -4,6 +4,17 @@
 // ─────────── среда выполнения bit (x86_64) ───────────
 // аргументы: rdi, rsi, rdx, rcx, r8, r9; результат: rax
 .p2align 4
+_bit_ui_font_height:
+    mov rsi, rdx
+    jmp Lrt_no_system_font
+_bit_ui_text:
+    mov rsi, r9
+Lrt_no_system_font:
+    lea rdi, [rip + Lrt_efont]
+    jmp _bit_die
+.section __TEXT,__cstring,cstring_literals
+Lrt_efont: .asciz "system fonts are available only on Windows; use font(\"pixel\", size)"
+.text
 _bit_signal_handler:                 // async-signal-safe: set one aligned flag
     mov dword ptr [rip + Lrt_signalled], 1
     ret

@@ -4,6 +4,31 @@
 # ─────────── среда выполнения bit (x86_64) ───────────
 # аргументы: rdi, rsi, rdx, rcx, r8, r9; результат: rax
 .p2align 4
+_bit_ui_font_height:
+    mov rsi, rdx
+    jmp Lrt_no_system_font
+_bit_ui_text:
+    mov rsi, r9
+Lrt_no_system_font:
+    lea rdi, [rip + Lrt_efont]
+    jmp _bit_die
+.section .rodata
+Lrt_colon: .asciz ": "
+Lrt_sh: .asciz "sh"
+Lrt_dashc: .asciz "-c"
+Lrt_binsh: .asciz "/bin/sh"
+Lrt_procdir: .asciz "/proc"
+Lrt_fcomm: .asciz "/proc/%lld/comm"
+Lrt_fmaps: .asciz "/proc/%lld/maps"
+Lrt_fmem: .asciz "/proc/%lld/mem"
+Lrt_fpid: .asciz "/proc/%lld"
+Lrt_nl: .asciz "\012"
+Lrt_espawn: .asciz "cannot start: "
+Lrt_epread: .asciz "cannot read memory "
+Lrt_epwrite: .asciz "cannot write to memory "
+Lrt_ekill: .asciz "cannot stop "
+Lrt_efont: .asciz "system fonts are available only on Windows; use font(\"pixel\", size)"
+.text
 _bit_signal_handler:                 # async-signal-safe: set one aligned flag
     mov dword ptr [rip + Lrt_signalled], 1
     ret
@@ -8984,20 +9009,6 @@ Lrt_slock: .zero 80
 Lrt_stderr: .quad 0
 .p2align 4
 .section .rodata
-Lrt_colon: .asciz ": "
-Lrt_sh: .asciz "sh"
-Lrt_dashc: .asciz "-c"
-Lrt_binsh: .asciz "/bin/sh"
-Lrt_procdir: .asciz "/proc"
-Lrt_fcomm: .asciz "/proc/%lld/comm"
-Lrt_fmaps: .asciz "/proc/%lld/maps"
-Lrt_fmem: .asciz "/proc/%lld/mem"
-Lrt_fpid: .asciz "/proc/%lld"
-Lrt_nl: .asciz "\012"
-Lrt_espawn: .asciz "cannot start: "
-Lrt_epread: .asciz "cannot read memory "
-Lrt_epwrite: .asciz "cannot write to memory "
-Lrt_ekill: .asciz "cannot stop "
 Lrt_eclock: .asciz "cannot get monotonic time"
 Lrt_elisten_addr: .asciz "listen: invalid IPv4 address"
 Lrt_peer_colon: .asciz ":"

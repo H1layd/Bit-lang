@@ -1494,3 +1494,35 @@ compares the output.
   or `bootstrap.ps1` checks matching self-build generations without an external toolchain.
 
 The default build uses bit itself and its native encoders/image writers; system libraries remain dependencies.
+
+### Native font primitives (Windows, Bit 0.1.3)
+
+The `ui` package 0.2.0 exposes `do(d >> font("Segoe UI", 18))`; existing `text`
+coordinates remain X/Y positions. Installed Windows families provide native
+lowercase/Cyrillic and antialiasing. Pixel fonts remain the default on every target.
+
+Low-level support for drawing packages:
+
+- `ui_font_height(family, pixels) -> num`: validate an installed family and return
+  its text-metric height. Pixel size is 6..256.
+- `ui_draw_text(buffer, geometry, text, family, pixels)`: an action used through
+  `do`. Geometry is `mas(num)` with exactly `(width,height,x,y,color)`; the BGRA
+  buffer length must equal width*height*4. It clips and alpha-coverage blends
+  antialiased glyphs into the buffer. Coordinates are physical pixels, color is
+  0xAARRGGBB; color alpha does not make the window transparent. No wrapping;
+  newline/tab are supported and ampersands are literal.
+
+Unknown families, invalid geometry/buffers, size/coordinate limits, malformed
+UTF-8 and allocation/GDI failures raise recoverable errors. Text is limited to
+one MiB of UTF-8 per call; X/Y are in -1000000000..1000000000. Every GDI object
+and mask is released before returning or raising a failure. Only the clipped
+text region gets a temporary bitmap, rather than a copy of the complete frame.
+On macOS/Linux these two primitives raise a recoverable platform error when
+called; this keeps the portable pixel renderer usable. Window creation itself
+continues to require Windows at compile time. User code must keep borrowed raw
+buffers alive and synchronize concurrent mutation. System fonts require no
+external rendering utility; custom font-file loading is not provided here.
+
+The implementation requests ANTIALIASED_QUALITY; smoothing depends on font/size
+support ([CreateFontW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createfontw)).
+DIB access follows [CreateDIBSection synchronization](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection).
