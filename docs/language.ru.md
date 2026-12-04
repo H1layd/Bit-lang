@@ -1532,3 +1532,9 @@ Windows (другое соглашение, Winsock, кавычки в аргу�
 Запрашивается ANTIALIASED_QUALITY; сглаживание зависит от поддержки шрифта и размера
 ([CreateFontW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createfontw)).
 Доступ к DIB синхронизируется по [CreateDIBSection](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection).
+
+### Windows DLL (Bit 0.1.4)
+
+`bitc build library.bit --dll --export add -o library.dll`
+
+[ABI и ограничения DLL](windows-dll.ru.md)

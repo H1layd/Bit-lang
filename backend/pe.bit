@@ -25,7 +25,7 @@ fn manifest(num rva) {
     for c in xml >> bytes { do(out >> add(c)); }
     return out;
 }
-fn startup() {
+fn startup(bool library) {
     mas lines = (".text", ".globl _bit_pe_start", "_bit_pe_start:",
         "sub rsp, 40", "mov ecx, 1", "call _configure_narrow_argv", "call _initialize_narrow_environment",
         "call __p___argc", "mov ebx, [rax]", "call __p___argv", "mov rdx, [rax]", "mov ecx, ebx",
@@ -55,15 +55,22 @@ fn startup() {
         ".Lpe_temp_invalid:", "call _errno", "mov dword ptr [rax], 22", "mov eax, -1",
         ".Lpe_temp_done:", "add rsp, 56", "pop r12", "pop rdi", "pop rsi", "pop rbx", "ret",
         ".section .rodata", r'.Lpe_alphabet: .ascii "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-"');
+    if library {
+        # DLL entry performs no CRT initialization or user work under loader lock.
+        num start = lines >> find("atexit:");
+        mas body = (".text", "_bit_dll_start:", "mov eax, 1", "ret");
+        for i in start:(lines >> sz) - 1 { do(body >> add(lines >> get(i, ""))); }
+        return body >> join("\n") + "\n";
+    }
     return lines >> join("\n") + "\n";
 }
 fn directory(mas out, num index, num rva, num size) {
     do(ownelf.put(out, 128 + 24 + 112 + index * 8, rva, 4));
     do(ownelf.put(out, 128 + 24 + 116 + index * 8, size, 4));
 }
-fn link(string source) {
-    asm.Object o = asm.assemble(startup() + winasm.normalize(source));
-    if not (o >> ids >> has("main")) { do(bad("missing main")); }
+fn link_image(string source, bool library, mas exports, string module_name) {
+    asm.Object o = asm.assemble(startup(library) + winasm.normalize(source));
+    if not library and not (o >> ids >> has("main")) { do(bad("missing main")); }
     mas imports = (string); map import_ids = (num); mas dlls = (string);
     for f in o >> fixups {
         asm.Symbol sym = asm.symbol_at(o, f >> symbol);
@@ -121,6 +128,33 @@ fn link(string source) {
     num resource_rva = cursor; mas resources = manifest(resource_rva);
     do(sections >> add(PeSection(".rsrc", resources, resources >> sz, cursor, 0, 1073741888)));
     do(cursor >> ch(ownelf.align(cursor + resources >> sz, 4096)));
+    num export_rva = 0, export_size = 0;
+    if library {
+        if exports >> sz == 0 or exports >> sz > 65535 { do(bad("DLL needs 1..65535 exports")); }
+        do(exports >> sort);
+        do(export_rva >> ch(cursor));
+        mas table = (num); num count = exports >> sz;
+        do(ownelf.reserve(table, 40 + count * 10));
+        do(ownelf.put(table, 12, export_rva + ownelf.append_string(table, module_name), 4));
+        do(ownelf.put(table, 16, 1, 4));
+        do(ownelf.put(table, 20, count, 4)); do(ownelf.put(table, 24, count, 4));
+        do(ownelf.put(table, 28, export_rva + 40, 4));
+        do(ownelf.put(table, 32, export_rva + 40 + count * 4, 4));
+        do(ownelf.put(table, 36, export_rva + 40 + count * 8, 4));
+        num e = 0;
+        for name in exports {
+            string label = "_bit_export_" + name;
+            if not (o >> ids >> has(label)) { do(bad("missing export wrapper {name}")); }
+            asm.Symbol target = asm.symbol_at(o, o >> ids >> get(label));
+            do(ownelf.put(table, 40 + e * 4, addresses >> get(target >> section, 0) + target >> value, 4));
+            do(ownelf.put(table, 40 + count * 4 + e * 4, export_rva + ownelf.append_string(table, name), 4));
+            do(ownelf.put(table, 40 + count * 8 + e * 2, e, 2));
+            do(e >> ch(e + 1));
+        }
+        do(export_size >> ch(table >> sz));
+        do(sections >> add(PeSection(".edata", table, export_size, cursor, 0, 1073741888)));
+        do(cursor >> ch(ownelf.align(cursor + export_size, 4096)));
+    }
     # Six-byte import thunks also support taking an imported function's address.
     PeSection text = section_at(sections, image_ids >> get(text_id, 0));
     num stub_offset = asm.section_at(o, text_id) >> size;
@@ -181,11 +215,13 @@ fn link(string source) {
     do(ownelf.reserve(out, raw));
     do(ownelf.put(out, 0, 23117, 2)); do(ownelf.put(out, 60, 128, 4)); do(ownelf.put(out, 128, 17744, 4));
     do(ownelf.put(out, 132, 34404, 2)); do(ownelf.put(out, 134, sections >> sz, 2));
-    do(ownelf.put(out, 148, 240, 2)); do(ownelf.put(out, 150, 34, 2));
+    num image_flags = 34; if library { do(image_flags >> ch(8226)); }
+    do(ownelf.put(out, 148, 240, 2)); do(ownelf.put(out, 150, image_flags, 2));
     num opt = 152;
     do(ownelf.put(out, opt, 523, 2)); do(ownelf.put(out, opt + 2, 1, 1));
     do(ownelf.put(out, opt + 4, code_size, 4)); do(ownelf.put(out, opt + 8, initialized, 4)); do(ownelf.put(out, opt + 12, uninitialized, 4));
-    asm.Symbol entry = asm.symbol_at(o, o >> ids >> get("_bit_pe_start"));
+    string entry_name = "_bit_pe_start"; if library { do(entry_name >> ch("_bit_dll_start")); }
+    asm.Symbol entry = asm.symbol_at(o, o >> ids >> get(entry_name));
     do(ownelf.put(out, opt + 16, addresses >> get(entry >> section, 0) + entry >> value, 4));
     do(ownelf.put(out, opt + 20, text >> rva, 4)); do(ownelf.put(out, opt + 24, IMAGE_BASE, 8));
     do(ownelf.put(out, opt + 32, 4096, 4)); do(ownelf.put(out, opt + 36, 512, 4));
@@ -194,6 +230,7 @@ fn link(string source) {
     do(ownelf.put(out, opt + 68, 3, 2)); do(ownelf.put(out, opt + 70, 33120, 2));
     do(ownelf.put(out, opt + 72, 1048576, 8)); do(ownelf.put(out, opt + 80, 4096, 8));
     do(ownelf.put(out, opt + 88, 1048576, 8)); do(ownelf.put(out, opt + 96, 4096, 8)); do(ownelf.put(out, opt + 108, 16, 4));
+    if library { do(directory(out, 0, export_rva, export_size)); }
     do(directory(out, 1, import_rva, (dlls >> sz + 1) * 20)); do(directory(out, 2, resource_rva, resources >> sz)); if reloc >> sz > 0 { do(directory(out, 5, reloc_rva, reloc >> sz)); }
     do(i >> ch(0));
     for sec in sections {
@@ -207,3 +244,6 @@ fn link(string source) {
     for c in out { if i >= 0 and i < result >> sz { do(result >> set(i, c)); } do(i >> ch(i + 1)); }
     return result;
 }
+
+fn link(string source) { return link_image(source, false, (string), ""); }
+fn library(string source, mas exports, string module_name) { return link_image(source, true, exports, module_name); }

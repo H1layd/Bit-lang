@@ -1526,3 +1526,9 @@ external rendering utility; custom font-file loading is not provided here.
 The implementation requests ANTIALIASED_QUALITY; smoothing depends on font/size
 support ([CreateFontW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createfontw)).
 DIB access follows [CreateDIBSection synchronization](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection).
+
+### Windows DLL (Bit 0.1.4)
+
+`bitc build library.bit --dll --export add -o library.dll`
+
+[DLL ABI and restrictions](windows-dll.md)

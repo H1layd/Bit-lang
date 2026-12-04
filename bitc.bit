@@ -23,6 +23,10 @@ bool IS_LINUX = false;
 bool IS_WINDOWS = false;
 bool OPTIMIZE = false;
 bool SIGNALS_USED = false;
+bool BUILD_DLL = false;
+mas DLL_EXPORTS = (string);
+map DLL_GLOBAL_BITS = (num);
+string DLL_FILENAME = "bit.dll";
 string PATH = "";
 mas SRCL = (string);
 mas SOURCE_NAMES = (string);
@@ -2212,6 +2216,9 @@ fn kind_of(string e) {
 }
 
 fn res(string t) {
+    if BUILD_DLL and t != "num" and t != "dec" and t != "bool" and t != "void" and t != "?" {
+        do(fail("DLL scalar ABI does not support " + tn(t) + " yet", 1));
+    }
     do(RFRESH >> ch(false));
     do(RMSZ >> ch(-1));
     do(RT >> ch(t));
@@ -2623,6 +2630,9 @@ fn new_var(string name, string ty, num line, num limit, num loop) {
 }
 
 fn declare(string name, string ty, num line, num limit, num loop) {
+    if BUILD_DLL and ty != "num" and ty != "dec" and ty != "bool" and ty != "?" {
+        do(fail("DLL scalar ABI does not support local " + tn(ty) + " yet", line));
+    }
     num member = enum_member(name);
     if member >= 0 { do(fail("name {shown(ft(member))}.{fs(member)} is an enum member", line)); }
     if name == "term" or name == "mem" {
@@ -3376,6 +3386,9 @@ fn block(num start, num cnt, bool newscope) {
 
 fn stmt(num s, num rest, num count) {
     string k = kind(s);
+    if BUILD_DLL and (k == "recover" or k == "thread" or k == "lock") {
+        do(fail("DLL scalar ABI does not support {k} yet", ln(s)));
+    }
     if k == "decl" {
         for j in 0:c1(s) - 1 {
             do(decl_item(item(l1(s), j), rest, count));
@@ -9358,6 +9371,21 @@ fn check_fns() {
         do(seen >> add(fs(f)));
     }
     num m = fn_by_name("main");
+    if BUILD_DLL {
+        if m >= 0 { do(fail("DLL source has no host block; export named functions", ln(m))); }
+        for declaration in GLOBS {
+            for i in 0:c1(declaration) - 1 {
+                num item = item(l1(declaration), i); string t = ft(item); num value = fa(item);
+                string k = const_kind(value); num bits = CVAL;
+                if kind(value) == "bool" and t == "bool" { do(bits >> ch(fv(value))); }
+                else if k == "num" and t == "num" { }
+                else if (k == "num" or k == "dec") and t == "dec" { do(bits >> ch(ieee.decimal_bits(CTEXT, 64))); }
+                else { do(fail("DLL globals require num/dec/bool literals", ln(item))); }
+                do(DLL_GLOBAL_BITS >> set(fs(item), bits));
+            }
+        }
+        return;
+    }
     if m < 0 {
         do(fail("there is no host {{ }} — the program starts there", 1));
     }
@@ -9371,12 +9399,66 @@ fn plain(string t) {
         or t == "server" or t == "window" or record_by_name(t) >= 0 or enum_by_name(t) >= 0 or is_mb(t) or is_chan(t);
 }
 
+fn dll_export_name(string name) {
+    if name == "" { do(stop("DLL export name cannot be empty")); }
+    num i = 0;
+    for c in name >> bytes {
+        bool letter = (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95;
+        if not letter and not (i > 0 and c >= 48 and c <= 57) { do(stop("DLL exports need ASCII identifier names")); }
+        do(i >> ch(i + 1));
+    }
+}
+fn dll_wrappers(mas out) {
+    do(out >> add(".text"));
+    for name in DLL_EXPORTS {
+        num f = fn_by_name(name);
+        if f < 0 { do(fail("DLL export function {name} not found", 1)); }
+        mas types = (string);
+        for k in 0:c1(f) - 1 {
+            string t = ft(item(l1(f), k));
+            if t != "num" and t != "dec" and t != "bool" { do(fail("DLL exports accept only num, dec and bool", ln(f))); }
+            do(types >> add(t));
+        }
+        num count = types >> sz;
+        if count > 16 { do(fail("DLL exports support at most 16 parameters", ln(f))); }
+        num id = instance(f, types >> join(","));
+        string result = IRET >> get(id, "");
+        if result != "num" and result != "dec" and result != "bool" and result != "void" { do(fail("DLL exports return only num, dec, bool or nothing", ln(f))); }
+        num outgoing = 32;
+        if count > 8 { do(outgoing >> ch((count - 6) * 16)); }
+        num spills = outgoing + 160;
+        num frame = (spills + count * 8 + 15) / 16 * 16;
+        do(out >> add(".globl _bit_export_{name}")); do(out >> add("_bit_export_{name}:"));
+        do(out >> add("push rbp")); do(out >> add("mov rbp, rsp"));
+        do(out >> add("push rdi")); do(out >> add("push rsi")); do(out >> add("sub rsp, {frame}"));
+        for i in 0:9 { do(out >> add("movdqu xmmword ptr [rsp + {outgoing + i * 16}], xmm{i + 6}")); }
+        mas regs = ("rcx", "rdx", "r8", "r9");
+        for k in 0:count - 1 {
+            if k < 4 {
+                if types >> get(k, "") == "dec" { do(out >> add("movq rax, xmm{k}")); }
+                else { do(out >> add("mov rax, {regs >> get(k, '')}")); }
+            } else { do(out >> add("mov rax, [rbp + {48 + (k - 4) * 8}]")); }
+            if types >> get(k, "") == "bool" { do(out >> add("test al, al")); do(out >> add("setne al")); do(out >> add("movzx eax, al")); }
+            do(out >> add("mov [rsp + {spills + k * 8}], rax"));
+        }
+        mas bit_regs = ("rdi", "rsi", "rdx", "rcx", "r8", "r9");
+        for k in 0:count - 1 {
+            if k < 6 { do(out >> add("mov {bit_regs >> get(k, '')}, [rsp + {spills + k * 8}]")); }
+            else { do(out >> add("mov rax, [rsp + {spills + k * 8}]")); do(out >> add("mov [rsp + {(k - 6) * 16}], rax")); }
+        }
+        do(out >> add("call {ILAB >> get(id, '')}"));
+        if result == "dec" { do(out >> add("movq xmm0, rax")); }
+        for i in 0:9 { do(out >> add("movdqu xmm{i + 6}, xmmword ptr [rsp + {outgoing + i * 16}]")); }
+        do(out >> add("add rsp, {frame}")); do(out >> add("pop rsi")); do(out >> add("pop rdi")); do(out >> add("pop rbp")); do(out >> add("ret"));
+    }
+}
+
 fn assemble() {
     do(SIGNALS_USED >> ch(false));
     do(init_globals());
-    num mf = fn_by_name("main");
-    num mi = instance(mf, "");
-    if IRET >> get(mi, "") != "void" {
+    num mf = fn_by_name("main"), mi = -1;
+    if not BUILD_DLL { do(mi >> ch(instance(mf, ""))); }
+    if not BUILD_DLL and IRET >> get(mi, "") != "void" {
         do(fail("main returns nothing — remove the value from return", ln(mf)));
     }
     for f in FNS {
@@ -9396,7 +9478,9 @@ fn assemble() {
     do(run_queue());
     mas out = (string);
     string ml = ILAB >> get(mi, "");
-    if IS_ARM {
+    if BUILD_DLL {
+        do(dll_wrappers(out));
+    } else if IS_ARM {
         do(out >> add(".section __TEXT,__text,regular,pure_instructions"));
         do(out >> add(".globl _main"));
         do(out >> add(".p2align 2"));
@@ -9463,7 +9547,8 @@ fn assemble() {
     do(out >> add(sec_data()));
     do(out >> add(".p2align 3"));
     for g in GLIST {
-        do(out >> add("{VLAB >> get(g, '')}: .quad 0"));
+        num initial = DLL_GLOBAL_BITS >> get(VN >> get(g, ""), 0);
+        do(out >> add("{VLAB >> get(g, '')}: .quad {initial}"));
         if VDEFER >> get(g, 0) == 1 { do(out >> add("Ldefer_g{g}: .quad 0")); }
     }
     for fl in FNV_LABELS {
@@ -10398,6 +10483,7 @@ fn usage() {
     print("  bitc --version [--verbose] language version (and build identity)");
     print("  bitc upgrade [--check]    install the newest bit from GitHub (--check only looks)");
     print("");
+    print("  --dll --export NAME  Windows DLL, repeat --export for each function");
     print("  --arch arm64|x86_64   processor (default: this computer)");
     print("  --os macos|linux|windows  system (native ELF, Mach-O or PE)");
     do(term >> exit(1));
@@ -10473,6 +10559,7 @@ fn link_linux_system(string s, string o, string exe, string d) {
 # Stage beside the destination so rename stays on the same filesystem and can
 # replace a running executable without truncating it or exposing partial output.
 fn native_image(string asm) {
+    if BUILD_DLL { return ownpe.library(asm, DLL_EXPORTS, DLL_FILENAME); }
     if IS_WINDOWS { return ownpe.link(asm); }
     if IS_LINUX { return ownelf.link(asm); }
     return ownmach.link(asm,IS_ARM);
@@ -10565,6 +10652,7 @@ fn link_system(string asm, string exe, string arch, string d) {
 fn link(string asm,string exe,string arch,string d) {
     string linker=term >> env("BIT_LINKER");
     if linker=="" { do(linker >> ch("own")); }
+    if BUILD_DLL and linker=="system" { do(stop("DLL builds require BIT_LINKER=own")); }
     if linker=="system" { do(link_system(asm,exe,arch,d)); }
     else if linker=="own" {
         recover { do(link_own(asm,exe)); }
@@ -10947,6 +11035,7 @@ host {
     string out = "";
     string arch = _bitc_host_arch();
     string os = _bitc_host_os();
+    bool os_explicit = false;
     mas extra = (string);
     bool rest = false;
     num k = 2;
@@ -10970,11 +11059,21 @@ host {
             }
             do(out >> ch(args >> get(k + 1, "")));
             do(k >> ch(k + 2));
+        } else if a == "--dll" {
+            if cmd != "build" and cmd != "asm" { do(stop("--dll is for build or asm")); }
+            do(BUILD_DLL >> ch(true)); do(k >> ch(k + 1));
+        } else if a == "--export" {
+            if k + 1 >= args >> sz { do(stop("--export needs a function name")); }
+            string name = args >> get(k + 1, "");
+            do(dll_export_name(name));
+            if DLL_EXPORTS >> has(name) { do(stop("duplicate DLL export {name}")); }
+            do(DLL_EXPORTS >> add(name)); do(k >> ch(k + 2));
         } else if a == "--os" {
             if k + 1 >= args >> sz {
                 do(stop("--os must be followed by a system: macos or linux"));
             }
             do(os >> ch(args >> get(k + 1, "")));
+            do(os_explicit >> ch(true));
             do(k >> ch(k + 2));
         } else if a == "--arch" {
             if k + 1 >= args >> sz {
@@ -10991,6 +11090,11 @@ host {
             do(stop("extra argument {a}"));
         }
     }
+    if BUILD_DLL {
+        if os_explicit and os != "windows" { do(stop("--dll supports Windows x86-64 only")); }
+        do(os >> ch("windows")); do(arch >> ch("x86_64"));
+        if DLL_EXPORTS >> sz == 0 { do(stop("--dll needs at least one --export function")); }
+    } else if DLL_EXPORTS >> sz != 0 { do(stop("--export requires --dll")); }
     if arch != "arm64" and arch != "x86_64" {
         do(stop("unknown architecture {arch}: use arm64 or x86_64"));
     }
@@ -11018,11 +11122,13 @@ host {
             }
             mas pb = PATH >> bytes;
             do(exe >> ch(pb >> text(0, (pb >> sz) - 4)));
+            if BUILD_DLL { do(exe >> ch(exe + ".dll")); }
         }
         if exe == PATH {
             do(stop("-o {exe} is the same as the source — the source would be overwritten"));
         }
     }
+    if BUILD_DLL { do(DLL_FILENAME >> ch(exe >> replace("\\", "/") >> split("/") >> last("bit.dll"))); }
     string src = f >> read;
     string full = PATH;
     if not source_absolute(full) {

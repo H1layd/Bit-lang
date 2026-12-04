@@ -363,6 +363,13 @@ Author decision (2026-12-01): draw your own overlay directly into another progra
 written in bit. The overlay code runs inside the target process and hooks
 `IDXGISwapChain::Present` (Direct3D 11, Windows first), so it works in exclusive fullscreen too.
 
+Current implementation: the initial scalar DLL target is available through
+`--dll --export NAME` (see [DLL ABI](windows-dll.md)). Native loading, relocation
+and 100 load/free cycles are tested. The full runtime/unload contract and overlay
+callbacks remain unfinished, so the complete DLL milestone below stays open.
+The author clarified that `dx11` is a separate package, not part of `ui`.
+Overlay initialization must run outside `DllMain`/the Windows loader lock.
+
 1. [ ] **DLL output:** `bitc build x.bit --dll -o x.dll` — a PE DLL with `DllMain`, exports and
    a runtime that starts without `host`; the overlay's `init` runs on attach.
 2. [ ] **Loading into a process:** `p >> load("x.dll")` for `proc` on Windows
