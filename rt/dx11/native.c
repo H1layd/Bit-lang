@@ -21,6 +21,7 @@
 #define device1_iid bit_dx11_private_device1_iid
 #define context1_iid bit_dx11_private_context1_iid
 #define texture_iid bit_dx11_private_texture_iid
+#define swap_iid bit_dx11_private_swap_iid
 #define swap_iids bit_dx11_private_swap_iids
 #define swap_sizes bit_dx11_private_swap_sizes
 #define vertex_shader bit_dx11_private_vertex_shader
@@ -36,6 +37,7 @@ static const GUID device_iid={0xdb6f6ddb,0xac77,0x4e88,{0x82,0x53,0x81,0x9d,0xf9
 static const GUID device1_iid={0xa04bfb29,0x08ef,0x43d6,{0xa4,0x9c,0xa9,0xbd,0xbd,0xcb,0xe6,0x86}};
 static const GUID context1_iid={0xbb2c6faa,0xb5fb,0x4082,{0x8e,0x6b,0x38,0x8b,0x8c,0xfa,0x90,0xe1}};
 static const GUID texture_iid={0x6f15aaf2,0xd208,0x4e89,{0x9a,0xb4,0x48,0x95,0x35,0xd3,0x4f,0x9c}};
+static const GUID swap_iid={0x310d36a0,0xd2e7,0x4c0a,{0xaa,0x04,0x6a,0x9d,0x23,0xb8,0x88,0x6a}};
 static const GUID swap_iids[]={
  {0x3d585d5a,0xbd4a,0x489e,{0xb1,0xf4,0x3d,0xbc,0xb6,0x45,0x2f,0xfb}},
  {0x94d99bdb,0xf1f8,0x4ab0,{0xb2,0x36,0x7d,0xa0,0x17,0x0e,0xda,0xb1}},
@@ -134,7 +136,17 @@ I BITABI bit_dx11_install(I address,I callback) {
  if(m.chain)return (I)(int32_t)HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
  if(!memory_ok((void *)address,sizeof(void *),0,1) || !memory_ok((void *)callback,1,1,0))return (I)(int32_t)E_POINTER;
  IDXGISwapChain *chain=(IDXGISwapChain *)(uintptr_t)address;void **table=*(void ***)chain;
- if(!memory_ok(table,sizeof(IDXGISwapChainVtbl),0,0) || !memory_ok(table[0],1,1,0) || !memory_ok(table[8],1,1,0))return (I)(int32_t)E_POINTER;
+ if(!memory_ok(table,sizeof(IUnknownVtbl),0,0) || !memory_ok(table[0],1,1,0))return (I)(int32_t)E_POINTER;
+ /* Readability is not a COM type check: a device pointer is readable too, but
+  * calling its slot 7 as GetDevice would use an incompatible function ABI.
+  * Require the canonical base swap-chain interface before any such call. */
+ IDXGISwapChain *verified=0;
+ HRESULT identity=IUnknown_QueryInterface((IUnknown *)chain,&swap_iid,(void **)&verified);
+ if(FAILED(identity))return (I)(int32_t)identity;
+ if(!verified)return (I)(int32_t)E_NOINTERFACE;
+ int canonical=verified==chain;IDXGISwapChain_Release(verified);
+ if(!canonical)return (I)(int32_t)E_NOINTERFACE;
+ if(!memory_ok(table,sizeof(IDXGISwapChainVtbl),0,0) || !memory_ok(table[8],1,1,0))return (I)(int32_t)E_POINTER;
  size_t bytes=sizeof(IDXGISwapChainVtbl);
  for(unsigned i=0;i<4;i++) {
   IUnknown *view=0;

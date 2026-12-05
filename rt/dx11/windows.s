@@ -473,14 +473,13 @@
 	.def	_bit_dx11_install;	.scl	2;	.type	32;	.endef
 _bit_dx11_install:
 	lea	rsp, -584[rsp]
-	mov	QWORD PTR 64[rsp], rsi
+	mov	QWORD PTR 72[rsp], rsi
 	cmp	QWORD PTR "bit_dx11_private_m"[rip], 0
-	jne	.Lbit_dx11_89
+	jne	.Lbit_dx11_92
 	mov	QWORD PTR 536[rsp], rbx
-	mov	QWORD PTR 576[rsp], r15
-	mov	rbx, rdi
-	mov	r15, rsi
-	mov	QWORD PTR 72[rsp], rdi
+	mov	QWORD PTR 544[rsp], rbp
+	mov	rbp, rdi
+	mov	rbx, rsi
 	mov	r9d, 1
 	mov	r8d, 0
 	mov	edx, 8
@@ -491,68 +490,106 @@ _bit_dx11_install:
 	mov	r9d, 0
 	mov	r8d, 1
 	mov	edx, 1
-	mov	rcx, r15
+	mov	rcx, rbx
 	call	"bit_dx11_private_memory_ok"
 	test	eax, eax
 	je	.Lbit_dx11_71
 	mov	QWORD PTR 552[rsp], r12
-	mov	r12, QWORD PTR [rbx]
+	mov	r12, QWORD PTR 0[rbp]
 	mov	r9d, 0
 	mov	r8d, 0
-	mov	edx, 144
+	mov	edx, 24
 	mov	rcx, r12
 	call	"bit_dx11_private_memory_ok"
 	test	eax, eax
-	je	.Lbit_dx11_92
+	je	.Lbit_dx11_95
 	mov	rcx, QWORD PTR [r12]
 	mov	r9d, 0
 	mov	r8d, 1
 	mov	edx, 1
 	call	"bit_dx11_private_memory_ok"
 	test	eax, eax
-	je	.Lbit_dx11_93
+	je	.Lbit_dx11_96
+	mov	QWORD PTR 520[rsp], 0
+	mov	rax, QWORD PTR 0[rbp]
+	lea	r8, 520[rsp]
+	lea	rdx, "bit_dx11_private_swap_iid"[rip]
+	mov	rcx, rbp
+	call	[QWORD PTR [rax]]
+	test	eax, eax
+	js	.Lbit_dx11_100
+	mov	rbx, QWORD PTR 520[rsp]
+	test	rbx, rbx
+	je	.Lbit_dx11_75
+	mov	rax, QWORD PTR [rbx]
+	mov	rcx, rbx
+	call	[QWORD PTR 16[rax]]
+	cmp	rbp, rbx
+	jne	.Lbit_dx11_75
+	mov	r9d, 0
+	mov	r8d, 0
+	mov	edx, 144
+	mov	rcx, r12
+	call	"bit_dx11_private_memory_ok"
+	test	eax, eax
+	je	.Lbit_dx11_97
 	mov	rcx, QWORD PTR 64[r12]
 	mov	r9d, 0
 	mov	r8d, 1
 	mov	edx, 1
 	call	"bit_dx11_private_memory_ok"
 	test	eax, eax
-	je	.Lbit_dx11_94
-	mov	QWORD PTR 544[rsp], rbp
+	je	.Lbit_dx11_98
 	mov	QWORD PTR 560[rsp], r13
 	mov	QWORD PTR 568[rsp], r14
+	mov	QWORD PTR 576[rsp], r15
 	lea	rbp, "bit_dx11_private_swap_iids"[rip]
 	lea	r13, "bit_dx11_private_swap_sizes"[rip]
 	lea	r15, 64[rbp]
 	mov	r14d, 144
-	jmp	.Lbit_dx11_75
-.Lbit_dx11_92:
+	jmp	.Lbit_dx11_78
+.Lbit_dx11_95:
 	mov	r12, QWORD PTR 552[rsp]
 .Lbit_dx11_71:
 	mov	rax, -2147467261
 	mov	rbx, QWORD PTR 536[rsp]
-	mov	r15, QWORD PTR 576[rsp]
-	jmp	.Lbit_dx11_69
-.Lbit_dx11_93:
-	mov	r12, QWORD PTR 552[rsp]
-	jmp	.Lbit_dx11_71
-.Lbit_dx11_94:
-	mov	r12, QWORD PTR 552[rsp]
-	jmp	.Lbit_dx11_71
-.Lbit_dx11_95:
 	mov	rbp, QWORD PTR 544[rsp]
+	jmp	.Lbit_dx11_69
+.Lbit_dx11_96:
+	mov	r12, QWORD PTR 552[rsp]
+	jmp	.Lbit_dx11_71
+.Lbit_dx11_97:
+	mov	r12, QWORD PTR 552[rsp]
+	jmp	.Lbit_dx11_71
+.Lbit_dx11_98:
+	mov	r12, QWORD PTR 552[rsp]
+	jmp	.Lbit_dx11_71
+.Lbit_dx11_99:
 	mov	r12, QWORD PTR 552[rsp]
 	mov	r13, QWORD PTR 560[rsp]
 	mov	r14, QWORD PTR 568[rsp]
+	mov	r15, QWORD PTR 576[rsp]
 	jmp	.Lbit_dx11_71
-.Lbit_dx11_74:
+.Lbit_dx11_100:
+	cdqe
+	mov	rbx, QWORD PTR 536[rsp]
+	mov	rbp, QWORD PTR 544[rsp]
+	mov	r12, QWORD PTR 552[rsp]
+	jmp	.Lbit_dx11_69
+.Lbit_dx11_75:
+	mov	rax, -2147467262
+	mov	rbx, QWORD PTR 536[rsp]
+	mov	rbp, QWORD PTR 544[rsp]
+	mov	r12, QWORD PTR 552[rsp]
+	jmp	.Lbit_dx11_69
+.Lbit_dx11_77:
 	call	[QWORD PTR 16[rax]]
-.Lbit_dx11_73:
+.Lbit_dx11_76:
 	add	rbp, 16
 	add	r13, 8
 	cmp	rbp, r15
-	je	.Lbit_dx11_96
-.Lbit_dx11_75:
+	je	.Lbit_dx11_101
+.Lbit_dx11_78:
 	mov	QWORD PTR 88[rsp], 0
 	mov	rax, QWORD PTR [rbx]
 	lea	r8, 88[rsp]
@@ -560,36 +597,36 @@ _bit_dx11_install:
 	mov	rcx, rbx
 	call	[QWORD PTR [rax]]
 	test	eax, eax
-	js	.Lbit_dx11_73
+	js	.Lbit_dx11_76
 	mov	rcx, QWORD PTR 88[rsp]
 	mov	rax, QWORD PTR [rcx]
 	cmp	rax, r12
-	jne	.Lbit_dx11_74
+	jne	.Lbit_dx11_77
 	mov	rdx, QWORD PTR 0[r13]
 	cmp	r14, rdx
 	cmovb	r14, rdx
-	jmp	.Lbit_dx11_74
-.Lbit_dx11_96:
+	jmp	.Lbit_dx11_77
+.Lbit_dx11_101:
 	mov	r9d, 0
 	mov	r8d, 0
 	mov	rdx, r14
 	mov	rcx, r12
 	call	"bit_dx11_private_memory_ok"
 	test	eax, eax
-	je	.Lbit_dx11_95
+	je	.Lbit_dx11_99
 	mov	rcx, r14
 	call	"malloc"
 	mov	rcx, rax
 	mov	QWORD PTR "bit_dx11_private_m"[rip+16], rax
 	test	rax, rax
-	je	.Lbit_dx11_86
+	je	.Lbit_dx11_89
 	mov	r8, r14
 	mov	rdx, r12
 	call	"memcpy"
 	mov	QWORD PTR "bit_dx11_private_m"[rip+8], r12
 	mov	rax, QWORD PTR 64[r12]
 	mov	QWORD PTR "bit_dx11_private_m"[rip+24], rax
-	mov	rax, QWORD PTR 64[rsp]
+	mov	rax, QWORD PTR 72[rsp]
 	mov	QWORD PTR "bit_dx11_private_m"[rip+32], rax
 	mov	QWORD PTR "bit_dx11_private_m"[rip], rbx
 	mov	rax, QWORD PTR [rbx]
@@ -600,34 +637,34 @@ _bit_dx11_install:
 	lea	rdx, "bit_dx11_private_device_iid"[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR 56[rax]]
-	mov	ebx, eax
-	mov	QWORD PTR 520[rsp], 0
+	mov	ebp, eax
 	mov	QWORD PTR 512[rsp], 0
+	mov	QWORD PTR 504[rsp], 0
 	test	eax, eax
-	js	.Lbit_dx11_77
+	js	.Lbit_dx11_80
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	mov	rax, QWORD PTR [rcx]
-	lea	r8, 520[rsp]
+	lea	r8, 512[rsp]
 	lea	rdx, "bit_dx11_private_device1_iid"[rip]
 	call	[QWORD PTR [rax]]
-	mov	ebx, eax
+	mov	ebp, eax
 	test	eax, eax
-	js	.Lbit_dx11_78
+	js	.Lbit_dx11_81
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
-	lea	rdx, 512[rsp]
+	lea	rdx, 504[rsp]
 	mov	rax, QWORD PTR [rcx]
 	call	[QWORD PTR 320[rax]]
-	mov	rcx, QWORD PTR 512[rsp]
+	mov	rcx, QWORD PTR 504[rsp]
 	mov	rax, QWORD PTR [rcx]
 	lea	r8, "bit_dx11_private_m"[rip+48]
 	lea	rdx, "bit_dx11_private_context1_iid"[rip]
 	call	[QWORD PTR [rax]]
-	mov	ebx, eax
-	mov	rcx, QWORD PTR 512[rsp]
+	mov	ebp, eax
+	mov	rcx, QWORD PTR 504[rsp]
 	mov	rax, QWORD PTR [rcx]
 	call	[QWORD PTR 16[rax]]
-	test	ebx, ebx
-	js	.Lbit_dx11_78
+	test	ebp, ebp
+	js	.Lbit_dx11_81
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	mov	rax, QWORD PTR [rcx]
 	call	[QWORD PTR 296[rax]]
@@ -635,40 +672,40 @@ _bit_dx11_install:
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	mov	rax, QWORD PTR [rcx]
 	call	[QWORD PTR 304[rax]]
-	mov	rcx, QWORD PTR 520[rsp]
+	mov	rcx, QWORD PTR 512[rsp]
 	and	eax, 1
 	mov	edx, eax
 	mov	rax, QWORD PTR [rcx]
 	lea	rsi, "bit_dx11_private_m"[rip+56]
 	mov	QWORD PTR 56[rsp], rsi
 	mov	QWORD PTR 48[rsp], 0
-	lea	rsi, "bit_dx11_private_device_iid"[rip]
-	mov	QWORD PTR 40[rsp], rsi
+	lea	rdi, "bit_dx11_private_device_iid"[rip]
+	mov	QWORD PTR 40[rsp], rdi
 	mov	DWORD PTR 32[rsp], 7
 	mov	r9d, 1
 	lea	r8, 88[rsp]
 	call	[QWORD PTR 376[rax]]
-	mov	ebx, eax
-	mov	rcx, QWORD PTR 520[rsp]
+	mov	ebp, eax
+	mov	rcx, QWORD PTR 512[rsp]
 	test	rcx, rcx
-	je	.Lbit_dx11_77
-.Lbit_dx11_88:
+	je	.Lbit_dx11_80
+.Lbit_dx11_91:
 	mov	rax, QWORD PTR [rcx]
 	call	[QWORD PTR 16[rax]]
-.Lbit_dx11_77:
-	test	ebx, ebx
-	js	.Lbit_dx11_79
+.Lbit_dx11_80:
+	test	ebp, ebp
+	js	.Lbit_dx11_82
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	mov	rax, QWORD PTR [rcx]
-	lea	rdi, "bit_dx11_private_m"[rip+64]
-	mov	QWORD PTR 32[rsp], rdi
+	lea	rsi, "bit_dx11_private_m"[rip+64]
+	mov	QWORD PTR 32[rsp], rsi
 	mov	r9d, 0
 	mov	r8d, 1032
 	lea	rdx, "bit_dx11_private_vertex_shader"[rip]
 	call	[QWORD PTR 96[rax]]
-	mov	ebx, eax
+	mov	ebp, eax
 	test	eax, eax
-	js	.Lbit_dx11_79
+	js	.Lbit_dx11_82
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	mov	rax, QWORD PTR [rcx]
 	lea	rdi, "bit_dx11_private_m"[rip+72]
@@ -677,21 +714,21 @@ _bit_dx11_install:
 	mov	r8d, 1148
 	lea	rdx, "bit_dx11_private_pixel_shader"[rip]
 	call	[QWORD PTR 120[rax]]
-	mov	ebx, eax
+	mov	ebp, eax
 	pxor	xmm0, xmm0
 	movups	XMMWORD PTR 484[rsp], xmm0
 	mov	DWORD PTR 500[rsp], 0
 	mov	DWORD PTR 480[rsp], 48
 	mov	DWORD PTR 488[rsp], 4
 	test	eax, eax
-	js	.Lbit_dx11_80
+	js	.Lbit_dx11_83
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	lea	rdx, 480[rsp]
 	mov	rax, QWORD PTR [rcx]
 	lea	r9, "bit_dx11_private_m"[rip+80]
 	mov	r8d, 0
 	call	[QWORD PTR 24[rax]]
-	mov	ebx, eax
+	mov	ebp, eax
 	lea	rcx, 208[rsp]
 	mov	r8d, 264
 	mov	edx, 0
@@ -704,14 +741,14 @@ _bit_dx11_install:
 	mov	DWORD PTR 236[rsp], 6
 	mov	DWORD PTR 240[rsp], 1
 	mov	BYTE PTR 244[rsp], 15
-	test	ebx, ebx
-	js	.Lbit_dx11_81
+	test	ebp, ebp
+	js	.Lbit_dx11_84
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	lea	rdx, 208[rsp]
 	mov	rax, QWORD PTR [rcx]
 	lea	r8, "bit_dx11_private_m"[rip+88]
 	call	[QWORD PTR 160[rax]]
-	mov	ebx, eax
+	mov	ebp, eax
 	pxor	xmm0, xmm0
 	movaps	XMMWORD PTR 144[rsp], xmm0
 	mov	DWORD PTR 160[rsp], 0
@@ -725,13 +762,13 @@ _bit_dx11_install:
 	movdqu	xmm1, XMMWORD PTR 164[rsp]
 	movups	XMMWORD PTR 180[rsp], xmm1
 	test	eax, eax
-	js	.Lbit_dx11_82
+	js	.Lbit_dx11_85
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	lea	rdx, 144[rsp]
 	mov	rax, QWORD PTR [rcx]
 	lea	r8, "bit_dx11_private_m"[rip+96]
 	call	[QWORD PTR 168[rax]]
-	mov	ebx, eax
+	mov	ebp, eax
 	pxor	xmm0, xmm0
 	movups	XMMWORD PTR 104[rsp], xmm0
 	movups	XMMWORD PTR 120[rsp], xmm0
@@ -740,18 +777,18 @@ _bit_dx11_install:
 	mov	DWORD PTR 120[rsp], 1
 	mov	DWORD PTR 124[rsp], 1
 	test	eax, eax
-	js	.Lbit_dx11_83
+	js	.Lbit_dx11_86
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+40]
 	lea	rdx, 96[rsp]
 	mov	rax, QWORD PTR [rcx]
 	lea	r8, "bit_dx11_private_m"[rip+104]
 	call	[QWORD PTR 176[rax]]
-	mov	ebx, eax
+	mov	ebp, eax
 	test	eax, eax
-	js	.Lbit_dx11_83
+	js	.Lbit_dx11_86
 	movabs	rax, 9223372036854775807
 	cmp	QWORD PTR "bit_dx11_private_generation"[rip], rax
-	je	.Lbit_dx11_97
+	je	.Lbit_dx11_102
 	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]
 	mov	DWORD PTR "bit_dx11_private_m"[rip+112], eax
 	call	[QWORD PTR __imp_GetTickCount64[rip]]
@@ -763,11 +800,10 @@ _bit_dx11_install:
 	mov	rdx, QWORD PTR "bit_dx11_private_m"[rip+16]
 	lea	rax, "bit_dx11_private_present_hook"[rip]
 	mov	QWORD PTR 64[rdx], rax
-	mov	rsi, QWORD PTR 72[rsp]
 	mov	rax, r12
-	lock cmpxchg	QWORD PTR [rsi], rdx
+	lock cmpxchg	QWORD PTR [rbx], rdx
 	cmp	r12, rax
-	jne	.Lbit_dx11_98
+	jne	.Lbit_dx11_103
 	mov	rax, QWORD PTR "bit_dx11_private_m"[rip+120]
 	mov	rbx, QWORD PTR 536[rsp]
 	mov	rbp, QWORD PTR 544[rsp]
@@ -778,9 +814,9 @@ _bit_dx11_install:
 .Lbit_dx11_69:
 	lea	rsp, 584[rsp]
 	ret
-.Lbit_dx11_97:
+.Lbit_dx11_102:
 	call	"bit_dx11_private_dispose"
-.Lbit_dx11_86:
+.Lbit_dx11_89:
 	mov	rax, -2147024882
 	mov	rbx, QWORD PTR 536[rsp]
 	mov	rbp, QWORD PTR 544[rsp]
@@ -789,7 +825,7 @@ _bit_dx11_install:
 	mov	r14, QWORD PTR 568[rsp]
 	mov	r15, QWORD PTR 576[rsp]
 	jmp	.Lbit_dx11_69
-.Lbit_dx11_98:
+.Lbit_dx11_103:
 	call	"bit_dx11_private_dispose"
 	mov	rax, -2147467260
 	mov	rbx, QWORD PTR 536[rsp]
@@ -799,20 +835,20 @@ _bit_dx11_install:
 	mov	r14, QWORD PTR 568[rsp]
 	mov	r15, QWORD PTR 576[rsp]
 	jmp	.Lbit_dx11_69
-.Lbit_dx11_89:
+.Lbit_dx11_92:
 	mov	rax, -2147024713
 	jmp	.Lbit_dx11_69
-.Lbit_dx11_78:
-	mov	rcx, QWORD PTR 520[rsp]
+.Lbit_dx11_81:
+	mov	rcx, QWORD PTR 512[rsp]
 	test	rcx, rcx
-	jne	.Lbit_dx11_88
-.Lbit_dx11_79:
+	jne	.Lbit_dx11_91
+.Lbit_dx11_82:
 	pxor	xmm0, xmm0
 	movups	XMMWORD PTR 484[rsp], xmm0
 	mov	DWORD PTR 500[rsp], 0
 	mov	DWORD PTR 480[rsp], 48
 	mov	DWORD PTR 488[rsp], 4
-.Lbit_dx11_80:
+.Lbit_dx11_83:
 	lea	rcx, 208[rsp]
 	mov	r8d, 264
 	mov	edx, 0
@@ -825,7 +861,7 @@ _bit_dx11_install:
 	mov	DWORD PTR 236[rsp], 6
 	mov	DWORD PTR 240[rsp], 1
 	mov	BYTE PTR 244[rsp], 15
-.Lbit_dx11_81:
+.Lbit_dx11_84:
 	pxor	xmm0, xmm0
 	movaps	XMMWORD PTR 144[rsp], xmm0
 	mov	DWORD PTR 160[rsp], 0
@@ -838,7 +874,7 @@ _bit_dx11_install:
 	mov	DWORD PTR 176[rsp], 8
 	movdqu	xmm2, XMMWORD PTR 164[rsp]
 	movups	XMMWORD PTR 180[rsp], xmm2
-.Lbit_dx11_82:
+.Lbit_dx11_85:
 	pxor	xmm0, xmm0
 	movups	XMMWORD PTR 104[rsp], xmm0
 	movups	XMMWORD PTR 120[rsp], xmm0
@@ -846,9 +882,9 @@ _bit_dx11_install:
 	mov	DWORD PTR 100[rsp], 1
 	mov	DWORD PTR 120[rsp], 1
 	mov	DWORD PTR 124[rsp], 1
-.Lbit_dx11_83:
+.Lbit_dx11_86:
 	call	"bit_dx11_private_dispose"
-	movsxd	rax, ebx
+	movsxd	rax, ebp
 	mov	rbx, QWORD PTR 536[rsp]
 	mov	rbp, QWORD PTR 544[rsp]
 	mov	r12, QWORD PTR 552[rsp]
@@ -860,53 +896,53 @@ _bit_dx11_install:
 	.def	_bit_dx11_uninstall;	.scl	2;	.type	32;	.endef
 _bit_dx11_uninstall:
 	cmp	QWORD PTR "bit_dx11_private_m"[rip], 0
-	je	.Lbit_dx11_100
+	je	.Lbit_dx11_105
 	cmp	QWORD PTR "bit_dx11_private_m"[rip+120], rdi
-	jne	.Lbit_dx11_100
+	jne	.Lbit_dx11_105
 	push	rbx
 	sub	rsp, 32
 	mov	ebx, DWORD PTR "bit_dx11_private_m"[rip+112]
 	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]
 	cmp	ebx, eax
-	jne	.Lbit_dx11_105
+	jne	.Lbit_dx11_110
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+160], 0
-	jne	.Lbit_dx11_112
+	jne	.Lbit_dx11_117
 	mov	rdx, QWORD PTR "bit_dx11_private_m"[rip]
 	mov	rax, QWORD PTR "bit_dx11_private_m"[rip+16]
 	mov	rcx, QWORD PTR "bit_dx11_private_m"[rip+8]
 	lock cmpxchg	QWORD PTR [rdx], rcx
 	cmp	QWORD PTR "bit_dx11_private_m"[rip+16], rax
-	je	.Lbit_dx11_106
+	je	.Lbit_dx11_111
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
-	js	.Lbit_dx11_108
+	js	.Lbit_dx11_113
 	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147467260
-.Lbit_dx11_108:
+.Lbit_dx11_113:
 	mov	rax, -2147467260
-	jmp	.Lbit_dx11_99
-.Lbit_dx11_100:
+	jmp	.Lbit_dx11_104
+.Lbit_dx11_105:
 	mov	rax, -2147024890
 	ret
-.Lbit_dx11_112:
+.Lbit_dx11_117:
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
-	js	.Lbit_dx11_105
+	js	.Lbit_dx11_110
 	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147417842
-.Lbit_dx11_105:
+.Lbit_dx11_110:
 	mov	rax, -2147417842
-.Lbit_dx11_99:
+.Lbit_dx11_104:
 	add	rsp, 32
 	pop	rbx
 	ret
-.Lbit_dx11_106:
+.Lbit_dx11_111:
 	call	"bit_dx11_private_dispose"
 	mov	eax, 0
-	jmp	.Lbit_dx11_99
+	jmp	.Lbit_dx11_104
 	.globl	_bit_dx11_status
 	.def	_bit_dx11_status;	.scl	2;	.type	32;	.endef
 _bit_dx11_status:
 	cmp	QWORD PTR "bit_dx11_private_m"[rip], 0
-	je	.Lbit_dx11_114
+	je	.Lbit_dx11_119
 	cmp	QWORD PTR "bit_dx11_private_m"[rip+120], rdi
-	jne	.Lbit_dx11_114
+	jne	.Lbit_dx11_119
 	push	rbx
 	sub	rsp, 32
 	mov	ebx, DWORD PTR "bit_dx11_private_m"[rip+112]
@@ -918,7 +954,7 @@ _bit_dx11_status:
 	add	rsp, 32
 	pop	rbx
 	ret
-.Lbit_dx11_114:
+.Lbit_dx11_119:
 	mov	rax, -2147024890
 	ret
 	.globl	_bit_dx11_round
@@ -940,32 +976,32 @@ _bit_dx11_round:
 	mov	ebx, DWORD PTR "bit_dx11_private_m"[rip+112]
 	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]
 	cmp	ebx, eax
-	jne	.Lbit_dx11_125
+	jne	.Lbit_dx11_130
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+160], 0
-	je	.Lbit_dx11_137
+	je	.Lbit_dx11_142
 	cmp	r15, 32768
-	ja	.Lbit_dx11_126
+	ja	.Lbit_dx11_131
 	cmp	r14, 32768
-	ja	.Lbit_dx11_126
+	ja	.Lbit_dx11_131
 	mov	rax, rbp
 	add	rax, 10000000
 	cmp	rax, 20000000
-	ja	.Lbit_dx11_126
+	ja	.Lbit_dx11_131
 	mov	rax, r12
 	add	rax, 10000000
 	cmp	rax, 20000000
-	ja	.Lbit_dx11_126
+	ja	.Lbit_dx11_131
 	cmp	r13, 16384
-	ja	.Lbit_dx11_126
+	ja	.Lbit_dx11_131
 	mov	rax, QWORD PTR 72[rsp]
 	shr	rax, 32
-	jne	.Lbit_dx11_126
+	jne	.Lbit_dx11_131
 	test	r15, r15
-	je	.Lbit_dx11_135
+	je	.Lbit_dx11_140
 	test	r14, r14
-	je	.Lbit_dx11_135
+	je	.Lbit_dx11_140
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+156], 4095
-	ja	.Lbit_dx11_138
+	ja	.Lbit_dx11_143
 	mov	rbx, r14
 	shr	rbx, 63
 	add	rbx, r14
@@ -1032,23 +1068,23 @@ _bit_dx11_round:
 	mov	edx, 6
 	call	[QWORD PTR 104[rax]]
 	add	DWORD PTR "bit_dx11_private_m"[rip+156], 1
-.Lbit_dx11_135:
+.Lbit_dx11_140:
 	mov	eax, 0
-	jmp	.Lbit_dx11_121
-.Lbit_dx11_137:
+	jmp	.Lbit_dx11_126
+.Lbit_dx11_142:
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
-	js	.Lbit_dx11_125
+	js	.Lbit_dx11_130
 	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147417842
-.Lbit_dx11_125:
+.Lbit_dx11_130:
 	mov	rax, -2147417842
-	jmp	.Lbit_dx11_121
-.Lbit_dx11_126:
+	jmp	.Lbit_dx11_126
+.Lbit_dx11_131:
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
-	js	.Lbit_dx11_129
+	js	.Lbit_dx11_134
 	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147024809
-.Lbit_dx11_129:
+.Lbit_dx11_134:
 	mov	rax, -2147024809
-.Lbit_dx11_121:
+.Lbit_dx11_126:
 	add	rsp, 136
 	pop	rbx
 	pop	rbp
@@ -1057,13 +1093,13 @@ _bit_dx11_round:
 	pop	r14
 	pop	r15
 	ret
-.Lbit_dx11_138:
+.Lbit_dx11_143:
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
-	js	.Lbit_dx11_134
+	js	.Lbit_dx11_139
 	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147024785
-.Lbit_dx11_134:
+.Lbit_dx11_139:
 	mov	rax, -2147024785
-	jmp	.Lbit_dx11_121
+	jmp	.Lbit_dx11_126
 	.globl	_bit_dx11_clip
 	.def	_bit_dx11_clip;	.scl	2;	.type	32;	.endef
 _bit_dx11_clip:
@@ -1080,19 +1116,19 @@ _bit_dx11_clip:
 	mov	r12d, DWORD PTR "bit_dx11_private_m"[rip+112]
 	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]
 	cmp	r12d, eax
-	jne	.Lbit_dx11_143
+	jne	.Lbit_dx11_148
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+160], 0
-	je	.Lbit_dx11_150
+	je	.Lbit_dx11_155
 	lea	rax, 10000000[rbx]
 	cmp	rax, 20000000
-	ja	.Lbit_dx11_144
+	ja	.Lbit_dx11_149
 	lea	rax, 10000000[rbp]
 	cmp	rax, 20000000
-	ja	.Lbit_dx11_144
+	ja	.Lbit_dx11_149
 	cmp	r14, 32768
-	ja	.Lbit_dx11_144
+	ja	.Lbit_dx11_149
 	cmp	r15, 32768
-	ja	.Lbit_dx11_144
+	ja	.Lbit_dx11_149
 	mov	esi, DWORD PTR "bit_dx11_private_m"[rip+148]
 	test	rbx, rbx
 	mov	edx, 0
@@ -1125,21 +1161,21 @@ _bit_dx11_clip:
 	mov	edx, 1
 	call	[QWORD PTR 360[rax]]
 	mov	eax, 0
-	jmp	.Lbit_dx11_139
-.Lbit_dx11_150:
-	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
-	js	.Lbit_dx11_143
-	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147417842
-.Lbit_dx11_143:
-	mov	rax, -2147417842
-	jmp	.Lbit_dx11_139
-.Lbit_dx11_144:
+	jmp	.Lbit_dx11_144
+.Lbit_dx11_155:
 	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
 	js	.Lbit_dx11_148
-	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147024809
+	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147417842
 .Lbit_dx11_148:
+	mov	rax, -2147417842
+	jmp	.Lbit_dx11_144
+.Lbit_dx11_149:
+	cmp	DWORD PTR "bit_dx11_private_m"[rip+144], 0
+	js	.Lbit_dx11_153
+	mov	DWORD PTR "bit_dx11_private_m"[rip+144], -2147024809
+.Lbit_dx11_153:
 	mov	rax, -2147024809
-.Lbit_dx11_139:
+.Lbit_dx11_144:
 	add	rsp, 48
 	pop	rbx
 	pop	rbp
@@ -1176,6 +1212,12 @@ _bit_dx11_clip:
 	.word	3394
 	.word	18550
 	.ascii "\230:\12U\317\346\364\252"
+	.align 16
+"bit_dx11_private_swap_iid":
+	.long	822949536
+	.word	-11545
+	.word	19466
+	.ascii "\252\4j\235#\270\210j"
 	.align 16
 "bit_dx11_private_texture_iid":
 	.long	1863690994

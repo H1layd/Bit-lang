@@ -12,7 +12,7 @@ def run(cmd,**kw):
  return r.stdout
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--compiler',type=Path,default=ROOT/'bitc');p.add_argument('--packages',type=Path,required=True);p.add_argument('--revision');p.add_argument('--host');p.add_argument('--hardware',action='store_true');p.add_argument('--artifacts',type=Path,default=ROOT/'build/dx11-validation');a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--compiler',type=Path,default=ROOT/'bitc');p.add_argument('--packages',type=Path,required=True);p.add_argument('--revision');p.add_argument('--host');p.add_argument('--hardware',action='store_true');p.add_argument('--stress',action='store_true');p.add_argument('--flip',action='store_true');p.add_argument('--rgba',action='store_true');p.add_argument('--artifacts',type=Path,default=ROOT/'build/dx11-validation');a=p.parse_args()
  compiler=a.compiler.resolve();origin=a.packages.resolve();a.artifacts=a.artifacts.resolve();a.artifacts.mkdir(parents=True,exist_ok=True)
  with tempfile.TemporaryDirectory(prefix='bit dx11 offline ') as folder:
   work=Path(folder);index=work/'index';index.mkdir();project=work/'project';project.mkdir()
@@ -31,9 +31,9 @@ def main():
   for path in (origin/'packages/dx11').rglob('*'):
    if path.is_file():assert (installed/path.relative_to(origin/'packages/dx11')).read_bytes()==path.read_bytes()
   locked=(project/'bit.lock').read_bytes()
-  source=project/'overlay.bit';source.write_text((installed/'examples/overlay.bit').read_text().replace('use "../lib.bit" as dx11;','use dx11;'))
+  source=project/'overlay.bit';source.write_text((installed/'tests/edge_cases.bit').read_text().replace('use "../lib.bit" as dx11;','use dx11;') if a.stress else (installed/'examples/overlay.bit').read_text().replace('use "../lib.bit" as dx11;','use dx11;'))
   dll=a.artifacts/'overlay.dll';empty=work/'no helper tools';empty.mkdir()
-  flags=sum((['--export',x] for x in EXPORTS),[]);cmd=[compiler,'build',source,'--dll',*flags,'-o',dll]
+  flags=sum((['--export',x] for x in EXPORTS+(['scenario','observation','drop'] if a.stress else [])),[]);cmd=[compiler,'build',source,'--dll',*flags,'-o',dll]
   build_env=dict(env,PATH=str(empty),BIT_LINKER='own');run(cmd,cwd=project,env=build_env);data=dll.read_bytes();run(cmd,cwd=project,env=build_env);assert dll.read_bytes()==data
   assert (project/'bit.lock').read_bytes()==locked
   for osname in ['macos','linux','windows']:
@@ -48,13 +48,14 @@ def main():
   print('offline dx11: installed files, deterministic DLL with empty PATH, target guards and unused imports passed',flush=True)
   if not a.host:return
   host_binary=work/'host.exe'
-  run(['x86_64-w64-mingw32-gcc','-O1','-static',ROOT/'tests/windows/dx11/host.c','-o',host_binary,'-ld3d11','-luser32','-lgdi32'])
+  run(['x86_64-w64-mingw32-gcc','-O1','-static',*(['-DBIT_DX11_STRESS=1'] if a.stress else []),ROOT/'tests/windows/dx11/host.c','-o',host_binary,'-ld3d11','-luser32','-lgdi32'])
   opts=['-o','BatchMode=yes','-o','ConnectTimeout=10'];remote='bit-dx11-'+uuid.uuid4().hex[:12];task='BitDX11-'+remote[9:]
   run(['ssh',*opts,a.host,'mkdir '+remote])
   try:
    run(['scp','-q',*opts,dll,host_binary,ROOT/'tests/windows/dx11/interactive.py',ROOT/'tests/windows/dx11/start.ps1',a.host+':'+remote+'/'])
-   if a.hardware:
-    marker=work/'hardware.flag';marker.write_text('hardware');run(['scp','-q',*opts,marker,a.host+':'+remote+'/'])
+   for enabled,name in [(a.hardware,'hardware'),(a.flip,'flip'),(a.rgba,'rgba')]:
+    if enabled:
+     marker=work/(name+'.flag');marker.write_text(name);run(['scp','-q',*opts,marker,a.host+':'+remote+'/'])
    run(['ssh',*opts,a.host,f'powershell -NoProfile -ExecutionPolicy Bypass -File {remote}\\start.ps1 -TaskName {task}'])
    deadline=time.monotonic()+120
    while time.monotonic()<deadline:
@@ -62,8 +63,9 @@ def main():
     if status=='True':break
     time.sleep(1)
    else:raise TimeoutError('DX11 desktop test')
-   run(['scp','-q',*opts,a.host+':'+remote+'/result.json',a.host+':'+remote+'/host.log',a.host+':'+remote+'/overlay.png',a.artifacts])
+   run(['scp','-q',*opts,a.host+':'+remote+'/result.json',a.host+':'+remote+'/host.log',a.artifacts])
    result=json.loads((a.artifacts/'result.json').read_text());assert result['ok'],result
+   run(['scp','-q',*opts,a.host+':'+remote+'/overlay.png',a.artifacts])
    print(json.dumps(result),flush=True)
   finally:
    subprocess.run(['scp','-q',*opts,a.host+':'+remote+'/result.json',a.host+':'+remote+'/host.log',a.artifacts],capture_output=True,timeout=30)

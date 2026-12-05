@@ -2,6 +2,17 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 0.1.6 — 2026-12-05
+
+- Validate the canonical IDXGISwapChain interface before calling swap-chain
+  methods. A device pointer previously caused an access violation; it now returns
+  E_NOINTERFACE without installing a hook.
+- Expand DX11 regressions for boundary arguments, error latching, tokens, resource
+  bindings/predication, RGBA/BGRA and sequential/flip-discard presentation.
+- Preserve the original test failure when a crash prevents screenshot creation.
+- The separate nibble dx11 0.1.1 fixes circle error latching and valid offscreen
+  circle handling. See [the audit report](docs/dx11-audit.md).
+
 ## 0.1.5 — 2026-12-05
 
 - Add the opt-in native DX11 DLL bridge for the separate nibble `dx11` package:

@@ -38,22 +38,26 @@ def capture(h):
   scan=b''.join(b'\0'+bytes(v for x in range(width) for v in rgb(x,y)) for y in range(height))
   png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(scan))+chunk(b'IEND',b'')
   (root/'overlay.png').write_bytes(png)
-  assert all(abs(a-b)<=3 for a,b in zip(rgb(40,120),[255,178,112])),rgb(40,120)
+  for x,y,wanted in [(5,5,[16,24,32]),(40,40,[106,176,146]),(40,120,[255,178,112]),(20,100,[16,24,32]),(240,60,[128,191,255]),(210,30,[16,24,32]),(310,30,[255,178,112]),(330,30,[16,24,32])]:
+   assert all(abs(a-b)<=3 for a,b in zip(rgb(x,y),wanted)),(x,y,rgb(x,y),wanted)
   return dict(width=width,height=height,orange=rgb(40,120))
  finally:
   g.SelectObject(mem,old);g.DeleteObject(bmp);g.DeleteDC(mem);u.ReleaseDC(h,dc)
 
 g.BitBlt.argtypes=[w.HDC,c.c_int,c.c_int,c.c_int,c.c_int,w.HDC,c.c_int,c.c_int,w.DWORD];g.BitBlt.restype=w.BOOL
+u.GetWindowRect.argtypes=[w.HWND,c.POINTER(w.RECT)];u.GetWindowRect.restype=w.BOOL
+u.ShowWindow.argtypes=[w.HWND,c.c_int];u.ShowWindow.restype=w.BOOL
+u.IsIconic.argtypes=[w.HWND];u.IsIconic.restype=w.BOOL
 u.SetWindowPos.argtypes=[w.HWND,w.HWND,c.c_int,c.c_int,c.c_int,c.c_int,w.UINT];u.SetWindowPos.restype=w.BOOL
 u.SetProcessDpiAwarenessContext.argtypes=[c.c_void_p];u.SetProcessDpiAwarenessContext(c.c_void_p(-4))
 p=None
 try:
  for name in ['ready.flag','resized.flag']: (root/name).unlink(missing_ok=True)
  with (root/'host.log').open('w') as log:
-  p=subprocess.Popen([str(root/'host.exe'),'overlay.dll']+(['hardware'] if (root/'hardware.flag').exists() else []),cwd=root,stdout=log,stderr=log)
+  p=subprocess.Popen([str(root/'host.exe'),'overlay.dll']+(['hardware'] if (root/'hardware.flag').exists() else [])+(['--flip'] if (root/'flip.flag').exists() else [])+(['--rgba'] if (root/'rgba.flag').exists() else []),cwd=root,stdout=log,stderr=log)
   def wait_file(name):
    for _ in range(600):
-    if p.poll() is not None: raise RuntimeError((root/'host.log').read_text())
+    if p.poll() is not None: raise RuntimeError(f'host exited 0x{p.returncode&0xffffffff:08x}\n'+(root/'host.log').read_text())
     if (root/name).exists():return
     time.sleep(.05)
    raise TimeoutError(name)
@@ -68,6 +72,8 @@ try:
   u.EnumWindows(visit,0);assert found
   h=found[0];assert u.SetWindowPos(h,w.HWND(-1),40,40,0,0,0x0001|0x0040)
   time.sleep(.3);image=capture(h)
+  u.ShowWindow(h,6);time.sleep(.15);assert u.IsIconic(h)
+  u.ShowWindow(h,9);time.sleep(.2);assert not u.IsIconic(h);capture(h)
   r=w.RECT();u.GetClientRect(h,c.byref(r));outer=w.RECT();u.GetWindowRect(h,c.byref(outer))
   assert u.SetWindowPos(h,w.HWND(-1),40,40,800+outer.right-outer.left-r.right,480+outer.bottom-outer.top-r.bottom,0x0040)
   wait_file('resized.flag');time.sleep(.2);resized=capture(h)
