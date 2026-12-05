@@ -1,0 +1,30 @@
+fn check(bool ok) { if not ok { do(term >> fail("random bytes regression")); } }
+fn rejected(num n) {
+    bool caught=false;
+    recover { bytes b=random >> bytes(n);do(b >> free); }
+    else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));
+}
+host {
+    do(random >> seed("random isolation"));num first=random >> get(0,1000000);
+    bytes a=random >> bytes(32), b=random >> bytes(32);
+    num second=random >> get(0,1000000);
+    do(random >> seed("random isolation"));do(check(first==random >> get(0,1000000)));do(check(second==random >> get(0,1000000)));
+    do(check(a >> sz==32 and b >> sz==32));bool different=false;
+    for i in 0:31 { if (a >> get(i,0))!=(b >> get(i,0)) {do(different >> ch(true));} }
+    do(check(different));bytes alias=a;do(a >> free);do(b >> free);
+    bool caught=false;recover {do(alias >> free);}else{do(caught >> ch((term >> error_code)==1));}do(check(caught));
+    bytes empty=random >> bytes(0);do(check(empty >> sz==0));do(empty >> free);
+    bytes maximum=random >> bytes(1048576);do(check(maximum >> sz==1048576));do(maximum >> free);
+    do(rejected(-1));do(rejected(1048577));do(rejected(9223372036854775807));
+    for i in 1:1000 {
+        bytes token=random >> bytes(16);do(token >> free);
+        bytes ordinary=mem >> take(16);do(ordinary >> write(0,i));do(check(ordinary >> read(0)==i));do(ordinary >> free);
+    }
+    thread worker {
+        bytes value=random >> bytes(256);do(check(value >> sz==256));do(value >> free);
+        bool failed=false;recover{do(value >> free);}else{do(failed >> ch((term >> error_code)==1));}do(check(failed));
+    }
+    do(worker >> wait);
+    print("secure random bytes passed");
+}

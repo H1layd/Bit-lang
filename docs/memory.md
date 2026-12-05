@@ -176,3 +176,20 @@ results and OS memory observations; they do not prove all possible programs leak
 See tools/test_string_refs.py, test_mas_lifetime.py, test_map_lifetime.py and
 test_record_lifetime.py. Historical figures live in [the archive](memory-history.md),
 not in the current API contract.
+
+
+### Cryptographic random bytes (unreleased)
+
+`bytes token = random >> bytes(n);` returns an explicitly freed buffer of 0..1048576
+bytes from the OS CSPRNG. It does not consume/change random >> get or seed.
+macOS/Linux use getentropy in bounded chunks; Windows uses BCryptGenRandom.
+No external program runs. Codes: 1 invalid argument/repeated free, 2 entropy
+failure, 3 allocation/tracking failure. Use recover and free after the last use.
+
+The optional system bridge tracks its new buffers in a process-wide locked hash
+table. Repeated free is diagnosed without dereferencing a freed header, before
+that address is reused by another bytes allocation. All aliases/addresses become
+invalid at free; stale aliases after address reuse still have undefined behavior.
+Ordinary pre-existing bytes methods retain their original lifetime contract.
+The small address-tracking cache has process lifetime and reuses entries when
+allocator addresses repeat; it does not retain freed data or headers.

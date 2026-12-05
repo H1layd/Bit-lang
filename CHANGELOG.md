@@ -2,6 +2,14 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## Unreleased — system primitives
+
+- Add random >> bytes(n), OS cryptographic entropy independent of the seeded PRNG.
+- Validate size 0..1048576, preserve manual bytes ownership and diagnose repeated
+  frees of new buffers before allocator address reuse, with locked bookkeeping.
+- Add four-target regressions for entropy buffers, bounds, seeds, reuse and threads.
+- Keep release/version metadata unchanged; work is isolated in a separate checkout.
+
 ## 0.1.9 — 2026-12-05
 
 - Add an optional native macOS window/font backend for arm64 and x86-64:

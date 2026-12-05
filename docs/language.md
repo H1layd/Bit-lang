@@ -1594,3 +1594,24 @@ A Windows-only font name is not silently mapped to a different Mac font.
 `ui_font_height`, `ui_text_width`, `ui_draw_text` work on both systems; Linux uses
 pixel fonts in the package and reports a recoverable error for native font calls.
 See [macOS UI validation](ui-macos.md).
+
+
+### Cryptographic random bytes (unreleased)
+
+`bytes token = random >> bytes(n);` returns an explicitly freed buffer of 0..1048576
+bytes from the OS CSPRNG. It does not consume/change random >> get or seed.
+macOS/Linux use getentropy in bounded chunks; Windows uses BCryptGenRandom.
+No external program runs. Codes: 1 invalid argument/repeated free, 2 entropy
+failure, 3 allocation/tracking failure. Use recover and free after the last use.
+
+The optional system bridge tracks its new buffers in a process-wide locked hash
+table. Repeated free is diagnosed without dereferencing a freed header, before
+that address is reused by another bytes allocation. All aliases/addresses become
+invalid at free; stale aliases after address reuse still have undefined behavior.
+Ordinary pre-existing bytes methods retain their original lifetime contract.
+The small address-tracking cache has process lifetime and reuses entries when
+allocator addresses repeat; it does not retain freed data or headers.
+
+Random-byte stage: all four native targets passed the new regression. Three-run
+self-build medians: 17.884 → 17.997 s; mem >> used 551911424 → 553877504 bytes
+(+1.875 MiB). Full existing suites are scheduled again after integration.
