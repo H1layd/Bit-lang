@@ -19,6 +19,7 @@ def run(command, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, default=ROOT / 'bitc')
+    parser.add_argument('--text-input', action='store_true')
     parser.add_argument('--host', help='Windows SSH alias; needs an active logged-in desktop and Python')
     parser.add_argument('--artifacts', type=Path, default=ROOT / 'build/window-artifacts')
     args = parser.parse_args()
@@ -33,7 +34,7 @@ def main():
                 result = subprocess.run([str(compiler), 'asm', str(fixture), *flags], capture_output=True, text=True, timeout=60)
                 assert result.returncode == 1 and 'only on Windows' in result.stderr + result.stdout, result
         print('macOS arm64/x86-64 and Linux: window construction and methods rejected', flush=True)
-        run([compiler, 'build', FIXTURES / 'window_probe.bit', '--os', 'windows', '-o', work / 'probe.exe'])
+        run([compiler, 'build', FIXTURES / ('window_text_probe.bit' if args.text_input else 'window_probe.bit'), '--os', 'windows', '-o', work / 'probe.exe'])
         if not args.host:
             print('Windows probe built; live desktop test requires --host', flush=True)
             return
@@ -43,6 +44,8 @@ def main():
         run(['ssh', *opts, args.host, f'mkdir {remote}'])
         try:
             run(['scp', '-q', *opts, work / 'probe.exe', FIXTURES / 'interactive.py', FIXTURES / 'start.ps1', f'{args.host}:{remote}/'])
+            if args.text_input:
+                marker=work/'text.flag';marker.write_text('text');run(['scp','-q',*opts,marker,f'{args.host}:{remote}/'])
             run(['ssh', *opts, args.host, f'powershell -NoProfile -ExecutionPolicy Bypass -File {remote}\\start.ps1 -TaskName {task}'])
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline:

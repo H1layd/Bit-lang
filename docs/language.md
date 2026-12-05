@@ -1399,6 +1399,36 @@ It checks image orientation/colors, events, resize, creator checks, stale tokens
 and 100 open/close cycles; GDI/USER counts must return to the warmed baseline.
 Private bytes are reported as a diagnostic, not used as proof of leak freedom.
 
+### Typed text (0.1.8)
+
+`f >> text` is the UTF-8 text committed since the previous poll of this window,
+not a translation of virtual-key numbers. WM_CHAR therefore follows the active
+layout, Shift and AltGr. `f >> text_overflow` reports that the per-window queue
+exceeded 256 Unicode scalar values: keep the oldest input and drop the excess.
+Both fields reset after that window is polled; strings retained from an older
+frame remain valid after later polls and closing the window.
+
+Enter becomes `\n`, Tab stays `\t`; Backspace, arrows and other control actions
+use the key methods. Other C0/C1 controls and DEL are excluded. UTF-16 surrogate
+pairs become a single scalar, including pairs split across polls. Unpaired lows,
+an interrupted high and invalid WM_UNICHAR scalars become U+FFFD. A pending high
+surrogate waits for its low; on loss of focus it becomes U+FFFD. WM_CHAR repeat
+counts are respected within the queue limit. WM_UNICHAR capability probes add
+nothing. There is no IME composition/preedit API.
+
+```bit
+WindowFrame f = w >> poll;
+string typed = f >> text;
+if f >> text_overflow { print("Input queue overflow"); }
+```
+
+`ui_text_width(text, family, size)` measures native Windows text in client pixels
+with the same font rules as `ui_draw_text`. This is a layout primitive for packages;
+on macOS/Linux it fails through `recover`, like native font drawing. The pixel
+font in nibble ui has its own portable measurement implementation.
+See [input tests and current limits](window-text-input.md).
+
+
 ### proc: other processes
 
 Find, start, wait for and stop processes — on macOS, Linux and Windows. On Linux and Windows `proc`

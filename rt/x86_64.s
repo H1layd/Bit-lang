@@ -4,6 +4,9 @@
 // ─────────── среда выполнения bit (x86_64) ───────────
 // аргументы: rdi, rsi, rdx, rcx, r8, r9; результат: rax
 .p2align 4
+_bit_ui_text_width:
+    mov rsi, rcx
+    jmp Lrt_no_system_font
 _bit_ui_font_height:
     mov rsi, rdx
     jmp Lrt_no_system_font

@@ -1,0 +1,105 @@
+window shared;
+bytes dummy = mem >> take(4);
+num wrong_thread = 0;
+fn check(bool value) { if not value { do(term >> fail("window regression failed")); } }
+fn signal(string name, string text) { file f = name; do(f >> write(text)); }
+fn wait_for(string name) { file f = name; while not (f >> exists) { do(term >> wait(10)); } }
+fn draw(window w, WindowFrame frame) {
+    num width = frame >> width, height = frame >> height;
+    bytes pixels = mem >> take(width * height * 4);
+    for y in 0:height - 1 {
+        for x in 0:width - 1 {
+            num color = 0xFF202830;
+            if x >= 20 and x < 220 and y >= 20 and y < 120 { do(color >> ch(0xFFFF4040)); }
+            if x >= 20 and x < 220 and y >= 180 and y < 260 { do(color >> ch(0xFF4080FF)); }
+            do(pixels >> write((y * width + x) * 4, color, "u32", "little"));
+        }
+    }
+    recover { do(w >> present(pixels)); } else { }
+    do(pixels >> free);
+}
+fn cycle() {
+    window w = ui_window("Bit cycle", 64, 64);
+    WindowFrame f = w >> poll;
+    do(draw(w, f));
+    do(w >> close); do(w >> close);
+    do(check(not (w >> alive)));
+}
+fn captured_text(window w) { WindowFrame frame=w >> poll;return frame >> text; }
+fn text_phase() {
+    window a=ui_window("Bit text A",160,100), b=ui_window("Bit text B",160,100);
+    WindowFrame initial_a=a >> poll;WindowFrame initial_b=b >> poll;
+    do(check(initial_a >> text == "" and not (initial_a >> text_overflow)));
+    do(signal("text-ready.flag","ready"));
+    do(wait_for("text-go0.flag"));
+    string retained=captured_text(a);WindowFrame other=b >> poll;
+    do(check(retained == "Az09 Жё\n\t" and retained >> sz == 9));
+    do(check(retained >> get(5) == "Ж" and retained >> contains("Жё")));
+    do(check(other >> text == "Я"));do(signal("text-step0.flag","ok"));
+    do(wait_for("text-go1.flag"));WindowFrame overflow=a >> poll;
+    do(check(overflow >> text >> sz == 256 and overflow >> text_overflow));
+    do(check((overflow >> text >> bytes) >> sz == 512));
+    WindowFrame cleared=a >> poll;do(check(cleared >> text == "" and not (cleared >> text_overflow)));
+    WindowFrame isolated=b >> poll;do(check(isolated >> text == "" and not (isolated >> text_overflow)));
+    do(check(retained == "Az09 Жё\n\t"));do(signal("text-step1.flag","ok"));
+    do(wait_for("text-go2.flag"));WindowFrame pairs=a >> poll;
+    do(check(pairs >> text == "🙂��Q𐐷" and pairs >> text >> sz == 5));do(signal("text-step2.flag","ok"));
+    do(wait_for("text-go3.flag"));WindowFrame high=a >> poll;do(check(high >> text == ""));do(signal("text-step3.flag","ok"));
+    do(wait_for("text-go4.flag"));WindowFrame low=a >> poll;do(check(low >> text == "😀" and low >> text >> sz == 1));do(signal("text-step4.flag","ok"));
+    do(wait_for("text-go5.flag"));WindowFrame unicode=a >> poll;do(check(unicode >> text == "�\n\n"));do(signal("text-step5.flag","ok"));
+    do(wait_for("text-go6.flag"));WindowFrame repeats=a >> poll;do(check(repeats >> text == "😀😀"));
+    do(a >> close);do(b >> close);do(check(retained == "Az09 Жё\n\t"));do(signal("text-step6.flag","ok"));
+}
+host {
+    do(shared >> ch(ui_window("Bit events", 400, 300)));
+    WindowFrame initial = shared >> poll;
+    do(text_phase());
+    thread other {
+        recover { WindowFrame f = shared >> poll; }
+        else { do(check((term >> error) == "window operation must run on its creator thread")); do(wrong_thread >> ch(wrong_thread + 1)); }
+        recover { do(shared >> present(dummy)); }
+        else { do(check((term >> error) == "window operation must run on its creator thread")); do(wrong_thread >> ch(wrong_thread + 1)); }
+        recover { do(shared >> close); }
+        else { do(check((term >> error) == "window operation must run on its creator thread")); do(wrong_thread >> ch(wrong_thread + 1)); }
+    }
+    do(other >> wait);
+    do(check(wrong_thread == 3 and shared >> alive));
+    bool mismatch = false;
+    recover { do(shared >> present(dummy)); }
+    else { do(mismatch >> ch((term >> error) == "frame buffer size must equal width*height*4")); }
+    do(check(mismatch));
+    bool bad_key = false;
+    recover { print(shared >> key(256)); }
+    else { do(bad_key >> ch((term >> error) == "key code must be in 0..255")); }
+    do(check(bad_key));
+    do(dummy >> free);
+    do(signal("ready.flag", "ready"));
+    while shared >> alive {
+        WindowFrame f = shared >> poll;
+        if f >> left_pressed { do(signal("mouse-down.flag", "{f >> mouse_x},{f >> mouse_y}")); }
+        if f >> left_released { do(signal("mouse-up.flag", "ok")); }
+        if shared >> key_pressed(65) { do(signal("key-down.flag", "{shared >> key(65)}")); }
+        if shared >> key_released(65) { do(signal("key-up.flag", "{shared >> key(65)}")); }
+        if f >> resized { do(signal("size.flag", "{f >> width},{f >> height}")); }
+        if f >> close_requested {
+            do(check(shared >> alive));
+            do(signal("close-request.flag", "alive"));
+            do(shared >> close); break;
+        }
+        do(draw(shared, f));
+        do(term >> wait(10));
+    }
+    window stale = shared;
+    window fresh = ui_window("Bit reuse", 64, 64);
+    do(check(not (stale >> alive)));
+    do(stale >> close);
+    do(check(fresh >> alive));
+    do(fresh >> close);
+    do(cycle());
+    do(signal("baseline.flag", "ready"));
+    do(wait_for("go.flag"));
+    for i in 1:100 { do(cycle()); }
+    do(signal("done.flag", "100"));
+    do(wait_for("finish.flag"));
+    print("window events, owner checks, stale tokens and 100 cycles passed");
+}

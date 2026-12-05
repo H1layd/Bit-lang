@@ -1,7 +1,7 @@
 # bit
 
 
-Version **0.1.7**, early preview: [changelog](CHANGELOG.md).
+Version **0.1.8**, early preview: [changelog](CHANGELOG.md).
 **English** · [Русский](README.ru.md)
 
 **bit** is a statically typed systems language for direct, readable control over a
@@ -113,7 +113,7 @@ cd Bit-lang
 Native seeds build the next generation; bootstrap checks identical bytes after
 two self-builds. Windows uses `./bootstrap.ps1` and its PE seed. Python, C
 compilers and external assemblers/linkers are not needed for normal builds;
-some developer generators/tests use them. `bitc --version` prints `bitc 0.1.7`;
+some developer generators/tests use them. `bitc --version` prints `bitc 0.1.8`;
 `--version --verbose` includes the source commit or `dev`.
 
 

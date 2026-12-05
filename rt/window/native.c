@@ -17,6 +17,7 @@ extern void bit_die(const char *, I) EXPORT(bit_die) BITABI __attribute__((noret
 extern void bit_lock(void) EXPORT(bit_lock) BITABI;
 extern void bit_unlock(void) EXPORT(bit_unlock) BITABI;
 extern void *bit_mas_register(void *, U) EXPORT(bit_mas_register) BITABI;
+extern char *bit_str_adopt(char *) __asm__("_bit_str_adopt") BITABI;
 
 typedef struct {
     __typeof__(&GetClientRect) GetClientRect;
@@ -158,6 +159,7 @@ typedef struct {
     unsigned char down[256], pressed[256], released[256];
     unsigned char key_down[256], key_pressed[256], key_released[256];
     unsigned char mouse[3], mouse_pressed[3], mouse_released[3];
+    char typed[1025]; unsigned typed_bytes, typed_count; unsigned short high_surrogate; unsigned high_repeat; int typed_overflow;
     unsigned char *pixels;
     size_t pixel_size;
     int pixel_width, pixel_height;
@@ -166,7 +168,7 @@ typedef struct { Window *window; uint32_t generation; } Slot;
 static Slot *slots;
 static size_t slot_count;
 static const wchar_t class_name[] = L"bit.native.window.v1";
-static const U frame_kind[] = {17, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+static const U frame_kind[20] = {19, [18]=1};
 typedef struct { unsigned char *data; U length; } Bytes;
 
 /* Native font rendering uses a clipped grayscale mask, not a copy of the
@@ -209,6 +211,20 @@ I BITABI bit_ui_font_height(const char *family,I size,I line) {
     int ok=GetTextMetricsW(f.dc,&metrics);font_done(&f);
     if (!ok) bit_die("cannot measure font",line);
     return metrics.tmHeight;
+}
+I bit_ui_text_width(const char *,const char *,I,I) __asm__("_bit_ui_text_width") BITABI;
+I BITABI bit_ui_text_width(const char *text,const char *family,I size,I line){
+    InitOnceExecuteOnce(&api_once,initialize_api,0,0);
+    if(!api_ready)bit_die("Windows font APIs are unavailable",line);
+    size_t length=strlen(text);if(length>1048576)bit_die("text exceeds one MiB of UTF-8",line);
+    FontContext f;if(!font_open(&f,family,size))bit_die("font family or size is invalid",line);
+    if(!length){font_done(&f);return 0;}
+    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,(int)length,0,0);
+    if(!count){font_done(&f);bit_die("text must be valid UTF-8",line);}
+    wchar_t *wide=malloc(((size_t)count+1)*sizeof(*wide));if(!wide){font_done(&f);bit_die("cannot allocate text",line);}
+    if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,(int)length,wide,count)){free(wide);font_done(&f);bit_die("text must be valid UTF-8",line);}
+    wide[count]=0;RECT extent={0};int ok=DrawTextW(f.dc,wide,count,&extent,DT_LEFT|DT_TOP|DT_NOPREFIX|DT_EXPANDTABS|DT_CALCRECT);
+    free(wide);font_done(&f);if(!ok)bit_die("cannot measure text",line);return extent.right;
 }
 void BITABI bit_ui_text(Bytes *pixels,TextGeometry *g,const char *text,const char *family,I size,I line) {
     InitOnceExecuteOnce(&api_once,initialize_api,0,0);
@@ -297,6 +313,32 @@ static void mouse(Window *w, int button, int down) {
     if (!down && w->mouse[button]) w->mouse_released[button] = 1;
     w->mouse[button] = down;
 }
+/* Text is queued as complete Unicode scalars, independently for each window.
+ * WM_CHAR already incorporates keyboard layout, Shift and AltGr. */
+static void typed_scalar(Window *w,unsigned c) {
+    if(c>0x10ffff || (c>=0xd800 && c<=0xdfff))c=0xfffd;
+    if(c==13)c=10;
+    if((c<32 && c!=9 && c!=10) || (c>=0x7f && c<0xa0))return;
+    if(w->typed_count>=256){w->typed_overflow=1;return;}
+    unsigned n=w->typed_bytes;
+    if(c<0x80)w->typed[n++]=(char)c;
+    else if(c<0x800){w->typed[n++]=(char)(0xc0|(c>>6));w->typed[n++]=(char)(0x80|(c&63));}
+    else if(c<0x10000){w->typed[n++]=(char)(0xe0|(c>>12));w->typed[n++]=(char)(0x80|((c>>6)&63));w->typed[n++]=(char)(0x80|(c&63));}
+    else{w->typed[n++]=(char)(0xf0|(c>>18));w->typed[n++]=(char)(0x80|((c>>12)&63));w->typed[n++]=(char)(0x80|((c>>6)&63));w->typed[n++]=(char)(0x80|(c&63));}
+    w->typed_bytes=n;w->typed[n]=0;++w->typed_count;
+}
+static void typed_repeat(Window *w,unsigned c,unsigned repeat){
+    if(!repeat)repeat=1;if(repeat>257)repeat=257;
+    for(unsigned i=0;i<repeat;i++)typed_scalar(w,c);
+}
+static void typed_utf16(Window *w,unsigned c,unsigned repeat){
+    if(w->high_surrogate){unsigned high=w->high_surrogate;w->high_surrogate=0;
+        if(c>=0xdc00 && c<=0xdfff){typed_repeat(w,0x10000+((high-0xd800)<<10)+(c-0xdc00),repeat>w->high_repeat?repeat:w->high_repeat);return;}
+        typed_repeat(w,0xfffd,w->high_repeat);
+    }
+    if(c>=0xd800 && c<=0xdbff){w->high_surrogate=(unsigned short)c;w->high_repeat=repeat;}
+    else typed_repeat(w,c,repeat);
+}
 static LRESULT CALLBACK window_proc(HWND h, UINT m, WPARAM a, LPARAM b) {
     Window *w = (Window *)GetWindowLongPtrW(h, GWLP_USERDATA);
     if (m == WM_NCCREATE) {
@@ -309,6 +351,11 @@ static LRESULT CALLBACK window_proc(HWND h, UINT m, WPARAM a, LPARAM b) {
         w->mouse_x=GET_X_LPARAM(b); w->mouse_y=GET_Y_LPARAM(b);
     }
     switch (m) {
+    case WM_CHAR: typed_utf16(w,a>0xffff?0xfffd:(unsigned)a,(unsigned)b&0xffff);return 0;
+    case WM_UNICHAR:
+        if(a==UNICODE_NOCHAR)return TRUE;
+        if(w->high_surrogate){w->high_surrogate=0;typed_repeat(w,0xfffd,w->high_repeat);}
+        typed_repeat(w,a>0x10ffff?0xfffd:(unsigned)a,(unsigned)b&0xffff);return 0;
     case WM_CLOSE: w->requested = 1; return 0;
     case WM_NCDESTROY:
         SetWindowLongPtrW(h, GWLP_USERDATA, 0); w->handle = 0;
@@ -324,6 +371,7 @@ static LRESULT CALLBACK window_proc(HWND h, UINT m, WPARAM a, LPARAM b) {
     case WM_MOUSEWHEEL: w->wheel += GET_WHEEL_DELTA_WPARAM(a); return 0;
     case WM_CAPTURECHANGED: for (int i=0;i<3;i++) mouse(w,i,0); return 0;
     case WM_KILLFOCUS:
+        if(w->high_surrogate){w->high_surrogate=0;typed_repeat(w,0xfffd,w->high_repeat);}
         for (int i=0;i<256;i++) if (w->down[i]) { w->released[i]=1; w->down[i]=0; }
         for (int i=0;i<3;i++) mouse(w,i,0);
         return 0;
@@ -415,10 +463,16 @@ void *BITABI bit_window_poll(U token,I line) {
     int width,height; size_of(w,&width,&height);
     if (width!=w->width || height!=w->height) w->resized=1;
     w->width=width; w->height=height;
-    U *f=calloc(17,sizeof(U)); if (!f) bit_die("cannot allocate window frame",line);
+    U *f=calloc(19,sizeof(U)); if (!f) bit_die("cannot allocate window frame",line);
     f[0]=width;f[1]=height;f[2]=(I)w->mouse_x;f[3]=(I)w->mouse_y;f[4]=(I)w->wheel;
     for (int i=0;i<3;i++) { f[5+i*3]=w->mouse[i];f[6+i*3]=w->mouse_pressed[i];f[7+i*3]=w->mouse_released[i]; }
     f[14]=w->resized;f[15]=w->requested;f[16]=++w->frame;
+    if(w->typed_bytes){
+        char *text=malloc(w->typed_bytes+1);if(!text){free(f);bit_die("cannot allocate window text",line);}
+        memcpy(text,w->typed,w->typed_bytes+1);f[17]=(U)bit_str_adopt(text);
+    }else f[17]=(U)"";
+    f[18]=w->typed_overflow;
+    w->typed_bytes=w->typed_count=0;w->typed[0]=0;w->typed_overflow=0;
     memcpy(w->key_down,w->down,256);memcpy(w->key_pressed,w->pressed,256);memcpy(w->key_released,w->released,256);
     memset(w->pressed,0,256);memset(w->released,0,256);
     memset(w->mouse_pressed,0,3);memset(w->mouse_released,0,3);

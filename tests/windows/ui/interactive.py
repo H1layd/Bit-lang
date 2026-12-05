@@ -62,14 +62,39 @@ def wait(name,expected=None):
   except (FileNotFoundError,PermissionError):pass
   time.sleep(.05)
  raise TimeoutError(name)
+def test_text_input():
+ wait('text-ready.flag');found={}
+ u.GetWindowTextW.argtypes=[w.HWND,w.LPWSTR,c.c_int];u.GetWindowTextW.restype=c.c_int
+ callback=c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+ @callback
+ def visit(h,arg):
+  pid=w.DWORD();u.GetWindowThreadProcessId(h,c.byref(pid));name=c.create_unicode_buffer(64);u.GetWindowTextW(h,name,64)
+  if pid.value==p.pid:found[name.value]=h
+  return True
+ u.EnumWindows(visit,0);a=found['Bit text A'];b=found['Bit text B']
+ def post(h,code,repeat=1,message=0x102):assert u.PostMessageW(h,message,code,repeat)
+ def step(number):
+  (root/('text-go'+str(number)+'.flag')).write_text('go');wait('text-step'+str(number)+'.flag','ok')
+ for cp in 'Az09 Жё':post(a,ord(cp))
+ for cp in [13,9,8,3,127]:post(a,cp)
+ post(b,ord('Я'));step(0)
+ post(a,ord('я'),300);step(1)
+ for cp in [0xd83d,0xde42,0xdc00,0xd800,ord('Q')]:post(a,cp)
+ post(a,0x10437,message=0x109);step(2)
+ post(a,0xd83d);step(3);post(a,0xde00);step(4)
+ post(a,0xffff,message=0x109);post(a,0x110000,message=0x109);post(a,13,2);step(5)
+ post(a,0xd83d,2);post(a,0xde00,2);step(6)
+
 try:
- for path in root.glob('*.flag'):path.unlink()
+ for path in root.glob('*.flag'):
+  if path.name!='text.flag':path.unlink()
  for filename in ['probe-error.txt','probe-result.json']:
   (root/filename).unlink(missing_ok=True)
  with (root/'probe.log').open('wb') as log:
   p=subprocess.Popen([str(root/'probe.exe')],stdout=log,stderr=subprocess.STDOUT)
   handle=k.OpenProcess(0x410,False,p.pid);assert handle
   try:
+   if (root/'text.flag').exists():test_text_input()
    wait('ready.flag')
    found=[]
    callback=c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)

@@ -11526,6 +11526,152 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	mov	DWORD PTR [rsi], 0
 	mov	DWORD PTR [rdi], 0
 	jmp	.Lbit_window_6
+	.def	"typed_repeat";	.scl	3;	.type	32;	.endef
+"typed_repeat":
+	push	r12
+	push	rbp
+	push	rdi
+	push	rsi
+	push	rbx
+	mov	rax, rcx
+	mov	r11d, 257
+	cmp	r8d, r11d
+	cmovbe	r11d, r8d
+	test	r8d, r8d
+	mov	ecx, 1
+	cmove	r11d, ecx
+	lea	ecx, -55296[rdx]
+	cmp	ecx, 2047
+	setbe	cl
+	cmp	edx, 1114111
+	seta	r8b
+	cmp	edx, 31
+	setbe	sil
+	cmp	edx, 9
+	setne	r9b
+	and	esi, r9d
+	cmp	edx, 13
+	mov	ebp, 10
+	cmovne	ebp, edx
+	mov	ebx, ecx
+	or	bl, r8b
+	mov	ecx, 65533
+	cmovne	edx, ecx
+	lea	edi, -127[rdx]
+	mov	ecx, 0
+	jmp	.Lbit_window_25
+.Lbit_window_17:
+	cmp	edi, 32
+	jbe	.Lbit_window_19
+	mov	r8d, DWORD PTR 2648[rax]
+	cmp	r8d, 255
+	ja	.Lbit_window_27
+	mov	r10d, DWORD PTR 2644[rax]
+	cmp	edx, 127
+	jbe	.Lbit_window_34
+	cmp	edx, 2047
+	ja	.Lbit_window_23
+	mov	r12d, r10d
+	mov	r9d, edx
+	shr	r9d, 6
+	or	r9d, -64
+	mov	BYTE PTR 1617[rax+r12], r9b
+	lea	r9d, 2[r10]
+	lea	r12d, 1[r10]
+	mov	r10d, edx
+	and	r10d, 63
+	or	r10d, -128
+	mov	BYTE PTR 1617[rax+r12], r10b
+	jmp	.Lbit_window_22
+.Lbit_window_27:
+	mov	DWORD PTR 2660[rax], 1
+	jmp	.Lbit_window_19
+.Lbit_window_34:
+	mov	r12d, edx
+	jmp	.Lbit_window_26
+.Lbit_window_23:
+	cmp	edx, 65535
+	ja	.Lbit_window_24
+	mov	r12d, r10d
+	mov	r9d, edx
+	shr	r9d, 12
+	or	r9d, -32
+	mov	BYTE PTR 1617[rax+r12], r9b
+	lea	r12d, 1[r10]
+	mov	r9d, edx
+	shr	r9d, 6
+	and	r9d, 63
+	or	r9d, -128
+	mov	BYTE PTR 1617[rax+r12], r9b
+	lea	r9d, 3[r10]
+	lea	r12d, 2[r10]
+	mov	r10d, edx
+	and	r10d, 63
+	or	r10d, -128
+	mov	BYTE PTR 1617[rax+r12], r10b
+	jmp	.Lbit_window_22
+.Lbit_window_24:
+	mov	r12d, r10d
+	mov	r9d, edx
+	shr	r9d, 18
+	or	r9d, -16
+	mov	BYTE PTR 1617[rax+r12], r9b
+	lea	r12d, 1[r10]
+	mov	r9d, edx
+	shr	r9d, 12
+	and	r9d, 63
+	or	r9d, -128
+	mov	BYTE PTR 1617[rax+r12], r9b
+	lea	r12d, 2[r10]
+	mov	r9d, edx
+	shr	r9d, 6
+	and	r9d, 63
+	or	r9d, -128
+	mov	BYTE PTR 1617[rax+r12], r9b
+	lea	r9d, 4[r10]
+	lea	r12d, 3[r10]
+	mov	r10d, edx
+	and	r10d, 63
+	or	r10d, -128
+	mov	BYTE PTR 1617[rax+r12], r10b
+	jmp	.Lbit_window_22
+.Lbit_window_18:
+	mov	r8d, DWORD PTR 2648[rax]
+	cmp	r8d, 255
+	ja	.Lbit_window_27
+	mov	r10d, DWORD PTR 2644[rax]
+	mov	r12d, ebp
+.Lbit_window_26:
+	lea	r9d, 1[r10]
+	mov	r10d, r10d
+	mov	BYTE PTR 1617[rax+r10], r12b
+.Lbit_window_22:
+	mov	DWORD PTR 2644[rax], r9d
+	mov	r9d, r9d
+	mov	BYTE PTR 1617[rax+r9], 0
+	add	r8d, 1
+	mov	DWORD PTR 2648[rax], r8d
+.Lbit_window_19:
+	add	ecx, 1
+	cmp	r11d, ecx
+	je	.Lbit_window_35
+.Lbit_window_25:
+	test	bl, bl
+	jne	.Lbit_window_17
+	cmp	edx, 13
+	je	.Lbit_window_18
+	test	sil, sil
+	je	.Lbit_window_17
+	cmp	edx, 10
+	jne	.Lbit_window_19
+	jmp	.Lbit_window_18
+.Lbit_window_35:
+	pop	rbx
+	pop	rsi
+	pop	rdi
+	pop	rbp
+	pop	r12
+	ret
 	.section .rdata,"dr"
 	.align 2
 .Lbit_window_C0:
@@ -11634,237 +11780,237 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	call	rsi
 	mov	rsi, rax
 	test	rbx, rbx
-	je	.Lbit_window_16
+	je	.Lbit_window_37
 	test	rax, rax
-	je	.Lbit_window_16
+	je	.Lbit_window_37
 	lea	rdx, .Lbit_window_C2[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C3[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+8], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C4[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+16], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C5[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+24], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C6[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+32], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C7[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+40], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C8[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+48], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C9[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+56], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C10[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+64], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C11[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+72], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C12[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+80], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C13[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+88], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C14[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+96], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C15[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+104], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C16[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+112], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C17[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+120], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C18[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+128], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C19[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+136], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C20[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+144], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C21[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+152], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C22[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+160], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C23[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+168], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C24[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+176], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C25[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+184], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C26[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+192], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C27[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+200], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C28[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+208], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C29[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+216], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C30[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+224], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C31[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+232], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C32[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+240], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C33[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+248], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C34[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+256], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C35[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+264], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C36[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+272], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C37[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+280], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C38[rip]
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+288], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rdx, .Lbit_window_C39[rip]
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+296], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	lea	rcx, .Lbit_window_C40[rip]
 	call	[QWORD PTR __imp_GetModuleHandleW[rip]]
 	mov	rcx, rax
@@ -11872,21 +12018,21 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	call	[QWORD PTR __imp_GetProcAddress[rip]]
 	mov	QWORD PTR "api"[rip+304], rax
 	test	rax, rax
-	je	.Lbit_window_17
+	je	.Lbit_window_38
 	mov	DWORD PTR "api_ready"[rip], 1
-	jmp	.Lbit_window_18
-.Lbit_window_16:
+	jmp	.Lbit_window_39
+.Lbit_window_37:
 	test	rbx, rbx
-	je	.Lbit_window_19
-.Lbit_window_17:
+	je	.Lbit_window_40
+.Lbit_window_38:
 	mov	rcx, rbx
 	call	[QWORD PTR __imp_FreeLibrary[rip]]
-.Lbit_window_19:
+.Lbit_window_40:
 	test	rsi, rsi
-	je	.Lbit_window_18
+	je	.Lbit_window_39
 	mov	rcx, rsi
 	call	[QWORD PTR __imp_FreeLibrary[rip]]
-.Lbit_window_18:
+.Lbit_window_39:
 	mov	eax, 1
 	add	rsp, 40
 	pop	rbx
@@ -11929,13 +12075,13 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	lea	rdx, 60[rsp]
 	lea	r8, 56[rsp]
 	call	"size_of"
-	mov	r9, QWORD PTR 1624[rbx]
+	mov	r9, QWORD PTR 2664[rbx]
 	test	r9, r9
-	je	.Lbit_window_24
+	je	.Lbit_window_45
 	mov	edx, DWORD PTR 60[rsp]
-	cmp	DWORD PTR 1640[rbx], edx
-	je	.Lbit_window_27
-.Lbit_window_24:
+	cmp	DWORD PTR 2680[rbx], edx
+	je	.Lbit_window_48
+.Lbit_window_45:
 	mov	QWORD PTR 80[rsp], rsi
 	lea	rsi, 32[rsp]
 	mov	rcx, QWORD PTR [rbx]
@@ -11949,17 +12095,17 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	mov	rcx, QWORD PTR 104[rsp]
 	call	rbx
 	mov	rsi, QWORD PTR 80[rsp]
-.Lbit_window_23:
+.Lbit_window_44:
 	mov	rbx, QWORD PTR 72[rsp]
 	lea	rsp, 88[rsp]
 	ret
-.Lbit_window_27:
+.Lbit_window_48:
 	mov	r8d, DWORD PTR 56[rsp]
-	cmp	DWORD PTR 1644[rbx], r8d
-	jne	.Lbit_window_24
+	cmp	DWORD PTR 2684[rbx], r8d
+	jne	.Lbit_window_45
 	mov	rcx, QWORD PTR 104[rsp]
 	call	"draw"
-	jmp	.Lbit_window_23
+	jmp	.Lbit_window_44
 	.def	"font_open";	.scl	3;	.type	32;	.endef
 "font_open":
 	pxor	xmm0, xmm0
@@ -11967,10 +12113,10 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	mov	QWORD PTR 16[rcx], 0
 	lea	rax, -6[r8]
 	cmp	rax, 250
-	jbe	.Lbit_window_29
+	jbe	.Lbit_window_50
 	mov	eax, 0
 	ret
-.Lbit_window_29:
+.Lbit_window_50:
 	push	rsi
 	push	rbx
 	sub	rsp, 248
@@ -11985,12 +12131,12 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	mov	ecx, 65001
 	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]
 	cmp	eax, 1
-	jle	.Lbit_window_31
+	jle	.Lbit_window_52
 	mov	ecx, 0
 	call	[QWORD PTR "api"[rip+200]]
 	mov	QWORD PTR [rbx], rax
 	test	rax, rax
-	je	.Lbit_window_31
+	je	.Lbit_window_52
 	mov	ecx, esi
 	neg	ecx
 	lea	rax, 176[rsp]
@@ -12011,19 +12157,19 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	mov	rdx, rax
 	mov	QWORD PTR 8[rbx], rax
 	test	rax, rax
-	je	.Lbit_window_39
+	je	.Lbit_window_60
 	mov	rcx, QWORD PTR [rbx]
 	call	[QWORD PTR "api"[rip+232]]
 	mov	QWORD PTR 16[rbx], rax
 	sub	rax, 1
 	cmp	rax, -3
-	ja	.Lbit_window_33
+	ja	.Lbit_window_54
 	mov	rcx, QWORD PTR [rbx]
 	lea	r8, 112[rsp]
 	mov	edx, 32
 	call	[QWORD PTR "api"[rip+224]]
 	test	eax, eax
-	je	.Lbit_window_33
+	je	.Lbit_window_54
 	lea	rcx, 176[rsp]
 	mov	DWORD PTR 32[rsp], 1
 	mov	r9d, -1
@@ -12033,27 +12179,27 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	mov	edx, eax
 	mov	eax, 1
 	cmp	edx, 2
-	je	.Lbit_window_28
-.Lbit_window_33:
+	je	.Lbit_window_49
+.Lbit_window_54:
 	cmp	QWORD PTR 16[rbx], -1
-	je	.Lbit_window_40
-.Lbit_window_34:
+	je	.Lbit_window_61
+.Lbit_window_55:
 	mov	rcx, rbx
 	call	"font_done"
-.Lbit_window_31:
+.Lbit_window_52:
 	mov	eax, 0
-.Lbit_window_28:
+.Lbit_window_49:
 	add	rsp, 248
 	pop	rbx
 	pop	rsi
 	ret
-.Lbit_window_39:
+.Lbit_window_60:
 	mov	rcx, rbx
 	call	"font_done"
-	jmp	.Lbit_window_31
-.Lbit_window_40:
+	jmp	.Lbit_window_52
+.Lbit_window_61:
 	mov	QWORD PTR 16[rbx], 0
-	jmp	.Lbit_window_34
+	jmp	.Lbit_window_55
 	.section .rdata,"dr"
 	.align 8
 .Lbit_window_C42:
@@ -12084,36 +12230,36 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	mov	ebx, DWORD PTR 224[rsp]
 	call	_bit_lock
 	test	rbx, rbx
-	je	.Lbit_window_42
+	je	.Lbit_window_63
 	cmp	QWORD PTR "slot_count"[rip], rbx
-	jb	.Lbit_window_42
+	jb	.Lbit_window_63
 	sub	rbx, 1
 	sal	rbx, 4
 	add	rbx, QWORD PTR "slots"[rip]
 	mov	rax, QWORD PTR 224[rsp]
 	shr	rax, 32
 	cmp	DWORD PTR 8[rbx], eax
-	jne	.Lbit_window_42
+	jne	.Lbit_window_63
 	mov	rbx, QWORD PTR [rbx]
 	test	rbx, rbx
-	je	.Lbit_window_42
+	je	.Lbit_window_63
 	mov	esi, DWORD PTR 8[rbx]
 	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]
 	cmp	esi, eax
-	jne	.Lbit_window_47
+	jne	.Lbit_window_68
 	call	_bit_unlock
-	jmp	.Lbit_window_41
-.Lbit_window_47:
+	jmp	.Lbit_window_62
+.Lbit_window_68:
 	call	_bit_unlock
 	mov	rsi, QWORD PTR 232[rsp]
 	lea	rdi, .Lbit_window_C42[rip]
 	call	_bit_die
-.Lbit_window_42:
+.Lbit_window_63:
 	call	_bit_unlock
 	cmp	DWORD PTR 240[rsp], 0
-	je	.Lbit_window_48
+	je	.Lbit_window_69
 	mov	ebx, 0
-.Lbit_window_41:
+.Lbit_window_62:
 	mov	rax, rbx
 	movaps	xmm6, XMMWORD PTR 32[rsp]
 	movaps	xmm7, XMMWORD PTR 48[rsp]
@@ -12130,376 +12276,509 @@ _bit_str_dec_checked:                   # @_bit_str_dec_checked
 	pop	rsi
 	pop	rdi
 	ret
-.Lbit_window_48:
+.Lbit_window_69:
 	mov	rsi, QWORD PTR 232[rsp]
 	lea	rdi, .Lbit_window_C43[rip]
 	call	_bit_die
 	.def	"window_proc";	.scl	3;	.type	32;	.endef
 "window_proc":
 	lea	rsp, -152[rsp]
-	mov	QWORD PTR 120[rsp], rbx
-	mov	QWORD PTR 136[rsp], rdi
-	mov	QWORD PTR 144[rsp], rbp
+	mov	QWORD PTR 112[rsp], rbx
+	mov	QWORD PTR 136[rsp], rbp
+	mov	QWORD PTR 144[rsp], r12
 	mov	rbp, rcx
 	mov	ebx, edx
 	mov	QWORD PTR 176[rsp], r8
-	mov	rdi, r9
+	mov	r12, r9
 	mov	edx, -21
 	call	[QWORD PTR "api"[rip+24]]
 	cmp	ebx, 129
-	je	.Lbit_window_106
-	mov	QWORD PTR 128[rsp], rsi
+	je	.Lbit_window_148
+	mov	QWORD PTR 120[rsp], rsi
 	mov	rsi, rax
 	test	rax, rax
-	je	.Lbit_window_107
+	je	.Lbit_window_149
+	mov	QWORD PTR 128[rsp], rdi
+	mov	rdi, rax
 	lea	eax, -512[rbx]
 	cmp	eax, 14
-	ja	.Lbit_window_54
+	ja	.Lbit_window_75
 	cmp	ebx, 522
-	je	.Lbit_window_54
+	je	.Lbit_window_75
 	cmp	ebx, 526
-	je	.Lbit_window_99
-	movsx	eax, di
+	je	.Lbit_window_135
+	movsx	eax, r12w
 	mov	DWORD PTR 52[rsi], eax
-	mov	rax, rdi
+	mov	rax, r12
 	shr	rax, 16
 	cwde
 	mov	DWORD PTR 56[rsi], eax
-.Lbit_window_55:
+.Lbit_window_77:
 	lea	eax, -512[rbx]
 	cmp	eax, 21
-	ja	.Lbit_window_100
+	ja	.Lbit_window_136
 	mov	eax, eax
-	lea	rdx, .Lbit_window_60[rip]
+	lea	rdx, .Lbit_window_83[rip]
 	movsxd	rax, DWORD PTR [rdx+rax*4]
 	add	rax, rdx
 	jmp	rax
 	.section .rdata,"dr"
 	.align 4
-.Lbit_window_60:
-	.long	.Lbit_window_68-.Lbit_window_60
-	.long	.Lbit_window_67-.Lbit_window_60
-	.long	.Lbit_window_66-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_65-.Lbit_window_60
-	.long	.Lbit_window_64-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_63-.Lbit_window_60
-	.long	.Lbit_window_62-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_61-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_101-.Lbit_window_60
-	.long	.Lbit_window_59-.Lbit_window_60
+.Lbit_window_83:
+	.long	.Lbit_window_91-.Lbit_window_83
+	.long	.Lbit_window_90-.Lbit_window_83
+	.long	.Lbit_window_89-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_88-.Lbit_window_83
+	.long	.Lbit_window_87-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_86-.Lbit_window_83
+	.long	.Lbit_window_85-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_84-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_137-.Lbit_window_83
+	.long	.Lbit_window_82-.Lbit_window_83
 	.text
-.Lbit_window_106:
-	mov	r8, QWORD PTR [rdi]
-	mov	QWORD PTR [r8], rbp
+.Lbit_window_148:
+	mov	QWORD PTR 128[rsp], rdi
+	mov	rdi, QWORD PTR [r12]
+	mov	QWORD PTR [rdi], rbp
+	mov	r8, rdi
 	mov	edx, -21
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+32]]
-.Lbit_window_51:
-	mov	r9, rdi
-	mov	r8, QWORD PTR 176[rsp]
-	mov	edx, ebx
-	mov	rcx, rbp
-	call	[QWORD PTR "api"[rip+40]]
-	jmp	.Lbit_window_49
-.Lbit_window_107:
-	mov	r9, rdi
-	mov	r8, QWORD PTR 176[rsp]
-	mov	edx, ebx
-	mov	rcx, rbp
-	call	[QWORD PTR "api"[rip+40]]
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_49
-.Lbit_window_54:
-	cmp	ebx, 533
-	ja	.Lbit_window_56
-	cmp	ebx, 511
-	ja	.Lbit_window_55
-	cmp	ebx, 20
-	ja	.Lbit_window_57
-	cmp	ebx, 4
-	jbe	.Lbit_window_108
+.Lbit_window_72:
 	lea	eax, -5[rbx]
 	cmp	eax, 15
-	ja	.Lbit_window_102
+	ja	.Lbit_window_76
+	lea	eax, -5[rbx]
+	cmp	eax, 15
+	ja	.Lbit_window_76
 	mov	eax, eax
-	lea	rdx, .Lbit_window_69[rip]
+	lea	rdx, .Lbit_window_98[rip]
 	movsxd	rax, DWORD PTR [rdx+rax*4]
 	add	rax, rdx
 	jmp	rax
 	.section .rdata,"dr"
 	.align 4
-.Lbit_window_69:
-	.long	.Lbit_window_73-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_72-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_71-.Lbit_window_69
-	.long	.Lbit_window_70-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_103-.Lbit_window_69
-	.long	.Lbit_window_94-.Lbit_window_69
+.Lbit_window_98:
+	.long	.Lbit_window_102-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_101-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_100-.Lbit_window_98
+	.long	.Lbit_window_99-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_76-.Lbit_window_98
+	.long	.Lbit_window_97-.Lbit_window_98
 	.text
-.Lbit_window_108:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_57:
-	cmp	ebx, 257
-	je	.Lbit_window_74
-	ja	.Lbit_window_75
+.Lbit_window_149:
+	mov	r9, r12
+	mov	r8, QWORD PTR 176[rsp]
+	mov	edx, ebx
+	mov	rcx, rbp
+	call	[QWORD PTR "api"[rip+40]]
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_70
+.Lbit_window_75:
+	cmp	ebx, 533
+	ja	.Lbit_window_78
+	cmp	ebx, 511
+	ja	.Lbit_window_77
 	cmp	ebx, 130
-	jne	.Lbit_window_109
+	je	.Lbit_window_79
+	jbe	.Lbit_window_150
+	lea	eax, -256[rbx]
+	cmp	eax, 9
+	ja	.Lbit_window_151
+	lea	eax, -256[rbx]
+	cmp	eax, 9
+	ja	.Lbit_window_138
+	mov	eax, eax
+	lea	rdx, .Lbit_window_93[rip]
+	movsxd	rax, DWORD PTR [rdx+rax*4]
+	add	rax, rdx
+	jmp	rax
+	.section .rdata,"dr"
+	.align 4
+.Lbit_window_93:
+	.long	.Lbit_window_95-.Lbit_window_93
+	.long	.Lbit_window_94-.Lbit_window_93
+	.long	.Lbit_window_96-.Lbit_window_93
+	.long	.Lbit_window_139-.Lbit_window_93
+	.long	.Lbit_window_95-.Lbit_window_93
+	.long	.Lbit_window_94-.Lbit_window_93
+	.long	.Lbit_window_139-.Lbit_window_93
+	.long	.Lbit_window_139-.Lbit_window_93
+	.long	.Lbit_window_139-.Lbit_window_93
+	.long	.Lbit_window_92-.Lbit_window_93
+	.text
+.Lbit_window_150:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_72
+.Lbit_window_151:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_78:
+	cmp	ebx, 792
+	jne	.Lbit_window_152
+	mov	rdx, QWORD PTR 176[rsp]
+	mov	rcx, rsi
+	call	"repaint"
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_152:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_96:
+	movzx	r12d, r12w
+	cmp	QWORD PTR 176[rsp], 65535
+	ja	.Lbit_window_105
+	mov	ebx, DWORD PTR 176[rsp]
+	movzx	eax, WORD PTR 2652[rsi]
+	test	ax, ax
+	je	.Lbit_window_106
+	mov	WORD PTR 2652[rsi], 0
+	lea	edx, -56320[rbx]
+	cmp	edx, 1023
+	ja	.Lbit_window_107
+	movzx	eax, ax
+	sub	eax, 55296
+	sal	eax, 10
+	mov	rdi, QWORD PTR 176[rsp]
+	lea	edx, 9216[rax+rdi]
+	mov	r8d, DWORD PTR 2656[rsi]
+	cmp	r12d, r8d
+	cmovnb	r8d, r12d
+	mov	rcx, rsi
+	call	"typed_repeat"
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_140:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_141:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_142:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_143:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_144:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_145:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_109:
+	mov	r8d, r12d
+	mov	edx, ebx
+	mov	rcx, rsi
+	call	"typed_repeat"
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_92:
+	cmp	QWORD PTR 176[rsp], 65535
+	je	.Lbit_window_153
+	cmp	WORD PTR 2652[rsi], 0
+	jne	.Lbit_window_154
+.Lbit_window_111:
+	cmp	QWORD PTR 176[rsp], 1114112
+	movzx	r8d, r12w
+	mov	edx, 65533
+	cmovb	rdx, QWORD PTR 176[rsp]
+	mov	rcx, rsi
+	call	"typed_repeat"
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_153:
+	mov	rsi, QWORD PTR 120[rsp]
+.Lbit_window_97:
+	mov	eax, 1
+	mov	rdi, QWORD PTR 128[rsp]
+	jmp	.Lbit_window_70
+.Lbit_window_154:
+	mov	WORD PTR 2652[rsi], 0
+	mov	r8d, DWORD PTR 2656[rsi]
+	mov	edx, 65533
+	mov	rcx, rsi
+	call	"typed_repeat"
+	jmp	.Lbit_window_111
+.Lbit_window_99:
+	mov	DWORD PTR 68[rdi], 1
+.Lbit_window_108:
+	mov	eax, 0
+	mov	rdi, QWORD PTR 128[rsp]
+.Lbit_window_70:
+	mov	rbx, QWORD PTR 112[rsp]
+	mov	rbp, QWORD PTR 136[rsp]
+	mov	r12, QWORD PTR 144[rsp]
+	lea	rsp, 152[rsp]
+	ret
+.Lbit_window_79:
 	mov	r8d, 0
 	mov	edx, -21
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+32]]
 	mov	QWORD PTR [rsi], 0
-	mov	r9, rdi
+	mov	r9, r12
 	mov	r8, QWORD PTR 176[rsp]
 	mov	edx, 130
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+40]]
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_49
-.Lbit_window_109:
-	cmp	ebx, 256
-	jne	.Lbit_window_110
-.Lbit_window_77:
-	cmp	QWORD PTR 176[rsp], 255
-	ja	.Lbit_window_104
-	mov	rax, QWORD PTR 176[rsp]
-	cmp	BYTE PTR 72[rsi+rax], 0
-	jne	.Lbit_window_92
-	mov	BYTE PTR 328[rsi+rax], 1
-.Lbit_window_92:
-	mov	rax, QWORD PTR 176[rsp]
-	mov	BYTE PTR 72[rsi+rax], 1
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_110:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_75:
-	cmp	ebx, 260
-	je	.Lbit_window_77
-	cmp	ebx, 261
-	jne	.Lbit_window_111
-.Lbit_window_74:
-	cmp	QWORD PTR 176[rsp], 255
-	ja	.Lbit_window_105
-	mov	rax, QWORD PTR 176[rsp]
-	cmp	BYTE PTR 72[rsi+rax], 0
-	je	.Lbit_window_93
-	mov	BYTE PTR 584[rsi+rax], 1
-.Lbit_window_93:
-	mov	rax, QWORD PTR 176[rsp]
-	mov	BYTE PTR 72[rsi+rax], 0
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_111:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_56:
-	cmp	ebx, 792
-	jne	.Lbit_window_112
-	mov	rdx, QWORD PTR 176[rsp]
-	mov	rcx, rsi
-	call	"repaint"
-	jmp	.Lbit_window_79
-.Lbit_window_112:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_70:
-	mov	DWORD PTR 68[rsi], 1
-.Lbit_window_79:
-	mov	eax, 0
-	mov	rsi, QWORD PTR 128[rsp]
-.Lbit_window_49:
-	mov	rbx, QWORD PTR 120[rsp]
-	mov	rdi, QWORD PTR 136[rsp]
-	mov	rbp, QWORD PTR 144[rsp]
-	lea	rsp, 152[rsp]
-	ret
-.Lbit_window_73:
-	mov	DWORD PTR 64[rsi], 1
-	jmp	.Lbit_window_79
-.Lbit_window_68:
-	movsx	eax, di
+	mov	rsi, QWORD PTR 120[rsp]
+	mov	rdi, QWORD PTR 128[rsp]
+	jmp	.Lbit_window_70
+.Lbit_window_102:
+	mov	DWORD PTR 64[rdi], 1
+	jmp	.Lbit_window_108
+.Lbit_window_91:
+	movsx	eax, r12w
 	mov	DWORD PTR 52[rsi], eax
-	shr	rdi, 16
-	movsx	eax, di
+	shr	r12, 16
+	movsx	eax, r12w
 	mov	DWORD PTR 56[rsi], eax
-	jmp	.Lbit_window_79
-.Lbit_window_67:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_90:
 	cmp	BYTE PTR 1608[rsi], 0
-	jne	.Lbit_window_80
+	jne	.Lbit_window_113
 	mov	BYTE PTR 1611[rsi], 1
-.Lbit_window_80:
+.Lbit_window_113:
 	mov	BYTE PTR 1608[rsi], 1
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+48]]
-	jmp	.Lbit_window_79
-.Lbit_window_66:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_89:
 	cmp	BYTE PTR 1608[rsi], 0
-	je	.Lbit_window_81
+	je	.Lbit_window_114
 	mov	BYTE PTR 1614[rsi], 1
-.Lbit_window_81:
+.Lbit_window_114:
 	mov	BYTE PTR 1608[rsi], 0
 	cmp	BYTE PTR 1609[rsi], 0
-	jne	.Lbit_window_79
+	jne	.Lbit_window_140
 	cmp	BYTE PTR 1610[rsi], 0
-	jne	.Lbit_window_79
+	jne	.Lbit_window_141
 	call	[QWORD PTR "api"[rip+56]]
-	jmp	.Lbit_window_79
-.Lbit_window_65:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_88:
 	cmp	BYTE PTR 1609[rsi], 0
-	jne	.Lbit_window_82
+	jne	.Lbit_window_115
 	mov	BYTE PTR 1612[rsi], 1
-.Lbit_window_82:
+.Lbit_window_115:
 	mov	BYTE PTR 1609[rsi], 1
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+48]]
-	jmp	.Lbit_window_79
-.Lbit_window_64:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_87:
 	cmp	BYTE PTR 1609[rsi], 0
-	je	.Lbit_window_83
+	je	.Lbit_window_116
 	mov	BYTE PTR 1615[rsi], 1
-.Lbit_window_83:
+.Lbit_window_116:
 	mov	BYTE PTR 1609[rsi], 0
 	cmp	BYTE PTR 1608[rsi], 0
-	jne	.Lbit_window_79
+	jne	.Lbit_window_142
 	cmp	BYTE PTR 1610[rsi], 0
-	jne	.Lbit_window_79
+	jne	.Lbit_window_143
 	call	[QWORD PTR "api"[rip+56]]
-	jmp	.Lbit_window_79
-.Lbit_window_63:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_86:
 	cmp	BYTE PTR 1610[rsi], 0
-	jne	.Lbit_window_84
+	jne	.Lbit_window_117
 	mov	BYTE PTR 1613[rsi], 1
-.Lbit_window_84:
+.Lbit_window_117:
 	mov	BYTE PTR 1610[rsi], 1
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+48]]
-	jmp	.Lbit_window_79
-.Lbit_window_62:
-	cmp	BYTE PTR 1610[rsi], 0
-	je	.Lbit_window_85
-	mov	BYTE PTR 1616[rsi], 1
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
 .Lbit_window_85:
+	cmp	BYTE PTR 1610[rsi], 0
+	je	.Lbit_window_118
+	mov	BYTE PTR 1616[rsi], 1
+.Lbit_window_118:
 	mov	BYTE PTR 1610[rsi], 0
 	cmp	BYTE PTR 1608[rsi], 0
-	jne	.Lbit_window_79
+	jne	.Lbit_window_144
 	cmp	BYTE PTR 1609[rsi], 0
-	jne	.Lbit_window_79
+	jne	.Lbit_window_145
 	call	[QWORD PTR "api"[rip+56]]
-	jmp	.Lbit_window_79
-.Lbit_window_61:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_84:
 	mov	r8d, DWORD PTR 176[rsp]
 	sar	r8d, 16
 	add	DWORD PTR 60[rsi], r8d
-	jmp	.Lbit_window_79
-.Lbit_window_59:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_82:
 	lea	rax, 1608[rsi]
 	add	rsi, 1611
-	jmp	.Lbit_window_87
+	jmp	.Lbit_window_120
 	.p2align 5
-.Lbit_window_86:
+.Lbit_window_119:
 	mov	BYTE PTR [rdx], 0
 	add	rax, 1
 	cmp	rax, rsi
-	je	.Lbit_window_79
-.Lbit_window_87:
+	je	.Lbit_window_155
+.Lbit_window_120:
 	mov	rdx, rax
 	cmp	BYTE PTR [rax], 0
-	je	.Lbit_window_86
+	je	.Lbit_window_119
 	mov	BYTE PTR 6[rax], 1
-	jmp	.Lbit_window_86
-.Lbit_window_72:
-	lea	rax, 72[rsi]
-	lea	rdx, 328[rsi]
-	jmp	.Lbit_window_89
+	jmp	.Lbit_window_119
+.Lbit_window_155:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
+.Lbit_window_101:
+	cmp	WORD PTR 2652[rdi], 0
+	jne	.Lbit_window_156
+.Lbit_window_121:
+	mov	rcx, rdi
+	lea	rax, 72[rdi]
+	lea	rdx, 328[rdi]
+	jmp	.Lbit_window_123
+.Lbit_window_156:
+	mov	WORD PTR 2652[rdi], 0
+	mov	r8d, DWORD PTR 2656[rdi]
+	mov	edx, 65533
+	mov	rcx, rdi
+	call	"typed_repeat"
+	jmp	.Lbit_window_121
 	.p2align 4
-.Lbit_window_88:
+.Lbit_window_122:
 	add	rax, 1
 	cmp	rax, rdx
-	je	.Lbit_window_113
-.Lbit_window_89:
+	je	.Lbit_window_157
+.Lbit_window_123:
 	cmp	BYTE PTR [rax], 0
-	je	.Lbit_window_88
+	je	.Lbit_window_122
 	mov	BYTE PTR 512[rax], 1
 	mov	BYTE PTR [rax], 0
-	jmp	.Lbit_window_88
-.Lbit_window_113:
-	lea	rax, 1608[rsi]
-	add	rsi, 1611
-	jmp	.Lbit_window_91
+	jmp	.Lbit_window_122
+.Lbit_window_157:
+	lea	rax, 1608[rcx]
+	lea	rdx, 1611[rcx]
+	jmp	.Lbit_window_125
 	.p2align 5
-.Lbit_window_90:
-	mov	BYTE PTR [rdx], 0
+.Lbit_window_124:
+	mov	BYTE PTR [rcx], 0
 	add	rax, 1
-	cmp	rsi, rax
-	je	.Lbit_window_79
-.Lbit_window_91:
-	mov	rdx, rax
+	cmp	rax, rdx
+	je	.Lbit_window_108
+.Lbit_window_125:
+	mov	rcx, rax
 	cmp	BYTE PTR [rax], 0
-	je	.Lbit_window_90
+	je	.Lbit_window_124
 	mov	BYTE PTR 6[rax], 1
-	jmp	.Lbit_window_90
-.Lbit_window_71:
+	jmp	.Lbit_window_124
+.Lbit_window_95:
+	cmp	QWORD PTR 176[rsp], 255
+	ja	.Lbit_window_146
+	mov	rax, QWORD PTR 176[rsp]
+	cmp	BYTE PTR 72[rsi+rax], 0
+	jne	.Lbit_window_126
+	mov	BYTE PTR 328[rsi+rax], 1
+.Lbit_window_126:
+	mov	rax, QWORD PTR 176[rsp]
+	mov	BYTE PTR 72[rsi+rax], 1
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_94:
+	cmp	QWORD PTR 176[rsp], 255
+	ja	.Lbit_window_147
+	mov	rax, QWORD PTR 176[rsp]
+	cmp	BYTE PTR 72[rsi+rax], 0
+	je	.Lbit_window_127
+	mov	BYTE PTR 584[rsi+rax], 1
+.Lbit_window_127:
+	mov	rax, QWORD PTR 176[rsp]
+	mov	BYTE PTR 72[rsi+rax], 0
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_100:
 	lea	rbx, 32[rsp]
 	mov	rdx, rbx
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+64]]
 	mov	rdx, rax
-	mov	rcx, rsi
+	mov	rcx, rdi
 	call	"repaint"
 	mov	rdx, rbx
 	mov	rcx, rbp
 	call	[QWORD PTR "api"[rip+72]]
-	jmp	.Lbit_window_79
-.Lbit_window_99:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_100:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_101:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_102:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_103:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_104:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
+	jmp	.Lbit_window_108
+.Lbit_window_135:
+	mov	rsi, QWORD PTR 120[rsp]
+.Lbit_window_76:
+	mov	r9, r12
+	mov	r8, QWORD PTR 176[rsp]
+	mov	edx, ebx
+	mov	rcx, rbp
+	call	[QWORD PTR "api"[rip+40]]
+	mov	rdi, QWORD PTR 128[rsp]
+	jmp	.Lbit_window_70
+.Lbit_window_136:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_137:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_138:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_139:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_146:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
+.Lbit_window_147:
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_76
 .Lbit_window_105:
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_51
-.Lbit_window_94:
-	mov	eax, 1
-	mov	rsi, QWORD PTR 128[rsp]
-	jmp	.Lbit_window_49
+	mov	ebx, 65533
+	cmp	WORD PTR 2652[rsi], 0
+	je	.Lbit_window_109
+	mov	WORD PTR 2652[rsi], 0
+	mov	ebx, 65533
+	mov	QWORD PTR 176[rsp], 65533
+.Lbit_window_107:
+	mov	r8d, DWORD PTR 2656[rsi]
+	mov	edx, 65533
+	mov	rcx, rsi
+	call	"typed_repeat"
+.Lbit_window_106:
+	lea	eax, -55296[rbx]
+	cmp	eax, 1023
+	ja	.Lbit_window_109
+	movzx	eax, WORD PTR 176[rsp]
+	mov	WORD PTR 2652[rsi], ax
+	mov	DWORD PTR 2656[rsi], r12d
+	mov	rsi, QWORD PTR 120[rsp]
+	jmp	.Lbit_window_108
 	.section .rdata,"dr"
 	.align 8
 .Lbit_window_C44:
@@ -12529,16 +12808,16 @@ _bit_ui_font_height:
 	lea	rcx, "api_once"[rip]
 	call	[QWORD PTR __imp_InitOnceExecuteOnce[rip]]
 	cmp	DWORD PTR "api_ready"[rip], 0
-	je	.Lbit_window_120
+	je	.Lbit_window_164
 	lea	rax, -6[rbx]
 	cmp	rax, 250
-	ja	.Lbit_window_121
+	ja	.Lbit_window_165
 	lea	rcx, 96[rsp]
 	mov	r8, rbx
 	mov	rdx, r14
 	call	"font_open"
 	test	eax, eax
-	je	.Lbit_window_122
+	je	.Lbit_window_166
 	lea	rdx, 32[rsp]
 	mov	rcx, QWORD PTR 96[rsp]
 	call	[QWORD PTR "api"[rip+216]]
@@ -12546,56 +12825,191 @@ _bit_ui_font_height:
 	lea	rcx, 96[rsp]
 	call	"font_done"
 	test	ebx, ebx
-	je	.Lbit_window_123
+	je	.Lbit_window_167
 	movsxd	rax, DWORD PTR 32[rsp]
 	sub	rsp, -128
 	pop	rbx
 	pop	r14
 	pop	r15
 	ret
-.Lbit_window_120:
+.Lbit_window_164:
 	mov	rsi, r15
 	lea	rdi, .Lbit_window_C44[rip]
 	call	_bit_die
-.Lbit_window_121:
+.Lbit_window_165:
 	mov	rsi, r15
 	lea	rdi, .Lbit_window_C45[rip]
 	call	_bit_die
-.Lbit_window_122:
+.Lbit_window_166:
 	mov	rsi, r15
 	lea	rdi, .Lbit_window_C46[rip]
 	call	_bit_die
-.Lbit_window_123:
+.Lbit_window_167:
 	mov	rsi, r15
 	lea	rdi, .Lbit_window_C47[rip]
 	call	_bit_die
 	.section .rdata,"dr"
 .Lbit_window_C48:
-	.ascii "cannot render text\0"
+	.ascii "text exceeds one MiB of UTF-8\0"
+	.align 8
 .Lbit_window_C49:
-	.ascii "cannot allocate text mask\0"
+	.ascii "font family or size is invalid\0"
 .Lbit_window_C50:
-	.ascii "cannot select text mask\0"
-.Lbit_window_C51:
 	.ascii "text must be valid UTF-8\0"
+.Lbit_window_C51:
+	.ascii "cannot allocate text\0"
 .Lbit_window_C52:
 	.ascii "cannot measure text\0"
+	.text
+	.globl	_bit_ui_text_width
+	.def	_bit_ui_text_width;	.scl	2;	.type	32;	.endef
+_bit_ui_text_width:
+	lea	rsp, -152[rsp]
+	mov	QWORD PTR 112[rsp], rbp
+	mov	QWORD PTR 120[rsp], r12
+	mov	QWORD PTR 128[rsp], r13
+	mov	QWORD PTR 144[rsp], r15
+	mov	rbp, rdi
+	mov	r12, rsi
+	mov	r13, rdx
+	mov	r15, rcx
+	mov	r9d, 0
+	mov	r8d, 0
+	lea	rdx, "initialize_api"[rip]
+	lea	rcx, "api_once"[rip]
+	call	[QWORD PTR __imp_InitOnceExecuteOnce[rip]]
+	cmp	DWORD PTR "api_ready"[rip], 0
+	je	.Lbit_window_179
+	mov	QWORD PTR 104[rsp], rbx
+	mov	rcx, rbp
+	call	"strlen"
+	mov	rbx, rax
+	cmp	rax, 1048576
+	ja	.Lbit_window_180
+	lea	rcx, 64[rsp]
+	mov	r8, r13
+	mov	rdx, r12
+	call	"font_open"
+	test	eax, eax
+	je	.Lbit_window_181
+	test	rbx, rbx
+	je	.Lbit_window_182
+	mov	QWORD PTR 136[rsp], r14
+	mov	DWORD PTR 40[rsp], 0
+	mov	QWORD PTR 32[rsp], 0
+	mov	r9d, ebx
+	mov	r8, rbp
+	mov	edx, 8
+	mov	ecx, 65001
+	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]
+	mov	r13d, eax
+	test	eax, eax
+	je	.Lbit_window_183
+	movsxd	r14, eax
+	lea	rcx, 2[r14+r14]
+	call	"malloc"
+	mov	r12, rax
+	test	rax, rax
+	je	.Lbit_window_184
+	mov	DWORD PTR 40[rsp], r13d
+	mov	QWORD PTR 32[rsp], rax
+	mov	r9d, ebx
+	mov	r8, rbp
+	mov	edx, 8
+	mov	ecx, 65001
+	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]
+	test	eax, eax
+	je	.Lbit_window_185
+	mov	WORD PTR [r12+r14*2], 0
+	mov	QWORD PTR 48[rsp], 0
+	mov	QWORD PTR 56[rsp], 0
+	mov	DWORD PTR 32[rsp], 3136
+	lea	r9, 48[rsp]
+	mov	r8d, r13d
+	mov	rdx, r12
+	mov	rcx, QWORD PTR 64[rsp]
+	call	[QWORD PTR "api"[rip+296]]
+	mov	ebx, eax
+	mov	rcx, r12
+	call	"free"
+	lea	rcx, 64[rsp]
+	call	"font_done"
+	test	ebx, ebx
+	je	.Lbit_window_186
+	movsxd	rax, DWORD PTR 56[rsp]
+	mov	r14, QWORD PTR 136[rsp]
+.Lbit_window_168:
+	mov	rbx, QWORD PTR 104[rsp]
+	mov	rbp, QWORD PTR 112[rsp]
+	mov	r12, QWORD PTR 120[rsp]
+	mov	r13, QWORD PTR 128[rsp]
+	mov	r15, QWORD PTR 144[rsp]
+	lea	rsp, 152[rsp]
+	ret
+.Lbit_window_179:
+	mov	QWORD PTR 104[rsp], rbx
+	mov	QWORD PTR 136[rsp], r14
+	mov	rsi, r15
+	lea	rdi, .Lbit_window_C44[rip]
+	call	_bit_die
+.Lbit_window_180:
+	mov	QWORD PTR 136[rsp], r14
+	mov	rsi, r15
+	lea	rdi, .Lbit_window_C48[rip]
+	call	_bit_die
+.Lbit_window_181:
+	mov	QWORD PTR 136[rsp], r14
+	mov	rsi, r15
+	lea	rdi, .Lbit_window_C49[rip]
+	call	_bit_die
+.Lbit_window_182:
+	lea	rcx, 64[rsp]
+	call	"font_done"
+	mov	eax, 0
+	jmp	.Lbit_window_168
+.Lbit_window_183:
+	lea	rcx, 64[rsp]
+	call	"font_done"
+	mov	rsi, r15
+	lea	rdi, .Lbit_window_C50[rip]
+	call	_bit_die
+.Lbit_window_184:
+	lea	rcx, 64[rsp]
+	call	"font_done"
+	mov	rsi, r15
+	lea	rdi, .Lbit_window_C51[rip]
+	call	_bit_die
+.Lbit_window_185:
+	mov	rcx, r12
+	call	"free"
+	lea	rcx, 64[rsp]
+	call	"font_done"
+	mov	rsi, r15
+	lea	rdi, .Lbit_window_C50[rip]
+	call	_bit_die
+.Lbit_window_186:
+	mov	rsi, r15
+	lea	rdi, .Lbit_window_C52[rip]
+	call	_bit_die
+	.section .rdata,"dr"
 .Lbit_window_C53:
-	.ascii "cannot allocate text\0"
-	.align 8
+	.ascii "cannot render text\0"
 .Lbit_window_C54:
-	.ascii "text geometry requires width, height, x, y and color\0"
-	.align 8
+	.ascii "cannot allocate text mask\0"
 .Lbit_window_C55:
-	.ascii "text buffer dimensions do not match its byte length\0"
+	.ascii "cannot select text mask\0"
 	.align 8
 .Lbit_window_C56:
-	.ascii "text coordinates are outside the supported range\0"
+	.ascii "text geometry requires width, height, x, y and color\0"
 	.align 8
 .Lbit_window_C57:
-	.ascii "text color must be in 0x00000000..0xFFFFFFFF\0"
+	.ascii "text buffer dimensions do not match its byte length\0"
+	.align 8
 .Lbit_window_C58:
-	.ascii "text exceeds one MiB of UTF-8\0"
+	.ascii "text coordinates are outside the supported range\0"
+	.align 8
+.Lbit_window_C59:
+	.ascii "text color must be in 0x00000000..0xFFFFFFFF\0"
 	.text
 	.globl	_bit_ui_text
 	.def	_bit_ui_text;	.scl	2;	.type	32;	.endef
@@ -12619,59 +13033,59 @@ _bit_ui_text:
 	lea	rcx, "api_once"[rip]
 	call	[QWORD PTR __imp_InitOnceExecuteOnce[rip]]
 	cmp	DWORD PTR "api_ready"[rip], 0
-	je	.Lbit_window_165
+	je	.Lbit_window_228
 	test	r15, r15
-	je	.Lbit_window_126
+	je	.Lbit_window_189
 	test	rbx, rbx
-	je	.Lbit_window_126
+	je	.Lbit_window_189
 	cmp	QWORD PTR 8[rbx], 5
-	jne	.Lbit_window_126
+	jne	.Lbit_window_189
 	mov	rax, QWORD PTR [rbx]
 	mov	r14, QWORD PTR [rax]
 	mov	r13, QWORD PTR 8[rax]
 	cmp	r13, 32768
-	ja	.Lbit_window_128
+	ja	.Lbit_window_191
 	cmp	r14, 32768
-	ja	.Lbit_window_128
+	ja	.Lbit_window_191
 	mov	rcx, QWORD PTR 8[r15]
 	mov	rdx, r14
 	imul	rdx, r13
 	sal	rdx, 2
 	cmp	rcx, rdx
-	jne	.Lbit_window_128
+	jne	.Lbit_window_191
 	test	rcx, rcx
-	je	.Lbit_window_129
+	je	.Lbit_window_192
 	cmp	QWORD PTR [r15], 0
-	je	.Lbit_window_128
-.Lbit_window_129:
+	je	.Lbit_window_191
+.Lbit_window_192:
 	mov	rsi, QWORD PTR 16[rax]
 	mov	QWORD PTR 72[rsp], rsi
 	lea	rdx, 1000000000[rsi]
 	cmp	rdx, 2000000000
-	ja	.Lbit_window_130
+	ja	.Lbit_window_193
 	mov	rdi, QWORD PTR 24[rax]
 	mov	QWORD PTR 80[rsp], rdi
 	lea	rdx, 1000000000[rdi]
 	cmp	rdx, 2000000000
-	ja	.Lbit_window_130
+	ja	.Lbit_window_193
 	mov	rbp, QWORD PTR 32[rax]
 	mov	rax, rbp
 	shr	rax, 32
-	jne	.Lbit_window_166
+	jne	.Lbit_window_229
 	lea	rax, -6[r12]
 	cmp	rax, 250
-	ja	.Lbit_window_167
+	ja	.Lbit_window_230
 	mov	rcx, QWORD PTR 64[rsp]
 	call	"strlen"
 	mov	rbx, rax
 	cmp	rax, 1048576
-	ja	.Lbit_window_168
+	ja	.Lbit_window_231
 	lea	rcx, 240[rsp]
 	mov	r8, r12
 	mov	rdx, QWORD PTR 56[rsp]
 	call	"font_open"
 	test	eax, eax
-	je	.Lbit_window_169
+	je	.Lbit_window_232
 	mov	QWORD PTR 232[rsp], 0
 	mov	DWORD PTR 40[rsp], 0
 	mov	QWORD PTR 32[rsp], 0
@@ -12682,60 +13096,60 @@ _bit_ui_text:
 	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]
 	mov	r12d, eax
 	test	rbx, rbx
-	je	.Lbit_window_151
+	je	.Lbit_window_214
 	test	eax, eax
-	jne	.Lbit_window_170
+	jne	.Lbit_window_233
 	mov	QWORD PTR 56[rsp], 0
-	lea	rbx, .Lbit_window_C51[rip]
-.Lbit_window_137:
+	lea	rbx, .Lbit_window_C50[rip]
+.Lbit_window_200:
 	mov	rcx, QWORD PTR 56[rsp]
 	call	"free"
 	lea	rcx, 240[rsp]
 	call	"font_done"
-.Lbit_window_149:
+.Lbit_window_212:
 	mov	rsi, QWORD PTR 88[rsp]
 	mov	rdi, rbx
 	call	_bit_die
-.Lbit_window_165:
+.Lbit_window_228:
 	mov	rsi, QWORD PTR 88[rsp]
 	lea	rdi, .Lbit_window_C44[rip]
 	call	_bit_die
-.Lbit_window_126:
-	mov	rsi, QWORD PTR 88[rsp]
-	lea	rdi, .Lbit_window_C54[rip]
-	call	_bit_die
-.Lbit_window_128:
-	mov	rsi, QWORD PTR 88[rsp]
-	lea	rdi, .Lbit_window_C55[rip]
-	call	_bit_die
-.Lbit_window_130:
+.Lbit_window_189:
 	mov	rsi, QWORD PTR 88[rsp]
 	lea	rdi, .Lbit_window_C56[rip]
 	call	_bit_die
-.Lbit_window_166:
+.Lbit_window_191:
 	mov	rsi, QWORD PTR 88[rsp]
 	lea	rdi, .Lbit_window_C57[rip]
 	call	_bit_die
-.Lbit_window_167:
-	mov	rsi, QWORD PTR 88[rsp]
-	lea	rdi, .Lbit_window_C45[rip]
-	call	_bit_die
-.Lbit_window_168:
+.Lbit_window_193:
 	mov	rsi, QWORD PTR 88[rsp]
 	lea	rdi, .Lbit_window_C58[rip]
 	call	_bit_die
-.Lbit_window_169:
+.Lbit_window_229:
+	mov	rsi, QWORD PTR 88[rsp]
+	lea	rdi, .Lbit_window_C59[rip]
+	call	_bit_die
+.Lbit_window_230:
+	mov	rsi, QWORD PTR 88[rsp]
+	lea	rdi, .Lbit_window_C45[rip]
+	call	_bit_die
+.Lbit_window_231:
+	mov	rsi, QWORD PTR 88[rsp]
+	lea	rdi, .Lbit_window_C48[rip]
+	call	_bit_die
+.Lbit_window_232:
 	mov	rsi, QWORD PTR 88[rsp]
 	lea	rdi, .Lbit_window_C46[rip]
 	call	_bit_die
-.Lbit_window_170:
+.Lbit_window_233:
 	cdqe
 	mov	QWORD PTR 96[rsp], rax
 	lea	rcx, 2[rax+rax]
 	call	"malloc"
 	mov	QWORD PTR 56[rsp], rax
 	test	rax, rax
-	je	.Lbit_window_153
+	je	.Lbit_window_216
 	mov	DWORD PTR 40[rsp], r12d
 	mov	QWORD PTR 32[rsp], rax
 	mov	r9d, ebx
@@ -12744,7 +13158,7 @@ _bit_ui_text:
 	mov	ecx, 65001
 	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]
 	test	eax, eax
-	je	.Lbit_window_154
+	je	.Lbit_window_217
 	mov	rax, QWORD PTR 56[rsp]
 	mov	rsi, QWORD PTR 96[rsp]
 	mov	WORD PTR [rax+rsi*2], 0
@@ -12760,7 +13174,7 @@ _bit_ui_text:
 	mov	rcx, rbx
 	call	[QWORD PTR "api"[rip+296]]
 	test	eax, eax
-	je	.Lbit_window_155
+	je	.Lbit_window_218
 	mov	rcx, QWORD PTR 72[rsp]
 	test	rcx, rcx
 	mov	eax, 0
@@ -12780,9 +13194,9 @@ _bit_ui_text:
 	cmp	rax, r13
 	cmovg	rax, r13
 	cmp	r11, rdi
-	jle	.Lbit_window_136
+	jle	.Lbit_window_199
 	cmp	rax, rsi
-	jle	.Lbit_window_136
+	jle	.Lbit_window_199
 	mov	QWORD PTR 64[rsp], rdi
 	mov	r9d, DWORD PTR 64[rsp]
 	sub	r11d, r9d
@@ -12810,18 +13224,18 @@ _bit_ui_text:
 	call	[QWORD PTR "api"[rip+256]]
 	mov	r13, rax
 	test	rax, rax
-	je	.Lbit_window_156
+	je	.Lbit_window_219
 	cmp	QWORD PTR 232[rsp], 0
-	je	.Lbit_window_157
+	je	.Lbit_window_220
 	mov	rdx, rax
 	mov	QWORD PTR 120[rsp], rbx
 	mov	rcx, rbx
 	call	[QWORD PTR "api"[rip+232]]
 	mov	QWORD PTR 136[rsp], rax
 	lea	rax, -1[rax]
-	lea	rbx, .Lbit_window_C50[rip]
+	lea	rbx, .Lbit_window_C55[rip]
 	cmp	rax, -3
-	ja	.Lbit_window_138
+	ja	.Lbit_window_201
 	movsxd	r11, DWORD PTR 96[rsp]
 	mov	QWORD PTR 128[rsp], r11
 	movsxd	rax, DWORD PTR 108[rsp]
@@ -12861,12 +13275,12 @@ _bit_ui_text:
 	mov	rcx, rbx
 	call	[QWORD PTR "api"[rip+296]]
 	test	eax, eax
-	je	.Lbit_window_139
+	je	.Lbit_window_202
 	call	[QWORD PTR "api"[rip+288]]
 	test	eax, eax
-	je	.Lbit_window_139
+	je	.Lbit_window_202
 	cmp	DWORD PTR 108[rsp], 0
-	jle	.Lbit_window_142
+	jle	.Lbit_window_205
 	mov	rdi, QWORD PTR 128[rsp]
 	lea	rsi, 0[0+rdi*4]
 	mov	eax, DWORD PTR 96[rsp]
@@ -12888,14 +13302,14 @@ _bit_ui_text:
 	mov	QWORD PTR 112[rsp], r13
 	mov	QWORD PTR 80[rsp], r9
 	mov	r13, rdi
-	jmp	.Lbit_window_143
-.Lbit_window_139:
-	lea	rbx, .Lbit_window_C48[rip]
-.Lbit_window_141:
+	jmp	.Lbit_window_206
+.Lbit_window_202:
+	lea	rbx, .Lbit_window_C53[rip]
+.Lbit_window_204:
 	mov	rdx, QWORD PTR 136[rsp]
 	mov	rcx, QWORD PTR 120[rsp]
 	call	[QWORD PTR "api"[rip+232]]
-.Lbit_window_138:
+.Lbit_window_201:
 	mov	rcx, r13
 	call	[QWORD PTR "api"[rip+240]]
 	mov	rcx, QWORD PTR 56[rsp]
@@ -12903,8 +13317,8 @@ _bit_ui_text:
 	lea	rcx, 240[rsp]
 	call	"font_done"
 	test	rbx, rbx
-	jne	.Lbit_window_149
-.Lbit_window_124:
+	jne	.Lbit_window_212
+.Lbit_window_187:
 	add	rsp, 280
 	pop	rbx
 	pop	rbp
@@ -12914,15 +13328,15 @@ _bit_ui_text:
 	pop	r15
 	ret
 	.p2align 5
-.Lbit_window_144:
+.Lbit_window_207:
 	add	rdi, 4
 	cmp	rdi, rbx
-	je	.Lbit_window_171
-.Lbit_window_146:
+	je	.Lbit_window_234
+.Lbit_window_209:
 	mov	rdx, QWORD PTR 232[rsp]
 	movzx	r9d, BYTE PTR [rdx+rdi]
 	test	r9d, r9d
-	je	.Lbit_window_144
+	je	.Lbit_window_207
 	lea	r8, [rdi+r11]
 	add	r8, QWORD PTR [r15]
 	mov	edx, 0
@@ -12930,7 +13344,7 @@ _bit_ui_text:
 	sub	r14d, r9d
 	mov	r12d, r14d
 	mov	QWORD PTR 64[rsp], rdi
-.Lbit_window_145:
+.Lbit_window_208:
 	movzx	edi, BYTE PTR [r8+rdx]
 	imul	edi, r12d
 	lea	ecx, 0[0+rdx*8]
@@ -12944,13 +13358,13 @@ _bit_ui_text:
 	mov	BYTE PTR [r8+rdx], cl
 	add	rdx, 1
 	cmp	rdx, 3
-	jne	.Lbit_window_145
+	jne	.Lbit_window_208
 	mov	rdi, QWORD PTR 64[rsp]
 	mov	BYTE PTR 3[r8], r13b
-	jmp	.Lbit_window_144
-.Lbit_window_171:
+	jmp	.Lbit_window_207
+.Lbit_window_234:
 	mov	edx, DWORD PTR 72[rsp]
-.Lbit_window_148:
+.Lbit_window_211:
 	add	edx, 1
 	add	rbx, rsi
 	mov	rdi, QWORD PTR 80[rsp]
@@ -12958,61 +13372,61 @@ _bit_ui_text:
 	mov	rdi, QWORD PTR 128[rsp]
 	add	rax, rdi
 	cmp	DWORD PTR 108[rsp], edx
-	je	.Lbit_window_162
-.Lbit_window_143:
+	je	.Lbit_window_225
+.Lbit_window_206:
 	lea	rdi, 0[0+rax*4]
 	cmp	DWORD PTR 96[rsp], 0
-	jle	.Lbit_window_148
+	jle	.Lbit_window_211
 	mov	DWORD PTR 72[rsp], edx
-	jmp	.Lbit_window_146
-.Lbit_window_162:
+	jmp	.Lbit_window_209
+.Lbit_window_225:
 	mov	r13, QWORD PTR 112[rsp]
-.Lbit_window_142:
+.Lbit_window_205:
 	mov	ebx, 0
-	jmp	.Lbit_window_141
-.Lbit_window_157:
-	lea	rbx, .Lbit_window_C49[rip]
-	jmp	.Lbit_window_138
-.Lbit_window_153:
-	lea	rbx, .Lbit_window_C53[rip]
-	jmp	.Lbit_window_137
-.Lbit_window_154:
+	jmp	.Lbit_window_204
+.Lbit_window_220:
+	lea	rbx, .Lbit_window_C54[rip]
+	jmp	.Lbit_window_201
+.Lbit_window_216:
 	lea	rbx, .Lbit_window_C51[rip]
-	jmp	.Lbit_window_137
-.Lbit_window_155:
+	jmp	.Lbit_window_200
+.Lbit_window_217:
+	lea	rbx, .Lbit_window_C50[rip]
+	jmp	.Lbit_window_200
+.Lbit_window_218:
 	lea	rbx, .Lbit_window_C52[rip]
-	jmp	.Lbit_window_137
-.Lbit_window_156:
-	lea	rbx, .Lbit_window_C49[rip]
-	jmp	.Lbit_window_137
-.Lbit_window_151:
+	jmp	.Lbit_window_200
+.Lbit_window_219:
+	lea	rbx, .Lbit_window_C54[rip]
+	jmp	.Lbit_window_200
+.Lbit_window_214:
 	mov	QWORD PTR 56[rsp], 0
-.Lbit_window_136:
+.Lbit_window_199:
 	mov	rcx, QWORD PTR 56[rsp]
 	call	"free"
 	lea	rcx, 240[rsp]
 	call	"font_done"
-	jmp	.Lbit_window_124
+	jmp	.Lbit_window_187
 	.section .rdata,"dr"
 	.align 8
-.Lbit_window_C59:
+.Lbit_window_C60:
 	.ascii "window APIs unavailable (Windows 10 or later is required)\0"
 	.align 8
-.Lbit_window_C60:
+.Lbit_window_C61:
 	.ascii "window dimensions must be in 1..32768\0"
 	.align 8
-.Lbit_window_C61:
-	.ascii "window title must be valid UTF-8\0"
 .Lbit_window_C62:
-	.ascii "cannot allocate window\0"
+	.ascii "window title must be valid UTF-8\0"
 .Lbit_window_C63:
-	.ascii "cannot register window class\0"
+	.ascii "cannot allocate window\0"
 .Lbit_window_C64:
+	.ascii "cannot register window class\0"
+.Lbit_window_C65:
 	.ascii "window registry exhausted\0"
 	.align 8
-.Lbit_window_C65:
-	.ascii "cannot allocate window registry\0"
 .Lbit_window_C66:
+	.ascii "cannot allocate window registry\0"
+.Lbit_window_C67:
 	.ascii "cannot create window\0"
 	.text
 	.globl	_bit_window_new
@@ -13035,13 +13449,13 @@ _bit_window_new:
 	lea	rcx, "api_once"[rip]
 	call	[QWORD PTR __imp_InitOnceExecuteOnce[rip]]
 	cmp	DWORD PTR "api_ready"[rip], 0
-	je	.Lbit_window_193
+	je	.Lbit_window_256
 	lea	rax, -1[r14]
 	cmp	rax, 32767
-	ja	.Lbit_window_189
+	ja	.Lbit_window_252
 	lea	rax, -1[r13]
 	cmp	rax, 32767
-	ja	.Lbit_window_189
+	ja	.Lbit_window_252
 	mov	DWORD PTR 40[rsp], 0
 	mov	QWORD PTR 32[rsp], 0
 	mov	r9d, -1
@@ -13051,19 +13465,19 @@ _bit_window_new:
 	call	[QWORD PTR __imp_MultiByteToWideChar[rip]]
 	mov	ebx, eax
 	test	eax, eax
-	je	.Lbit_window_194
+	je	.Lbit_window_257
 	movsxd	rcx, eax
 	add	rcx, rcx
 	call	"malloc"
 	mov	r12, rax
-	mov	edx, 1648
+	mov	edx, 2688
 	mov	ecx, 1
 	call	"calloc"
 	mov	rbp, rax
 	test	r12, r12
-	je	.Lbit_window_190
+	je	.Lbit_window_253
 	test	rax, rax
-	je	.Lbit_window_190
+	je	.Lbit_window_253
 	mov	DWORD PTR 40[rsp], ebx
 	mov	QWORD PTR 32[rsp], r12
 	mov	r9d, -1
@@ -13093,8 +13507,8 @@ _bit_window_new:
 	mov	rcx, rbx
 	call	[QWORD PTR "api"[rip+80]]
 	test	ax, ax
-	je	.Lbit_window_195
-.Lbit_window_179:
+	je	.Lbit_window_258
+.Lbit_window_242:
 	mov	rcx, -4
 	call	[QWORD PTR "api"[rip+152]]
 	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]
@@ -13102,34 +13516,23 @@ _bit_window_new:
 	call	_bit_lock
 	mov	rbx, QWORD PTR "slot_count"[rip]
 	test	rbx, rbx
-	je	.Lbit_window_180
+	je	.Lbit_window_243
 	mov	rdx, QWORD PTR "slots"[rip]
 	mov	eax, 0
-	jmp	.Lbit_window_181
-.Lbit_window_193:
-	mov	rsi, QWORD PTR 104[rsp]
-	lea	rdi, .Lbit_window_C59[rip]
-	call	_bit_die
-.Lbit_window_189:
+	jmp	.Lbit_window_244
+.Lbit_window_256:
 	mov	rsi, QWORD PTR 104[rsp]
 	lea	rdi, .Lbit_window_C60[rip]
 	call	_bit_die
-.Lbit_window_194:
+.Lbit_window_252:
 	mov	rsi, QWORD PTR 104[rsp]
 	lea	rdi, .Lbit_window_C61[rip]
 	call	_bit_die
-.Lbit_window_190:
-	mov	rcx, r12
-	call	"free"
-	mov	rcx, rbp
-	call	"free"
+.Lbit_window_257:
 	mov	rsi, QWORD PTR 104[rsp]
 	lea	rdi, .Lbit_window_C62[rip]
 	call	_bit_die
-.Lbit_window_195:
-	call	[QWORD PTR __imp_GetLastError[rip]]
-	cmp	eax, 1410
-	je	.Lbit_window_179
+.Lbit_window_253:
 	mov	rcx, r12
 	call	"free"
 	mov	rcx, rbp
@@ -13137,20 +13540,31 @@ _bit_window_new:
 	mov	rsi, QWORD PTR 104[rsp]
 	lea	rdi, .Lbit_window_C63[rip]
 	call	_bit_die
+.Lbit_window_258:
+	call	[QWORD PTR __imp_GetLastError[rip]]
+	cmp	eax, 1410
+	je	.Lbit_window_242
+	mov	rcx, r12
+	call	"free"
+	mov	rcx, rbp
+	call	"free"
+	mov	rsi, QWORD PTR 104[rsp]
+	lea	rdi, .Lbit_window_C64[rip]
+	call	_bit_die
 	.p2align 5
-.Lbit_window_183:
+.Lbit_window_246:
 	add	rax, 1
 	add	rdx, 16
 	cmp	rax, rbx
-	je	.Lbit_window_182
-.Lbit_window_181:
+	je	.Lbit_window_245
+.Lbit_window_244:
 	cmp	QWORD PTR [rdx], 0
-	jne	.Lbit_window_183
+	jne	.Lbit_window_246
 	cmp	DWORD PTR 8[rdx], 2147483646
-	ja	.Lbit_window_183
+	ja	.Lbit_window_246
 	cmp	rbx, rax
-	je	.Lbit_window_196
-.Lbit_window_184:
+	je	.Lbit_window_259
+.Lbit_window_247:
 	mov	rbx, rax
 	sal	rbx, 4
 	mov	rcx, rbx
@@ -13195,7 +13609,7 @@ _bit_window_new:
 	mov	rcx, r12
 	call	"free"
 	test	r13, r13
-	je	.Lbit_window_197
+	je	.Lbit_window_260
 	mov	edx, 5
 	mov	rcx, r13
 	call	[QWORD PTR "api"[rip+112]]
@@ -13210,19 +13624,19 @@ _bit_window_new:
 	pop	r14
 	pop	r15
 	ret
-.Lbit_window_196:
+.Lbit_window_259:
 	mov	rbx, rax
-.Lbit_window_182:
+.Lbit_window_245:
 	cmp	rbx, 268435438
-	ja	.Lbit_window_198
-.Lbit_window_180:
+	ja	.Lbit_window_261
+.Lbit_window_243:
 	lea	r15, 16[rbx]
 	mov	rdx, r15
 	sal	rdx, 4
 	mov	rcx, QWORD PTR "slots"[rip]
 	call	"realloc"
 	test	rax, rax
-	je	.Lbit_window_199
+	je	.Lbit_window_262
 	mov	rdx, rbx
 	sal	rdx, 4
 	add	rdx, rax
@@ -13233,7 +13647,7 @@ _bit_window_new:
 	movups	XMMWORD PTR 240[rdx], xmm0
 	mov	edi, 192
 	mov	ecx, 0
-.Lbit_window_186:
+.Lbit_window_249:
 	mov	esi, ecx
 	movups	XMMWORD PTR [rdx+rsi], xmm0
 	movups	XMMWORD PTR 16[rdx+rsi], xmm0
@@ -13241,21 +13655,12 @@ _bit_window_new:
 	movups	XMMWORD PTR 48[rdx+rsi], xmm0
 	add	ecx, 64
 	cmp	ecx, edi
-	jb	.Lbit_window_186
+	jb	.Lbit_window_249
 	mov	QWORD PTR "slots"[rip], rax
 	mov	QWORD PTR "slot_count"[rip], r15
 	mov	rax, rbx
-	jmp	.Lbit_window_184
-.Lbit_window_198:
-	call	_bit_unlock
-	mov	rcx, r12
-	call	"free"
-	mov	rcx, rbp
-	call	"free"
-	mov	rsi, QWORD PTR 104[rsp]
-	lea	rdi, .Lbit_window_C64[rip]
-	call	_bit_die
-.Lbit_window_199:
+	jmp	.Lbit_window_247
+.Lbit_window_261:
 	call	_bit_unlock
 	mov	rcx, r12
 	call	"free"
@@ -13264,7 +13669,16 @@ _bit_window_new:
 	mov	rsi, QWORD PTR 104[rsp]
 	lea	rdi, .Lbit_window_C65[rip]
 	call	_bit_die
-.Lbit_window_197:
+.Lbit_window_262:
+	call	_bit_unlock
+	mov	rcx, r12
+	call	"free"
+	mov	rcx, rbp
+	call	"free"
+	mov	rsi, QWORD PTR 104[rsp]
+	lea	rdi, .Lbit_window_C66[rip]
+	call	_bit_die
+.Lbit_window_260:
 	call	_bit_lock
 	mov	rax, QWORD PTR "slots"[rip]
 	mov	QWORD PTR [rax+rbx], 0
@@ -13272,7 +13686,7 @@ _bit_window_new:
 	mov	rcx, rbp
 	call	"free"
 	mov	rsi, QWORD PTR 104[rsp]
-	lea	rdi, .Lbit_window_C66[rip]
+	lea	rdi, .Lbit_window_C67[rip]
 	call	_bit_die
 	.globl	_bit_window_alive
 	.def	_bit_window_alive;	.scl	2;	.type	32;	.endef
@@ -13284,19 +13698,23 @@ _bit_window_alive:
 	call	"lookup"
 	mov	edx, 0
 	test	rax, rax
-	je	.Lbit_window_201
+	je	.Lbit_window_264
 	cmp	QWORD PTR [rax], 0
 	setne	dl
 	movzx	edx, dl
-.Lbit_window_201:
+.Lbit_window_264:
 	movsxd	rax, edx
 	add	rsp, 40
 	ret
 	.section .rdata,"dr"
-.Lbit_window_C67:
-	.ascii "window is closed\0"
 .Lbit_window_C68:
+	.ascii "window is closed\0"
+.Lbit_window_C69:
 	.ascii "cannot allocate window frame\0"
+.Lbit_window_C70:
+	.ascii "cannot allocate window text\0"
+.Lbit_window_C71:
+	.ascii "\0"
 	.text
 	.globl	_bit_window_poll
 	.def	_bit_window_poll;	.scl	2;	.type	32;	.endef
@@ -13314,47 +13732,47 @@ _bit_window_poll:
 	mov	rdx, rsi
 	call	"lookup"
 	cmp	QWORD PTR [rax], 0
-	je	.Lbit_window_225
+	je	.Lbit_window_291
 	mov	rbx, rax
 	mov	ebp, 4096
 	lea	r12, 80[rsp]
-	jmp	.Lbit_window_205
-.Lbit_window_225:
+	jmp	.Lbit_window_268
+.Lbit_window_291:
 	mov	rsi, QWORD PTR 56[rsp]
-	lea	rdi, .Lbit_window_C67[rip]
+	lea	rdi, .Lbit_window_C68[rip]
 	call	_bit_die
-.Lbit_window_226:
+.Lbit_window_292:
 	call	_bit_lock
 	cmp	QWORD PTR "slot_count"[rip], 0
-	je	.Lbit_window_207
+	je	.Lbit_window_270
 	mov	r13d, 0
-	jmp	.Lbit_window_209
+	jmp	.Lbit_window_272
 	.p2align 6
-.Lbit_window_208:
+.Lbit_window_271:
 	add	r13, 1
 	cmp	r13, QWORD PTR "slot_count"[rip]
-	jnb	.Lbit_window_207
-.Lbit_window_209:
+	jnb	.Lbit_window_270
+.Lbit_window_272:
 	mov	r14, r13
 	sal	r14, 4
 	mov	rax, QWORD PTR "slots"[rip]
 	mov	rax, QWORD PTR [rax+r14]
 	test	rax, rax
-	je	.Lbit_window_208
+	je	.Lbit_window_271
 	mov	r15d, DWORD PTR 8[rax]
 	call	[QWORD PTR __imp_GetCurrentThreadId[rip]]
 	cmp	r15d, eax
-	jne	.Lbit_window_208
+	jne	.Lbit_window_271
 	mov	rax, QWORD PTR "slots"[rip]
 	mov	rax, QWORD PTR [rax+r14]
 	mov	DWORD PTR 68[rax], 1
-	jmp	.Lbit_window_208
-.Lbit_window_207:
+	jmp	.Lbit_window_271
+.Lbit_window_270:
 	call	_bit_unlock
-.Lbit_window_210:
+.Lbit_window_273:
 	sub	ebp, 1
-	je	.Lbit_window_211
-.Lbit_window_205:
+	je	.Lbit_window_274
+.Lbit_window_268:
 	mov	DWORD PTR 32[rsp], 1
 	mov	r9d, 0
 	mov	r8d, 0
@@ -13362,71 +13780,83 @@ _bit_window_poll:
 	mov	rcx, r12
 	call	[QWORD PTR "api"[rip+128]]
 	test	eax, eax
-	je	.Lbit_window_211
+	je	.Lbit_window_274
 	cmp	DWORD PTR 88[rsp], 18
-	je	.Lbit_window_226
+	je	.Lbit_window_292
 	mov	rcx, r12
 	call	[QWORD PTR "api"[rip+136]]
 	mov	rcx, r12
 	call	[QWORD PTR "api"[rip+144]]
-	jmp	.Lbit_window_210
-.Lbit_window_211:
+	jmp	.Lbit_window_273
+.Lbit_window_274:
 	lea	rdx, 76[rsp]
 	lea	r8, 72[rsp]
 	mov	rcx, rbx
 	call	"size_of"
-	mov	ebp, DWORD PTR 76[rsp]
-	cmp	DWORD PTR 32[rbx], ebp
-	je	.Lbit_window_227
-.Lbit_window_213:
+	mov	r12d, DWORD PTR 76[rsp]
+	cmp	DWORD PTR 32[rbx], r12d
+	je	.Lbit_window_293
+.Lbit_window_276:
 	mov	DWORD PTR 64[rbx], 1
-.Lbit_window_214:
-	mov	DWORD PTR 32[rbx], ebp
-	mov	r12d, DWORD PTR 72[rsp]
-	mov	DWORD PTR 36[rbx], r12d
+.Lbit_window_277:
+	mov	DWORD PTR 32[rbx], r12d
+	mov	r13d, DWORD PTR 72[rsp]
+	mov	DWORD PTR 36[rbx], r13d
 	mov	edx, 8
-	mov	ecx, 17
+	mov	ecx, 19
 	call	"calloc"
-	mov	rdi, rax
+	mov	rbp, rax
 	test	rax, rax
-	je	.Lbit_window_228
-	pxor	xmm1, xmm1
-	movsxd	rax, ebp
-	mov	QWORD PTR [rdi], rax
+	je	.Lbit_window_294
 	movsxd	rax, r12d
-	mov	QWORD PTR 8[rdi], rax
+	mov	QWORD PTR 0[rbp], rax
+	movsxd	rax, r13d
+	mov	QWORD PTR 8[rbp], rax
 	movsxd	rax, DWORD PTR 52[rbx]
-	mov	QWORD PTR 16[rdi], rax
+	mov	QWORD PTR 16[rbp], rax
 	movsxd	rax, DWORD PTR 56[rbx]
-	mov	QWORD PTR 24[rdi], rax
+	mov	QWORD PTR 24[rbp], rax
 	movsxd	rax, DWORD PTR 60[rbx]
-	mov	QWORD PTR 32[rdi], rax
+	mov	QWORD PTR 32[rbp], rax
 	movzx	eax, BYTE PTR 1608[rbx]
-	mov	QWORD PTR 40[rdi], rax
+	mov	QWORD PTR 40[rbp], rax
 	movzx	eax, BYTE PTR 1611[rbx]
-	mov	QWORD PTR 48[rdi], rax
+	mov	QWORD PTR 48[rbp], rax
 	movzx	eax, BYTE PTR 1614[rbx]
-	mov	QWORD PTR 56[rdi], rax
+	mov	QWORD PTR 56[rbp], rax
 	movzx	eax, BYTE PTR 1609[rbx]
-	mov	QWORD PTR 64[rdi], rax
+	mov	QWORD PTR 64[rbp], rax
 	movzx	eax, BYTE PTR 1612[rbx]
-	mov	QWORD PTR 72[rdi], rax
+	mov	QWORD PTR 72[rbp], rax
 	movzx	eax, BYTE PTR 1615[rbx]
-	mov	QWORD PTR 80[rdi], rax
+	mov	QWORD PTR 80[rbp], rax
 	movzx	eax, BYTE PTR 1610[rbx]
-	mov	QWORD PTR 88[rdi], rax
+	mov	QWORD PTR 88[rbp], rax
 	movzx	eax, BYTE PTR 1613[rbx]
-	mov	QWORD PTR 96[rdi], rax
+	mov	QWORD PTR 96[rbp], rax
 	movzx	eax, BYTE PTR 1616[rbx]
-	mov	QWORD PTR 104[rdi], rax
+	mov	QWORD PTR 104[rbp], rax
 	movsxd	rax, DWORD PTR 64[rbx]
-	mov	QWORD PTR 112[rdi], rax
+	mov	QWORD PTR 112[rbp], rax
 	movsxd	rax, DWORD PTR 68[rbx]
-	mov	QWORD PTR 120[rdi], rax
+	mov	QWORD PTR 120[rbp], rax
 	mov	rax, QWORD PTR 24[rbx]
 	add	rax, 1
 	mov	QWORD PTR 24[rbx], rax
-	mov	QWORD PTR 128[rdi], rax
+	mov	QWORD PTR 128[rbp], rax
+	mov	edx, DWORD PTR 2644[rbx]
+	lea	rax, .Lbit_window_C71[rip]
+	test	edx, edx
+	jne	.Lbit_window_295
+.Lbit_window_281:
+	pxor	xmm1, xmm1
+	mov	QWORD PTR 136[rbp], rax
+	movsxd	rax, DWORD PTR 2660[rbx]
+	mov	QWORD PTR 144[rbp], rax
+	mov	DWORD PTR 2648[rbx], 0
+	mov	DWORD PTR 2644[rbx], 0
+	mov	BYTE PTR 1617[rbx], 0
+	mov	DWORD PTR 2660[rbx], 0
 	movdqu	xmm2, XMMWORD PTR 72[rbx]
 	movups	XMMWORD PTR 840[rbx], xmm2
 	movdqu	xmm3, XMMWORD PTR 88[rbx]
@@ -13457,10 +13887,10 @@ _bit_window_poll:
 	movups	XMMWORD PTR 1048[rbx], xmm3
 	movdqu	xmm4, XMMWORD PTR 296[rbx]
 	movups	XMMWORD PTR 1064[rbx], xmm4
-	mov	r8, QWORD PTR 312[rbx]
-	mov	r9, QWORD PTR 320[rbx]
-	mov	QWORD PTR 1080[rbx], r8
-	mov	QWORD PTR 1088[rbx], r9
+	mov	rsi, QWORD PTR 312[rbx]
+	mov	rdi, QWORD PTR 320[rbx]
+	mov	QWORD PTR 1080[rbx], rsi
+	mov	QWORD PTR 1088[rbx], rdi
 	lea	rax, 328[rbx]
 	movdqu	xmm5, XMMWORD PTR 328[rbx]
 	movups	XMMWORD PTR 1096[rbx], xmm5
@@ -13532,17 +13962,17 @@ _bit_window_poll:
 	movups	XMMWORD PTR 208[rax], xmm1
 	movups	XMMWORD PTR 224[rax], xmm1
 	movups	XMMWORD PTR 240[rax], xmm1
-	mov	r8d, 192
+	mov	edi, 192
 	mov	ecx, 0
-.Lbit_window_216:
+.Lbit_window_282:
 	mov	esi, ecx
 	movups	XMMWORD PTR [rax+rsi], xmm0
 	movups	XMMWORD PTR 16[rax+rsi], xmm0
 	movups	XMMWORD PTR 32[rax+rsi], xmm0
 	movups	XMMWORD PTR 48[rax+rsi], xmm0
 	add	ecx, 64
-	cmp	ecx, r8d
-	jb	.Lbit_window_216
+	cmp	ecx, edi
+	jb	.Lbit_window_282
 	movdqa	xmm0, xmm1
 	movups	XMMWORD PTR 192[rdx], xmm1
 	movups	XMMWORD PTR 208[rdx], xmm1
@@ -13550,7 +13980,7 @@ _bit_window_poll:
 	movups	XMMWORD PTR 240[rdx], xmm1
 	mov	esi, 192
 	mov	eax, 0
-.Lbit_window_218:
+.Lbit_window_284:
 	mov	ecx, eax
 	movups	XMMWORD PTR [rdx+rcx], xmm0
 	movups	XMMWORD PTR 16[rdx+rcx], xmm0
@@ -13558,7 +13988,7 @@ _bit_window_poll:
 	movups	XMMWORD PTR 48[rdx+rcx], xmm0
 	add	eax, 64
 	cmp	eax, esi
-	jb	.Lbit_window_218
+	jb	.Lbit_window_284
 	mov	WORD PTR 1611[rbx], 0
 	mov	BYTE PTR 1613[rbx], 0
 	mov	WORD PTR 1614[rbx], 0
@@ -13567,9 +13997,10 @@ _bit_window_poll:
 	mov	DWORD PTR 60[rbx], 0
 	mov	DWORD PTR 68[rbx], 0
 	mov	DWORD PTR 48[rbx], 1
-	mov	DWORD PTR 40[rbx], ebp
-	mov	DWORD PTR 44[rbx], r12d
+	mov	DWORD PTR 40[rbx], r12d
+	mov	DWORD PTR 44[rbx], r13d
 	lea	rsi, "frame_kind"[rip]
+	mov	rdi, rbp
 	call	_bit_mas_register
 	add	rsp, 136
 	pop	rbx
@@ -13579,20 +14010,40 @@ _bit_window_poll:
 	pop	r14
 	pop	r15
 	ret
-.Lbit_window_227:
+.Lbit_window_293:
 	mov	eax, DWORD PTR 72[rsp]
 	cmp	DWORD PTR 36[rbx], eax
-	jne	.Lbit_window_213
-	jmp	.Lbit_window_214
-.Lbit_window_228:
+	jne	.Lbit_window_276
+	jmp	.Lbit_window_277
+.Lbit_window_294:
 	mov	rsi, QWORD PTR 56[rsp]
-	lea	rdi, .Lbit_window_C68[rip]
+	lea	rdi, .Lbit_window_C69[rip]
+	call	_bit_die
+.Lbit_window_295:
+	lea	r15d, 1[rdx]
+	mov	rcx, r15
+	call	"malloc"
+	mov	r14, rax
+	test	rax, rax
+	je	.Lbit_window_296
+	lea	rdx, 1617[rbx]
+	mov	r8, r15
+	mov	rcx, rax
+	call	"memcpy"
+	mov	rdi, r14
+	call	_bit_str_adopt
+	jmp	.Lbit_window_281
+.Lbit_window_296:
+	mov	rcx, rbp
+	call	"free"
+	mov	rsi, QWORD PTR 56[rsp]
+	lea	rdi, .Lbit_window_C70[rip]
 	call	_bit_die
 	.section .rdata,"dr"
-.Lbit_window_C69:
+.Lbit_window_C72:
 	.ascii "key code must be in 0..255\0"
 	.align 8
-.Lbit_window_C70:
+.Lbit_window_C73:
 	.ascii "poll window before reading keys\0"
 	.text
 	.globl	_bit_window_key
@@ -13610,51 +14061,51 @@ _bit_window_key:
 	mov	rcx, rdi
 	call	"lookup"
 	cmp	rbx, 255
-	ja	.Lbit_window_236
+	ja	.Lbit_window_304
 	cmp	DWORD PTR 48[rax], 0
-	je	.Lbit_window_237
+	je	.Lbit_window_305
 	test	rbp, rbp
-	jne	.Lbit_window_232
+	jne	.Lbit_window_300
 	movzx	eax, BYTE PTR 840[rax+rbx]
-.Lbit_window_229:
+.Lbit_window_297:
 	add	rsp, 32
 	pop	rbx
 	pop	rbp
 	pop	r14
 	ret
-.Lbit_window_236:
+.Lbit_window_304:
 	mov	rsi, r14
-	lea	rdi, .Lbit_window_C69[rip]
+	lea	rdi, .Lbit_window_C72[rip]
 	call	_bit_die
-.Lbit_window_237:
+.Lbit_window_305:
 	mov	rsi, r14
-	lea	rdi, .Lbit_window_C70[rip]
+	lea	rdi, .Lbit_window_C73[rip]
 	call	_bit_die
-.Lbit_window_232:
+.Lbit_window_300:
 	cmp	rbp, 1
-	je	.Lbit_window_238
+	je	.Lbit_window_306
 	movzx	eax, BYTE PTR 1352[rax+rbx]
-	jmp	.Lbit_window_229
-.Lbit_window_238:
+	jmp	.Lbit_window_297
+.Lbit_window_306:
 	movzx	eax, BYTE PTR 1096[rax+rbx]
-	jmp	.Lbit_window_229
+	jmp	.Lbit_window_297
 	.section .rdata,"dr"
 	.align 8
-.Lbit_window_C71:
+.Lbit_window_C74:
 	.ascii "poll a live window before present\0"
 	.align 8
-.Lbit_window_C72:
+.Lbit_window_C75:
 	.ascii "window resized after poll; poll again and recreate the frame buffer\0"
 	.align 8
-.Lbit_window_C73:
+.Lbit_window_C76:
 	.ascii "frame buffer size must equal width*height*4\0"
 	.align 8
-.Lbit_window_C74:
+.Lbit_window_C77:
 	.ascii "cannot allocate window repaint buffer\0"
 	.align 8
-.Lbit_window_C75:
+.Lbit_window_C78:
 	.ascii "cannot obtain window device context\0"
-.Lbit_window_C76:
+.Lbit_window_C79:
 	.ascii "cannot present window frame\0"
 	.text
 	.globl	_bit_window_present
@@ -13669,10 +14120,10 @@ _bit_window_present:
 	mov	r8d, 0
 	call	"lookup"
 	cmp	QWORD PTR [rax], 0
-	je	.Lbit_window_240
+	je	.Lbit_window_308
 	mov	rbx, rax
 	cmp	DWORD PTR 48[rax], 0
-	je	.Lbit_window_240
+	je	.Lbit_window_308
 	mov	QWORD PTR 96[rsp], r13
 	mov	QWORD PTR 104[rsp], r14
 	lea	rdx, 60[rsp]
@@ -13681,22 +14132,22 @@ _bit_window_present:
 	call	"size_of"
 	mov	r13d, DWORD PTR 60[rsp]
 	cmp	DWORD PTR 40[rbx], r13d
-	jne	.Lbit_window_242
+	jne	.Lbit_window_310
 	mov	r14d, DWORD PTR 56[rsp]
 	cmp	DWORD PTR 44[rbx], r14d
-	jne	.Lbit_window_242
+	jne	.Lbit_window_310
 	mov	QWORD PTR 80[rsp], rbp
 	test	r12, r12
-	je	.Lbit_window_244
+	je	.Lbit_window_312
 	movsxd	rbp, r13d
 	movsxd	rax, r14d
 	imul	rbp, rax
 	sal	rbp, 2
 	cmp	QWORD PTR 8[r12], rbp
-	jne	.Lbit_window_244
+	jne	.Lbit_window_312
 	test	rbp, rbp
-	jne	.Lbit_window_251
-.Lbit_window_239:
+	jne	.Lbit_window_319
+.Lbit_window_307:
 	mov	rbp, QWORD PTR 80[rsp]
 	mov	r13, QWORD PTR 96[rsp]
 	mov	r14, QWORD PTR 104[rsp]
@@ -13704,37 +14155,37 @@ _bit_window_present:
 	mov	r12, QWORD PTR 88[rsp]
 	lea	rsp, 120[rsp]
 	ret
-.Lbit_window_240:
+.Lbit_window_308:
 	mov	QWORD PTR 80[rsp], rbp
 	mov	QWORD PTR 96[rsp], r13
 	mov	QWORD PTR 104[rsp], r14
 	mov	QWORD PTR 112[rsp], r15
 	mov	rsi, QWORD PTR 40[rsp]
-	lea	rdi, .Lbit_window_C71[rip]
+	lea	rdi, .Lbit_window_C74[rip]
 	call	_bit_die
-.Lbit_window_242:
+.Lbit_window_310:
 	mov	QWORD PTR 80[rsp], rbp
 	mov	QWORD PTR 112[rsp], r15
 	mov	rsi, QWORD PTR 40[rsp]
-	lea	rdi, .Lbit_window_C72[rip]
+	lea	rdi, .Lbit_window_C75[rip]
 	call	_bit_die
-.Lbit_window_244:
+.Lbit_window_312:
 	mov	QWORD PTR 112[rsp], r15
 	mov	rsi, QWORD PTR 40[rsp]
-	lea	rdi, .Lbit_window_C73[rip]
+	lea	rdi, .Lbit_window_C76[rip]
 	call	_bit_die
-.Lbit_window_251:
+.Lbit_window_319:
 	mov	QWORD PTR 112[rsp], r15
-	mov	rcx, QWORD PTR 1624[rbx]
+	mov	rcx, QWORD PTR 2664[rbx]
 	mov	rdx, rbp
 	call	"realloc"
 	mov	r15, rax
 	test	rax, rax
-	je	.Lbit_window_252
-	mov	QWORD PTR 1624[rbx], rax
-	mov	QWORD PTR 1632[rbx], rbp
-	mov	DWORD PTR 1640[rbx], r13d
-	mov	DWORD PTR 1644[rbx], r14d
+	je	.Lbit_window_320
+	mov	QWORD PTR 2664[rbx], rax
+	mov	QWORD PTR 2672[rbx], rbp
+	mov	DWORD PTR 2680[rbx], r13d
+	mov	DWORD PTR 2684[rbx], r14d
 	mov	rdx, QWORD PTR [r12]
 	mov	r8, rbp
 	mov	rcx, rax
@@ -13743,7 +14194,7 @@ _bit_window_present:
 	call	[QWORD PTR "api"[rip+160]]
 	mov	rbp, rax
 	test	rax, rax
-	je	.Lbit_window_253
+	je	.Lbit_window_321
 	mov	r9, r15
 	mov	r8d, r14d
 	mov	edx, r13d
@@ -13754,23 +14205,23 @@ _bit_window_present:
 	mov	rdx, rbp
 	call	[QWORD PTR "api"[rip+168]]
 	test	r12d, r12d
-	je	.Lbit_window_254
+	je	.Lbit_window_322
 	mov	r15, QWORD PTR 112[rsp]
-	jmp	.Lbit_window_239
-.Lbit_window_252:
+	jmp	.Lbit_window_307
+.Lbit_window_320:
 	mov	rsi, QWORD PTR 40[rsp]
-	lea	rdi, .Lbit_window_C74[rip]
+	lea	rdi, .Lbit_window_C77[rip]
 	call	_bit_die
-.Lbit_window_253:
+.Lbit_window_321:
 	mov	rsi, QWORD PTR 40[rsp]
-	lea	rdi, .Lbit_window_C75[rip]
+	lea	rdi, .Lbit_window_C78[rip]
 	call	_bit_die
-.Lbit_window_254:
+.Lbit_window_322:
 	mov	rsi, QWORD PTR 40[rsp]
-	lea	rdi, .Lbit_window_C76[rip]
+	lea	rdi, .Lbit_window_C79[rip]
 	call	_bit_die
 	.section .rdata,"dr"
-.Lbit_window_C77:
+.Lbit_window_C80:
 	.ascii "cannot close window\0"
 	.text
 	.globl	_bit_window_close
@@ -13786,57 +14237,43 @@ _bit_window_close:
 	mov	rcx, rdi
 	call	"lookup"
 	test	rax, rax
-	je	.Lbit_window_255
+	je	.Lbit_window_323
 	mov	QWORD PTR 32[rsp], rbx
 	mov	rbx, rax
 	mov	rcx, QWORD PTR [rax]
 	test	rcx, rcx
-	je	.Lbit_window_257
+	je	.Lbit_window_325
 	call	[QWORD PTR "api"[rip+176]]
 	test	eax, eax
-	je	.Lbit_window_259
-.Lbit_window_257:
+	je	.Lbit_window_327
+.Lbit_window_325:
 	call	_bit_lock
 	lea	eax, -1[rbp]
 	sal	rax, 4
 	add	rax, QWORD PTR "slots"[rip]
 	mov	QWORD PTR [rax], 0
 	call	_bit_unlock
-	mov	rcx, QWORD PTR 1624[rbx]
+	mov	rcx, QWORD PTR 2664[rbx]
 	call	"free"
 	mov	rcx, rbx
 	call	"free"
 	mov	rbx, QWORD PTR 32[rsp]
-.Lbit_window_255:
+.Lbit_window_323:
 	mov	rbp, QWORD PTR 40[rsp]
 	mov	r14, QWORD PTR 48[rsp]
 	lea	rsp, 56[rsp]
 	ret
-.Lbit_window_259:
+.Lbit_window_327:
 	mov	rsi, r14
-	lea	rdi, .Lbit_window_C77[rip]
+	lea	rdi, .Lbit_window_C80[rip]
 	call	_bit_die
 	.section .rdata,"dr"
 	.align 32
 "frame_kind":
-	.quad	17
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
-	.quad	0
+	.quad	19
+	.space 136
+	.quad	1
+	.space 8
 	.align 32
 "class_name":
 	.ascii "b\0i\0t\0.\0n\0a\0t\0i\0v\0e\0.\0w\0i\0n\0d\0o\0w\0.\0v\0"
@@ -13847,8 +14284,8 @@ _bit_window_close:
 .lcomm "api_once",8,8
 .lcomm "api",312,32
 	.def	"strlen";	.scl	2;	.type	32;	.endef
-	.def	"free";	.scl	2;	.type	32;	.endef
 	.def	"malloc";	.scl	2;	.type	32;	.endef
+	.def	"free";	.scl	2;	.type	32;	.endef
 	.def	"memset";	.scl	2;	.type	32;	.endef
 	.def	"calloc";	.scl	2;	.type	32;	.endef
 	.def	"realloc";	.scl	2;	.type	32;	.endef

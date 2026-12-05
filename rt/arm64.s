@@ -1,6 +1,9 @@
 
 // ─────────── среда выполнения bit ───────────
 .p2align 2
+_bit_ui_text_width:
+    mov x1, x3
+    b Lrt_no_system_font
 _bit_ui_font_height:
     mov x1, x2
     b Lrt_no_system_font

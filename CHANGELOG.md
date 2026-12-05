@@ -2,6 +2,15 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 0.1.8 — 2026-12-05
+
+- Add per-window UTF-8 typed text and an overflow flag to WindowFrame. Decode
+  WM_CHAR surrogate pairs/repeats and WM_UNICHAR; retain independent snapshots.
+- Add native text-width measurement for caret placement in nibble ui 0.4.0.
+- The package adds a single-line text field with selection, editing and scrolling;
+  a multiline editor and IME composition remain future work.
+- See [window text input](docs/window-text-input.md).
+
 ## 0.1.7 — 2026-12-05
 
 - Add DX11 font resources, UTF-8/Cyrillic text, layout measurements, multiline
