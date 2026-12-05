@@ -1615,3 +1615,31 @@ allocator addresses repeat; it does not retain freed data or headers.
 Random-byte stage: all four native targets passed the new regression. Three-run
 self-build medians: 17.884 → 17.997 s; mem >> used 551911424 → 553877504 bytes
 (+1.875 MiB). Full existing suites are scheduled again after integration.
+
+### Native byte codecs (unreleased)
+
+`data >> hex` encodes `bytes` as lowercase hexadecimal; `data >> b64` encodes
+standard RFC 4648 base64 with padding. Both return an automatically managed
+`string`. `text >> unhex` and `text >> unb64` return new `bytes`; free them
+explicitly after the last use. Empty inputs produce valid empty results.
+
+```bit
+bytes data = "0001ff" >> unhex;
+print(data >> b64);               # AAH/
+do(data >> free);
+```
+
+Hex accepts uppercase/lowercase digits and requires an even digit count; prefixes,
+spaces and other characters are errors. Base64 accepts ASCII whitespace and an
+unpadded final group of two or three characters. It rejects invalid characters,
+misplaced/excess padding and nonzero unused trailing bits. It does not accept the
+URL-safe alphabet. Invalid input/size overflow raises a recoverable error with
+`term >> error_code` 1; allocation failure uses 3. No external utility runs and
+no intermediate byte array is built. Source strings follow Bit's existing
+NUL-terminated string contract; use `bytes` to preserve arbitrary binary input.
+
+Codec-stage validation: Python oracle lengths 0..256 and malformed-input cases
+passed on macOS ARM64/x86-64, Arch and Windows. All 409 instruction forms from
+the ARM bridge/probe matched LLVM. Three-run self-build medians after the random
+stage: 17.997 → 18.157 s; mem >> used 553877504 → 556630016 bytes
+(+2.625 MiB). These measurements do not replace the final full-suite run.

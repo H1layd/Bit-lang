@@ -11,7 +11,8 @@ def generate(target):
   output=Path(name)/'system.s';subprocess.run(command+[str(ROOT/'rt/system/native.c'),'-o',str(output)],check=True);text=output.read_text()
  text=re.sub(r'^\s*\.(?:file|ident|build_version|macosx_version_min|subsections_via_symbols|cfi_\w+|addrsig\w*|seh_\w+|intel_syntax)\b[^\n]*\n','',text,flags=re.M)
  text=re.sub(r'^\s*\.section\s+"?\.note\.GNU-stack"?[^\n]*\n','',text,flags=re.M)
- labels=set(re.findall(r'^([.Ll_][\w.$]+):',text,re.M))|set(re.findall(r'\.zerofill [^,]+,[^,]+,([\w.$]+)',text))
+ labels=set(re.findall(r'^([A-Za-z_.$][\w.$]*):',text,re.M))|set(re.findall(r'\.zerofill [^,]+,[^,]+,([\w.$]+)',text))
+ labels|=set(re.findall(r'\.(?:lcomm|comm)\s+([\w.$]+)',text))
  labels={s for s in labels if not s.startswith('_bit_')}
  names={s:('Lbit_sys_'+s.lstrip('.Ll_') if s.startswith(('.L','L','l_')) else '_bit_sys_private_'+s.lstrip('_')) for s in labels}
  parts=re.split(r'("(?:\\.|[^"\\])*")',text)

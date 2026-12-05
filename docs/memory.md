@@ -193,3 +193,14 @@ invalid at free; stale aliases after address reuse still have undefined behavior
 Ordinary pre-existing bytes methods retain their original lifetime contract.
 The small address-tracking cache has process lifetime and reuses entries when
 allocator addresses repeat; it does not retain freed data or headers.
+
+### Native codecs (unreleased)
+
+`bytes >> hex` and `bytes >> b64` return automatically managed strings; they do
+not consume or modify their input. `string >> unhex` and `string >> unb64`
+return independently allocated, manually freed buffers, including empty results.
+Validation finishes before allocating output. Invalid input is recoverable
+(error code 1); allocation failure is recoverable (code 3). The returned buffers
+use the same lifetime and repeated-free checks as random bytes above. Do not use
+aliases or raw addresses after free. Encoders allocate only their output string;
+decoders allocate only their output buffer/header plus shared tracking metadata.

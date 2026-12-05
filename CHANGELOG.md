@@ -4,6 +4,9 @@
 
 ## Unreleased — system primitives
 
+- Add native bytes hex/base64 encoding and strict decoding, with Python oracle tests.
+- Complete ARM64 byte/halfword unscaled loads/stores and signed byte loads used by the bridge.
+
 - Add random >> bytes(n), OS cryptographic entropy independent of the seeded PRNG.
 - Validate size 0..1048576, preserve manual bytes ownership and diagnose repeated
   frees of new buffers before allocator address reuse, with locked bookkeeping.

@@ -1,0 +1,38 @@
+fn check(bool ok) { if not ok { do(term >> fail("bytes codec regression")); } }
+fn same(bytes a,bytes b) {
+    do(check(a >> sz==b >> sz));for i in 0:(a >> sz)-1 {do(check(a >> get(i,0)==b >> get(i,0)));}
+}
+fn bad_hex(string value) {
+    bool caught=false;recover{bytes b=value >> unhex;do(b >> free);}else{do(caught >> ch((term >> error_code)==1));}do(check(caught));
+}
+fn bad_b64(string value) {
+    bool caught=false;recover{bytes b=value >> unb64;do(b >> free);}else{do(caught >> ch((term >> error_code)==1));}do(check(caught));
+}
+host {
+    bool oracle=term >> args >> has("--oracle");
+    for n in 0:256 {
+        bytes raw=mem >> take(n);
+        for i in 0:n-1 {if i>=0 and i<raw >> sz {do(raw >> set(i,(i*73+n*11)%256));}}
+        string hx=raw >> hex, encoded=raw >> b64;
+        bytes from_hex=hx >> unhex, from_b64=encoded >> unb64;
+        do(same(raw,from_hex));do(same(raw,from_b64));
+        if oracle {print("{n}|{hx}|{encoded}");}
+        do(raw >> free);do(from_hex >> free);do(from_b64 >> free);
+    }
+    bytes uppercase="00aAbBcCdDeEfF" >> unhex;do(check(uppercase >> hex=="00aabbccddeeff"));do(uppercase >> free);
+    bytes unpadded="Zg" >> unb64;do(check(unpadded >> text=="f"));do(unpadded >> free);
+    bytes whitespace=" Z\tg\r\n= = " >> unb64;do(check(whitespace >> text=="f"));do(whitespace >> free);
+    do(bad_hex("0"));do(bad_hex("zz"));do(bad_hex(" 00"));do(bad_hex("Ж"));
+    do(bad_b64("A"));do(bad_b64("AA="));do(bad_b64("AAAA="));do(bad_b64("A==="));do(bad_b64("AB=="));
+    do(bad_b64("AAB="));do(bad_b64("AA==x"));do(bad_b64("??=="));do(bad_b64("ЖЖ"));do(bad_b64("="));
+    bytes block=mem >> take(4096);
+    string warm_hex=block >> hex, warm_b64=block >> b64;
+    num before=mem >> used;
+    for i in 0:9999 {
+        string hx=block >> hex, encoded=block >> b64;
+        do(check(hx >> sz==8192 and encoded >> sz==5464));
+    }
+    do(check((mem >> used)-before<16777216));
+    do(block >> free);
+    print("native byte codecs passed");
+}

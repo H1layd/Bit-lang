@@ -170,8 +170,13 @@ fn memory(string op,mas(string) values) {
     if t >> kind==1 {
         do(base >> ch(0xfd000000)); if t >> width==32 { do(base >> ch(0xbd000000)); } if t >> width==128 { do(base >> ch(0x3d800000)); }
     }
-    if op=="ldrb" or op=="strb" { do(base >> ch(0x39000000)); do(size >> ch(1)); }
-    if op=="ldrh" or op=="strh" { do(base >> ch(0x79000000)); do(size >> ch(2)); }
+    if op=="ldrb" or op=="strb" or op=="ldurb" or op=="sturb" { do(base >> ch(0x39000000)); do(size >> ch(1)); }
+    if op=="ldrh" or op=="strh" or op=="ldurh" or op=="sturh" { do(base >> ch(0x79000000)); do(size >> ch(2)); }
+    if op=="ldrsb" {
+        if t >> kind!=0 or t >> sp { do(bad("LDRSB requires a W/X register")); }
+        do(base >> ch(0x39800000)); if t >> width==32 { do(base >> ch(0x39c00000)); }
+        do(size >> ch(1)); do(load >> ch(false));
+    }
     if op=="ldrsw" { do(base >> ch(0xb9800000)); do(size >> ch(4)); do(load >> ch(false)); }
     if load { do(base >> ch(base+4194304)); }
     if index!="" and not (index >> starts("#")) {
@@ -184,7 +189,7 @@ fn memory(string op,mas(string) values) {
         return base-16777216+2097152+2048+m >> id*65536+option*8192+scale+n >> id*32+t >> id;
     }
     if index!="" { do(offset >> ch(number(index))); }
-    bool unscaled=op=="stur" or op=="ldur" or op=="sturb" or op=="ldurb";
+    bool unscaled=op=="stur" or op=="ldur" or op=="sturb" or op=="ldurb" or op=="sturh" or op=="ldurh";
     if pre or post or unscaled or offset < 0 or offset%size!=0 {
         num mode=0; if pre { do(mode >> ch(3072)); } if post { do(mode >> ch(1024)); }
         return base-16777216+signed(offset,9)*4096+mode+n >> id*32+t >> id;
@@ -228,7 +233,7 @@ fn encode(string instruction) {
     if op=="mvn" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } return logic("orn",(arg(values,0),zero,arg(values,1))); }
     if op=="and" or op=="ands" or op=="orr" or op=="orn" or op=="eor" or op=="eon" or op=="bic" or op=="bics" { return logic(op,values); }
     if op=="tst" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } return logic("ands",(zero,arg(values,0),arg(values,1))); }
-    if op=="ldr" or op=="str" or op=="ldrb" or op=="strb" or op=="ldrh" or op=="strh" or op=="ldrsw" or op=="ldp" or op=="stp" or op=="ldpsw" or op=="stur" or op=="ldur" { return memory(op,values); }
+    if op=="ldrsb" or op=="ldurb" or op=="sturb" or op=="ldurh" or op=="sturh" or op=="ldr" or op=="str" or op=="ldrb" or op=="strb" or op=="ldrh" or op=="strh" or op=="ldrsw" or op=="ldp" or op=="stp" or op=="ldpsw" or op=="stur" or op=="ldur" { return memory(op,values); }
     if op=="ldar" or op=="stlr" { Reg r=reg(arg(values,0)); string address=arg(values,1); Reg n=reg(slice(address,1,address >> sz-1)); num base=0x889ffc00+sf(r)/2; if op=="ldar" { do(base >> ch(base+4194304)); } return base+n >> id*32+r >> id; }
     if op=="mul" or op=="msub" or op=="madd" or op=="smulh" or op=="umulh" {
         Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); Reg m=reg(arg(values,2)); num a=31; num base=0x1b000000+sf(d);
