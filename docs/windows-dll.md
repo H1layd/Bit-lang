@@ -49,9 +49,12 @@ code, initializing the host console or installing process handlers. Scalar globa
 variables are initialized from num/dec/bool literals directly in the PE image;
 negative literals are allowed. Computed global initializers are rejected.
 
-This first target deliberately permits scalar values/locals only. Strings,
-containers, records, closures, raw-memory objects, recover, locks and Bit-created
-threads are rejected. Their runtime ownership, shutdown and unload contracts need
+Public exports and local storage remain scalar. Since 0.1.7, internal functions
+may borrow immutable string parameters originating in literals; those strings
+cannot be returned, reassigned, interpolated or stored in locals/globals. This
+path performs no string ownership/registry calls. Exported string parameters and
+managed string operations, containers, records, closures, raw-memory objects,
+recover, locks and Bit-created threads are rejected. Their runtime ownership, shutdown and unload contracts need
 a separate implementation before being exposed by a general DLL ABI. Host threads
 may call independent scalar exports concurrently; synchronize mutable globals in
 the host, and join all callers before `FreeLibrary`. No function pointer may be
@@ -83,3 +86,5 @@ not implemented by `--dll`.
 The separate nibble `dx11` package can be compiled into this DLL target. It uses
 an opt-in native Present bridge; ordinary programs and DLLs that do not call the
 DX11 intrinsics do not include it. See [DX11 contract](dx11.md).
+
+Text support: [DX11 fonts and text](dx11-text.md).

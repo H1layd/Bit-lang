@@ -1532,3 +1532,5 @@ DIB access follows [CreateDIBSection synchronization](https://learn.microsoft.co
 `bitc build library.bit --dll --export add -o library.dll`
 
 [DLL ABI and restrictions](windows-dll.md)
+
+Since 0.1.7, internal DLL functions can borrow immutable string parameters originating in literals; exported strings and managed string storage remain rejected. See [DX11 text](dx11-text.md).

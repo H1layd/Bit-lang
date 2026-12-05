@@ -3,7 +3,7 @@
 import argparse, json, os, struct, subprocess, tempfile, uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
-NAMES=['add','mixed','many','flip','get','set','scaled','factorial']
+NAMES=['add','mixed','many','flip','get','set','scaled','factorial','borrowed']
 def run(cmd,**kw):
  r=subprocess.run([str(x) for x in cmd],capture_output=True,encoding='utf-8',timeout=120,**kw)
  if r.returncode:raise RuntimeError(str(cmd)+'\n'+r.stdout+r.stderr)
@@ -25,6 +25,13 @@ def main():
   assert struct.unpack_from('<II',first,opt+112+5*8)!=(0,0),'missing relocations'
   print('deterministic PE DLL, exports/relocations, empty helper PATH passed',flush=True)
   for text,flags in [
+   ('fn helper(string x) { do(x >> ch("b")); return 1; } fn f() { return helper("a"); }',['--export','f']),
+   ('fn helper(string x) { return x; } fn f() { return 1; }',['--export','f']),
+   ('fn f() { string x = "a"; return 1; }',['--export','f']),
+   ('fn helper(string x) { return x >> sz; } fn f() { return helper("a"); }',['--export','f']),
+   ('fn helper(string x) { return 1; } fn f() { return helper("value {42}"); }',['--export','f']),
+   ('fn f(string x) { return 1; }',['--export','f']),
+   ('string caption = "x"; fn f() { return 1; }',['--export','f']),
    ('fn f(string x) { return x; }',['--export','f']),
    ('fn f() { mas a = (1, 2); return 1; }',['--export','f']),
    ('fn f() { recover { num x = 1; } else {} return 1; }',['--export','f']),

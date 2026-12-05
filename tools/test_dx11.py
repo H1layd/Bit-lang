@@ -2,7 +2,7 @@
 """Install dx11 offline, build a Bit DLL, optionally test Present on Windows.
 MinGW builds only the independent C test host, never the Bit DLL.
 """
-import argparse,json,os,shutil,subprocess,tempfile,time,uuid
+import argparse,json,os,re,shutil,subprocess,tempfile,time,uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 EXPORTS=['attach','frame','detach','status','count','outside']
@@ -12,7 +12,8 @@ def run(cmd,**kw):
  return r.stdout
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--compiler',type=Path,default=ROOT/'bitc');p.add_argument('--packages',type=Path,required=True);p.add_argument('--revision');p.add_argument('--host');p.add_argument('--hardware',action='store_true');p.add_argument('--stress',action='store_true');p.add_argument('--flip',action='store_true');p.add_argument('--rgba',action='store_true');p.add_argument('--artifacts',type=Path,default=ROOT/'build/dx11-validation');a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--compiler',type=Path,default=ROOT/'bitc');p.add_argument('--packages',type=Path,required=True);p.add_argument('--revision');p.add_argument('--host');p.add_argument('--hardware',action='store_true');p.add_argument('--stress',action='store_true');p.add_argument('--text',action='store_true');p.add_argument('--flip',action='store_true');p.add_argument('--rgba',action='store_true');p.add_argument('--artifacts',type=Path,default=ROOT/'build/dx11-validation');a=p.parse_args()
+ assert not (a.stress and a.text), '--text and --stress select separate fixtures'
  compiler=a.compiler.resolve();origin=a.packages.resolve();a.artifacts=a.artifacts.resolve();a.artifacts.mkdir(parents=True,exist_ok=True)
  with tempfile.TemporaryDirectory(prefix='bit dx11 offline ') as folder:
   work=Path(folder);index=work/'index';index.mkdir();project=work/'project';project.mkdir()
@@ -31,10 +32,14 @@ def main():
   for path in (origin/'packages/dx11').rglob('*'):
    if path.is_file():assert (installed/path.relative_to(origin/'packages/dx11')).read_bytes()==path.read_bytes()
   locked=(project/'bit.lock').read_bytes()
-  source=project/'overlay.bit';source.write_text((installed/'tests/edge_cases.bit').read_text().replace('use "../lib.bit" as dx11;','use dx11;') if a.stress else (installed/'examples/overlay.bit').read_text().replace('use "../lib.bit" as dx11;','use dx11;'))
+  source=project/'overlay.bit';source.write_text((installed/'tests/text.bit').read_text(encoding='utf-8').replace('use "../lib.bit" as dx11;','use dx11;') if a.text else (installed/'tests/edge_cases.bit').read_text().replace('use "../lib.bit" as dx11;','use dx11;') if a.stress else (installed/'examples/overlay.bit').read_text().replace('use "../lib.bit" as dx11;','use dx11;'),encoding='utf-8')
   dll=a.artifacts/'overlay.dll';empty=work/'no helper tools';empty.mkdir()
-  flags=sum((['--export',x] for x in EXPORTS+(['scenario','observation','drop'] if a.stress else [])),[]);cmd=[compiler,'build',source,'--dll',*flags,'-o',dll]
+  flags=sum((['--export',x] for x in EXPORTS+(['scenario','observation','drop'] if a.stress else [])+(['metric','new_font','free_font','text_scenario','text_observation','text_page'] if a.text else [])),[]);cmd=[compiler,'build',source,'--dll',*flags,'-o',dll]
   build_env=dict(env,PATH=str(empty),BIT_LINKER='own');run(cmd,cwd=project,env=build_env);data=dll.read_bytes();run(cmd,cwd=project,env=build_env);assert dll.read_bytes()==data
+  if a.text:
+   assembly=run([compiler,'asm',source,'--dll',*flags],cwd=project,env=build_env)
+   front=assembly.split('\n.data',1)[0]
+   assert not re.search(r'\bcall\s+_bit_(?:str_retain|own_str|drop_owned|str_adopt|cat)\b',front),'borrowed strings generated ownership/heap calls'
   assert (project/'bit.lock').read_bytes()==locked
   for osname in ['macos','linux','windows']:
    bad=project/'bad.bit';bad.write_text('use dx11; host { print(dx11.install(0,0)); }')
@@ -48,12 +53,12 @@ def main():
   print('offline dx11: installed files, deterministic DLL with empty PATH, target guards and unused imports passed',flush=True)
   if not a.host:return
   host_binary=work/'host.exe'
-  run(['x86_64-w64-mingw32-gcc','-O1','-static',*(['-DBIT_DX11_STRESS=1'] if a.stress else []),ROOT/'tests/windows/dx11/host.c','-o',host_binary,'-ld3d11','-luser32','-lgdi32'])
+  run(['x86_64-w64-mingw32-gcc','-O1','-static',*(['-DBIT_DX11_STRESS=1'] if a.stress else []),*(['-DBIT_DX11_TEXT=1'] if a.text else []),ROOT/'tests/windows/dx11/host.c','-o',host_binary,'-ld3d11','-luser32','-lgdi32'])
   opts=['-o','BatchMode=yes','-o','ConnectTimeout=10'];remote='bit-dx11-'+uuid.uuid4().hex[:12];task='BitDX11-'+remote[9:]
   run(['ssh',*opts,a.host,'mkdir '+remote])
   try:
    run(['scp','-q',*opts,dll,host_binary,ROOT/'tests/windows/dx11/interactive.py',ROOT/'tests/windows/dx11/start.ps1',a.host+':'+remote+'/'])
-   for enabled,name in [(a.hardware,'hardware'),(a.flip,'flip'),(a.rgba,'rgba')]:
+   for enabled,name in [(a.hardware,'hardware'),(a.flip,'flip'),(a.rgba,'rgba'),(a.text,'text')]:
     if enabled:
      marker=work/(name+'.flag');marker.write_text(name);run(['scp','-q',*opts,marker,a.host+':'+remote+'/'])
    run(['ssh',*opts,a.host,f'powershell -NoProfile -ExecutionPolicy Bypass -File {remote}\\start.ps1 -TaskName {task}'])

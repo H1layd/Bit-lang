@@ -21,3 +21,9 @@ float4 pixel(Pixel p) : SV_Target {
     }
     return float4(tint.rgb, tint.a * coverage);
 }
+
+Texture2D<float> text_mask : register(t0);
+float4 text_pixel(Pixel p) : SV_Target {
+    float coverage = text_mask.Load(int3(int2(p.local), 0));
+    return float4(tint.rgb, tint.a * coverage);
+}

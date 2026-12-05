@@ -283,6 +283,14 @@ fn encode(string line) {
         else { do(bad("unsupported instruction {text}")); }
         return out;
     }
+    if op == "rep" {
+        if rest == "stosb" { do(emit(out, 243, 1)); do(emit(out, 170, 1)); }
+        else if rest == "stosw" { do(emit(out, 102, 1)); do(emit(out, 243, 1)); do(emit(out, 171, 1)); }
+        else if rest == "stosd" { do(emit(out, 243, 1)); do(emit(out, 171, 1)); }
+        else if rest == "stosq" { do(emit(out, 243, 1)); do(emit(out, 72, 1)); do(emit(out, 171, 1)); }
+        else { do(bad("unsupported repeated instruction")); }
+        return out;
+    }
     if op == "lock" {
         num split = rest >> find(" ");
         if split < 0 or rest >> get(0:split - 1) != "cmpxchg" { do(bad("unsupported locked instruction")); }

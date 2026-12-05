@@ -367,7 +367,7 @@ Current implementation: scalar DLL output and the separate `dx11` package now
 support cooperative host attachment to Present, GPU shapes, state restoration,
 resize and explicit detach. See [DX11 contract](dx11.md). WARP/hardware tests
 exercise 100 DLL cycles. Process injection, general managed DLL runtime, Present1,
-text and batching remain unfinished; the broader milestones below remain open.
+batching and general image textures remain unfinished; the broader milestones below remain open.
 Overlay initialization runs outside DllMain/the Windows loader lock.
 
 1. [ ] **DLL output:** `bitc build x.bit --dll -o x.dll` — a PE DLL with `DllMain`, exports and

@@ -2,6 +2,17 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 0.1.7 — 2026-12-05
+
+- Add DX11 font resources, UTF-8/Cyrillic text, layout measurements, multiline
+  grayscale masks and dynamic signed-integer labels for nibble dx11 0.2.0.
+- Cache bounded R8 text textures and release fonts/masks on font free or detach;
+  restore the shape shader and host pipeline after text rendering.
+- Allow immutable literals and borrowed internal string parameters in DLLs;
+  keep public exports scalar and reject escaping/mutable/managed strings.
+- Encode the used rep stos forms directly; test against GNU as.
+- See [text API and validation](docs/dx11-text.md).
+
 ## 0.1.6 — 2026-12-05
 
 - Validate the canonical IDXGISwapChain interface before calling swap-chain

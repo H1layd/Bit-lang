@@ -35,6 +35,12 @@ def capture(h):
   raw=bytes(data)
   def rgb(x,y):
    off=(y*width+x)*4;return [raw[off+2],raw[off+1],raw[off]]
+  if (root/'text.flag').exists():
+   def ink(left,top,wid,hei):return sum(max(abs(a-b) for a,b in zip(rgb(x,y),[16,24,32]))>4 for y in range(top,top+hei) for x in range(left,left+wid))
+   assert ink(20,190,350,32)>100,'Cyrillic text missing'
+   assert ink(20,230,500,40)>100,'second font missing'
+   assert ink(20,280,300,60)>100,'multiline text missing'
+   assert rgb(410,200)==[0,0,255],'shape shader was not restored after text'
   scan=b''.join(b'\0'+bytes(v for x in range(width) for v in rgb(x,y)) for y in range(height))
   png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(scan))+chunk(b'IEND',b'')
   (root/'overlay.png').write_bytes(png)

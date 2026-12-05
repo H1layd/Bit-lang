@@ -34,6 +34,7 @@ def cycle(stress=False):
   assert fn('flip',c.c_bool,c.c_bool)(False) is True
   assert fn('flip',c.c_bool,c.c_bool)(True) is False
   assert fn('scaled',c.c_double,c.c_double)(4.0)==6.0
+  assert fn('borrowed',c.c_int64)()==42
   assert fn('factorial',c.c_int64,c.c_int64)(10)==3628800
   assert fn('get',c.c_int64)()==7,'module globals must reset after a real unload'
   fn('set',None,c.c_int64)(91)

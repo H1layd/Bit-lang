@@ -21,8 +21,12 @@ static ID3D11Texture2D *host_texture;static ID3D11ShaderResourceView *host_view;
 static ID3D11SamplerState *host_sampler;static ID3D11Predicate *host_predicate;
 static HMODULE module;static Attach attach;static Query detach,status,count,outside;static Frame frame;
 static I hook;
+typedef I (*One)(I);
 #ifdef BIT_DX11_STRESS
-typedef I (*One)(I);static One scenario,drop;static Query observation;
+static One scenario,drop;static Query observation;
+#endif
+#ifdef BIT_DX11_TEXT
+static One metric,release_font,text_scenario,text_page;static Query create_font,text_observation;
 #endif
 static I expected_error;
 static int rgba_mode,flip_mode,buffer_count=1;
@@ -43,6 +47,22 @@ static void check_pixel(const unsigned char *data,UINT pitch,int x,int y,int r,i
  const unsigned char *p=data+y*pitch+x*4;
  if(abs((int)p[rgba_mode?0:2]-r)>1||abs((int)p[1]-g)>1||abs((int)p[rgba_mode?2:0]-b)>1){fprintf(stderr,"pixel %d,%d = %u,%u,%u, wanted %d,%d,%d\n",x,y,p[rgba_mode?0:2],p[1],p[rgba_mode?2:0],r,g,b);exit(1);}
 }
+#ifdef BIT_DX11_TEXT
+static unsigned text_ink(const unsigned char *data,UINT pitch,int left,int top,int width,int height){
+ unsigned count=0;for(int y=top;y<top+height;y++)for(int x=left;x<left+width;x++){
+  const unsigned char *p=data+y*pitch+4*x;if(abs((int)p[rgba_mode?0:2]-16)>4||abs((int)p[1]-24)>4||abs((int)p[rgba_mode?2:0]-32)>4)count++;
+ }return count;
+}
+static void verify_text_clip(int transparent){
+ ID3D11Predicate *saved=0;BOOL condition=FALSE;ID3D11DeviceContext_GetPredication(context,&saved,&condition);ID3D11DeviceContext_SetPredication(context,0,FALSE);
+ D3D11_TEXTURE2D_DESC desc;ID3D11Texture2D_GetDesc(back,&desc);desc.BindFlags=desc.MiscFlags=0;desc.Usage=D3D11_USAGE_STAGING;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
+ ID3D11Texture2D *staging=0;HR(ID3D11Device_CreateTexture2D(device,&desc,0,&staging));ID3D11DeviceContext_CopyResource(context,(ID3D11Resource *)staging,(ID3D11Resource *)back);
+ D3D11_MAPPED_SUBRESOURCE map;HR(ID3D11DeviceContext_Map(context,(ID3D11Resource *)staging,0,D3D11_MAP_READ,0,&map));
+ unsigned inside=text_ink(map.pData,map.RowPitch,20,190,20,20);CHECK(transparent?inside==0:inside>0);
+ CHECK(text_ink(map.pData,map.RowPitch,41,180,450,80)==0);
+ ID3D11DeviceContext_Unmap(context,(ID3D11Resource *)staging,0);ID3D11Texture2D_Release(staging);ID3D11DeviceContext_SetPredication(context,saved,condition);if(saved)ID3D11Predicate_Release(saved);
+}
+#endif
 static void verify_pixels(int overlay){
  ID3D11Predicate *saved=0;BOOL condition=FALSE;ID3D11DeviceContext_GetPredication(context,&saved,&condition);ID3D11DeviceContext_SetPredication(context,0,FALSE);
  D3D11_TEXTURE2D_DESC desc;ID3D11Texture2D_GetDesc(back,&desc);desc.BindFlags=0;desc.MiscFlags=0;desc.Usage=D3D11_USAGE_STAGING;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
@@ -58,6 +78,12 @@ static void verify_pixels(int overlay){
   check_pixel(map.pData,map.RowPitch,210,30,16,24,32);
   check_pixel(map.pData,map.RowPitch,310,30,255,178,112);
   check_pixel(map.pData,map.RowPitch,330,30,16,24,32);
+#ifdef BIT_DX11_TEXT
+  CHECK(text_ink(map.pData,map.RowPitch,20,190,350,32)>100);
+  CHECK(text_ink(map.pData,map.RowPitch,20,230,500,40)>100);
+  CHECK(text_ink(map.pData,map.RowPitch,20,280,300,60)>100);
+  check_pixel(map.pData,map.RowPitch,410,200,0,0,255);
+#endif
  }else check_pixel(map.pData,map.RowPitch,40,40,16,24,32);
  ID3D11DeviceContext_Unmap(context,(ID3D11Resource *)staging,0);ID3D11Texture2D_Release(staging);
  ID3D11DeviceContext_SetPredication(context,saved,condition);if(saved)ID3D11Predicate_Release(saved);
@@ -119,7 +145,11 @@ static void render(int overlay,int verify){
  check_bindings();
  if(verify&&!flip_mode)verify_pixels(overlay);
 }
-static DWORD WINAPI foreign_thread(void *unused){(void)unused;CHECK(status()==(I)(int32_t)RPC_E_WRONG_THREAD);CHECK(detach()==(I)(int32_t)RPC_E_WRONG_THREAD);return 0;}
+static DWORD WINAPI foreign_thread(void *unused){(void)unused;CHECK(status()==(I)(int32_t)RPC_E_WRONG_THREAD);CHECK(detach()==(I)(int32_t)RPC_E_WRONG_THREAD);
+#ifdef BIT_DX11_TEXT
+ CHECK(metric(0)==(I)(int32_t)RPC_E_WRONG_THREAD);CHECK(create_font()==(I)(int32_t)RPC_E_WRONG_THREAD);
+#endif
+ return 0;}
 /* A different IUnknown may expose a swap chain through QueryInterface without
  * itself having the swap-chain method layout. Do not patch that alias pointer. */
 static HRESULT STDMETHODCALLTYPE alias_query(IUnknown *self,REFIID iid,void **out){(void)self;return IDXGISwapChain_QueryInterface(chain,iid,out);}
@@ -137,6 +167,9 @@ static void load(const wchar_t *path){
  CHECK(attach((I)(uintptr_t)&alias_object,(I)(uintptr_t)frame)==(I)(int32_t)E_NOINTERFACE);
 #ifdef BIT_DX11_STRESS
  scenario=(One)GetProcAddress(module,"scenario");drop=(One)GetProcAddress(module,"drop");observation=(Query)GetProcAddress(module,"observation");CHECK(scenario&&drop&&observation);
+#endif
+#ifdef BIT_DX11_TEXT
+ metric=(One)GetProcAddress(module,"metric");release_font=(One)GetProcAddress(module,"free_font");create_font=(Query)GetProcAddress(module,"new_font");text_scenario=(One)GetProcAddress(module,"text_scenario");text_observation=(Query)GetProcAddress(module,"text_observation");text_page=(One)GetProcAddress(module,"text_page");CHECK(metric&&release_font&&create_font&&text_scenario&&text_observation&&text_page);
 #endif
  CHECK(count()==0);hook=attach((I)(uintptr_t)chain,(I)(uintptr_t)frame);if(hook<=0)fail("attach",(HRESULT)hook);
  CHECK(attach((I)(uintptr_t)chain,(I)(uintptr_t)frame)<0);
@@ -180,6 +213,19 @@ int main(int argc,char **argv){
  }
  CHECK(scenario(0)==0);expected_error=0;render(1,1);
  for(int i=0;i<8;i++){I stale=hook;CHECK(detach()==0);CHECK(drop(stale)==(I)(int32_t)E_HANDLE);hook=attach((I)(uintptr_t)chain,(I)(uintptr_t)frame);CHECK(hook>stale);CHECK(drop(stale)==(I)(int32_t)E_HANDLE);render(1,1);CHECK(count()==1);}
+#endif
+#ifdef BIT_DX11_TEXT
+ CHECK(metric(0)>0);CHECK(metric(1)==metric(2));CHECK(metric(3)>metric(4));CHECK(metric(5)==metric(6));CHECK(metric(7)<metric(8));CHECK(metric(9)==2*metric(2));CHECK(metric(10)==0&&metric(11)==0);CHECK(metric(12)==(I)(int32_t)E_HANDLE);
+ for(I i=13;i<=16;i++)CHECK(metric(i)==(I)(int32_t)E_INVALIDARG);
+ for(I i=17;i<=19;i++)CHECK(metric(i)==0);
+ CHECK(metric(20)>0&&metric(21)>metric(20));CHECK(metric(22)>0&&metric(23)>0);
+ I fonts[32];int n=0;I created;while((created=create_font())>0){CHECK(n<32);fonts[n++]=created;}CHECK(created==(I)(int32_t)E_OUTOFMEMORY&&n==28);
+ for(int i=0;i<n;i++)CHECK(release_font(fonts[i])==0);CHECK(release_font(fonts[0])==(I)(int32_t)E_HANDLE);
+ I text_errors[]={0,(I)(int32_t)E_HANDLE,(I)(int32_t)E_INVALIDARG,(I)(int32_t)E_INVALIDARG,0,(I)(int32_t)E_INVALIDARG,0,0};
+ for(I i=1;i<=7;i++){fprintf(stderr,"text scenario %lld\n",i);CHECK(text_scenario(i)==0);expected_error=text_errors[i];render(1,0);CHECK(text_observation()==text_errors[i]);if((i==6||i==7)&&!flip_mode)verify_text_clip(i==7);}
+ CHECK(text_scenario(0)==0);expected_error=0;
+ for(I i=0;i<100;i++){CHECK(text_page(i)==0);render(1,0);}
+ render(1,1);
 #endif
  signal_file("ready.flag","ready");
  while(!closing){pump();render(1,need_pixels);need_pixels=0;if(width==800&&height==480)signal_file("resized.flag","800,480");Sleep(10);}

@@ -5,6 +5,7 @@
 #define WINVER 0x0A00
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
+#include <wchar.h>
 #include <d3d11_1.h>
 #include <dxgi1_5.h>
 #include <stdint.h>
@@ -27,6 +28,7 @@
 #define vertex_shader bit_dx11_private_vertex_shader
 #define pixel_shader bit_dx11_private_pixel_shader
 #define color_float bit_dx11_private_color_float
+#define text_pixel_shader bit_dx11_private_text_pixel_shader
 #include "shaders.h"
 #define BITABI __attribute__((sysv_abi))
 #define EXPORT(n) __asm__("_" #n)
@@ -44,6 +46,8 @@ static const GUID swap_iids[]={
  {0xa8be2ac4,0x199f,0x4946,{0xb3,0x31,0x79,0x59,0x9f,0x9b,0x8d,0xe7}},
  {0x790a45f7,0x0d42,0x4876,{0x98,0x3a,0x0a,0x55,0xcf,0xe6,0xf4,0xaa}}};
 static const size_t swap_sizes[]={sizeof(IDXGISwapChain4Vtbl),sizeof(IDXGISwapChain3Vtbl),sizeof(IDXGISwapChain2Vtbl),sizeof(IDXGISwapChain1Vtbl)};
+typedef struct { I token; HDC dc; HFONT font; HGDIOBJ old_font; int height; } TextFont;
+typedef struct { I font; char *text; wchar_t *wide; int count,width,height; size_t cost; ULONGLONG tick; ID3D11ShaderResourceView *view; } TextLabel;
 typedef struct {
  IDXGISwapChain *chain; void **original,**clone; PresentFn present; FrameFn callback;
  ID3D11Device *device; ID3D11DeviceContext1 *context; ID3DDeviceContextState *state;
@@ -51,6 +55,8 @@ typedef struct {
  ID3D11BlendState *blend; ID3D11DepthStencilState *depth; ID3D11RasterizerState *raster;
  DWORD owner; I token,frames; ULONGLONG started; HRESULT error;
  UINT width,height,draws; int in_frame;
+ TextFont fonts[32]; TextLabel labels[64]; size_t text_bytes; ULONGLONG text_clock;
+ ID3D11PixelShader *text_shader;
 } Module;
 static Module m;
 static I generation;
@@ -67,7 +73,9 @@ static int memory_ok(const void *p,size_t bytes,int executable,int writable) {
  }
  return 1;
 }
+static void bit_dx11_text_done(void);
 static void dispose(void) {
+ bit_dx11_text_done();
  if(m.raster)ID3D11RasterizerState_Release(m.raster);
  if(m.depth)ID3D11DepthStencilState_Release(m.depth);
  if(m.blend)ID3D11BlendState_Release(m.blend);
@@ -174,6 +182,7 @@ I BITABI bit_dx11_install(I address,I callback) {
  if(device1)ID3D11Device1_Release(device1);
  if(SUCCEEDED(hr))hr=ID3D11Device_CreateVertexShader(m.device,vertex_shader,sizeof(vertex_shader),0,&m.vertex);
  if(SUCCEEDED(hr))hr=ID3D11Device_CreatePixelShader(m.device,pixel_shader,sizeof(pixel_shader),0,&m.pixel);
+ if(SUCCEEDED(hr))hr=ID3D11Device_CreatePixelShader(m.device,text_pixel_shader,sizeof(text_pixel_shader),0,&m.text_shader);
  D3D11_BUFFER_DESC cb={0};cb.ByteWidth=48;cb.Usage=D3D11_USAGE_DEFAULT;cb.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
  if(SUCCEEDED(hr))hr=ID3D11Device_CreateBuffer(m.device,&cb,0,&m.constants);
  D3D11_BLEND_DESC blend={0};D3D11_RENDER_TARGET_BLEND_DESC *b=&blend.RenderTarget[0];
@@ -223,3 +232,5 @@ I BITABI bit_dx11_clip(I x,I y,I width,I height) {
  if(right<x)right=x;if(bottom<y)bottom=y;if(right>m.width)right=m.width;if(bottom>m.height)bottom=m.height;
  D3D11_RECT r={(LONG)x,(LONG)y,(LONG)right,(LONG)bottom};ID3D11DeviceContext1_RSSetScissorRects(m.context,1,&r);return 0;
 }
+
+#include "text.inc"
