@@ -77,3 +77,9 @@ reset and the process handle count returns to baseline.
 This is the compiler foundation for a separate `dx11` package. Swap-chain hooks,
 GPU drawing, attaching to another process and the overlay lifetime protocol are
 not implemented by `--dll`.
+
+## DX11 bridge (0.1.5)
+
+The separate nibble `dx11` package can be compiled into this DLL target. It uses
+an opt-in native Present bridge; ordinary programs and DLLs that do not call the
+DX11 intrinsics do not include it. See [DX11 contract](dx11.md).

@@ -2,6 +2,17 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 0.1.5 — 2026-12-05
+
+- Add the opt-in native DX11 DLL bridge for the separate nibble `dx11` package:
+  cooperative instance Present hook, embedded GPU shaders, shapes, alpha and clip.
+- Restore D3D11.1 context state and release back buffers before forwarding Present;
+  require render-thread installation and explicit quiesced detachment.
+- Add implicit x86 shifts and checked lock/cmpxchg encoding, compared with GNU as.
+- Fix literal-brace escaping in the runtime embed generator and regenerate all
+  four native bootstrap seeds. See [DX11 support and limits](docs/dx11.md).
+- This is a local preview version, not a published GitHub Release.
+
 ## 0.1.1 — 2026-12-02
 
 - Restore upgrades from pre-0.1 compilers, which checked the staged executable's

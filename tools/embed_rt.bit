@@ -16,9 +16,9 @@ fn esc(string s) {
         } else if c == 34 {
             do(parts >> add("\\\""));
         } else if c == 123 {
-            do(parts >> add("{{"));
+            do(parts >> add(r'{{'));
         } else if c == 125 {
-            do(parts >> add("}}"));
+            do(parts >> add(r'}}'));
         } else {
             do(parts >> add(b >> text(k, k + 1)));
         }
@@ -30,8 +30,24 @@ fn emit(mas out, string fname, string path) {
     file f = path;
     do(out >> add(""));
     do(out >> add("fn {fname}(mas o) {{"));
-    for l in f >> lines {
-        do(out >> add("    do(o >> add(\"{esc(l)}\"));"));
+    if fname == "rt_dx11" {
+        # Batch this opt-in module: one AST/call per assembly line makes the
+        # compiler itself pay for thousands of unused emission statements.
+        mas group = (string);
+        for l in f >> lines {
+            do(group >> add(esc(l)));
+            if group >> sz == 64 {
+                string text = group >> join("\\n");
+                do(out >> add("    do(o >> add(\"{text}\"));"));
+                do(group >> ch((string)));
+            }
+        }
+        if group >> sz != 0 {
+            string text = group >> join("\\n");
+            do(out >> add("    do(o >> add(\"{text}\"));"));
+        }
+    } else {
+        for l in f >> lines { do(out >> add("    do(o >> add(\"{esc(l)}\"));")); }
     }
     do(out >> add("}}"));
 }
@@ -52,6 +68,7 @@ host {
     do(emit(out, "rt_x86", "rt/x86_64.s"));
     do(emit(out, "rt_x86_linux", "rt/x86_64-linux.s"));
     do(emit(out, "rt_x86_windows", "rt/x86_64-windows.s"));
+    do(emit(out, "rt_dx11", "rt/dx11/windows.s"));
     do(src >> write(out >> join("\n") + "\n"));
-    print("среда выполнения встроена: {out >> sz} строк в bitc.bit");
+    print("runtime embedded: {out >> sz} lines in bitc.bit");
 }

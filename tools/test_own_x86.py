@@ -36,6 +36,15 @@ def cases():
                 result += [f'mov {reg}, [{address}]',
                            f'mov [{address}], {reg}',
                            f'add {prefix} ptr [{address}], 127']
+    for registers, width in groups:
+        for op in ['rol','ror','rcl','rcr','shl','shr','sal','sar']:
+            for reg in registers:result.append(f'{op} {reg}')
+            prefix={64:'qword',32:'dword',16:'word',8:'byte'}[width]
+            result.append(f'{op} {prefix} ptr [rax]')
+    for registers, width in groups:
+        prefix={64:'qword',32:'dword',16:'word',8:'byte'}[width]
+        for reg in registers:
+            result += [f'cmpxchg {reg}, {reg}', f'lock cmpxchg {prefix} ptr [r12 + 8], {reg}']
     for op in ['add', 'or', 'adc', 'sbb', 'and', 'sub', 'xor', 'cmp']:
         for value in [-2147483648, -129, -128, 127, 128, 2147483647]:
             result += [f'{op} rax, {value}', f'{op} r13, {value}',
@@ -125,7 +134,7 @@ def main():
         commands += sorted(extra)
         print(f'emitted instructions: {len(extra)} distinct non-branches; '
               f'{len(branches)} distinct branches deferred')
-    rejected = ['mov ah, r8b', 'mov rax, eax', 'mov [rax], [rcx]',
+    rejected = ['lock cmpxchg rax, rbx', 'lock add qword ptr [rax], rbx', 'lock cmpxchg byte ptr [rax], r8w', 'cmpxchg [rax], 1', 'mov ah, r8b', 'mov rax, eax', 'mov [rax], [rcx]',
                 'mov [rax], 1', 'mov rax, [eax + rcx]', 'mov rax, [rax*3]',
                 'mov rax, [rax + rsp*2]', 'add rax, 2147483648',
                 'mov al, 256', 'push eax', 'movabs eax, 1', 'unknown rax, rbx',

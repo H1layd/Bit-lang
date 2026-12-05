@@ -283,6 +283,21 @@ fn encode(string line) {
         else { do(bad("unsupported instruction {text}")); }
         return out;
     }
+    if op == "lock" {
+        num split = rest >> find(" ");
+        if split < 0 or rest >> get(0:split - 1) != "cmpxchg" { do(bad("unsupported locked instruction")); }
+        mas locked_args = (rest >> get(split + 1:rest >> sz)) >> split(",");
+        if locked_args >> sz != 2 or (operand(locked_args >> get(0, ""))) >> kind != 2 { do(bad("lock cmpxchg requires memory destination")); }
+        mas encoded = (num);
+        do(pair(encoded, "cmpxchg", operand(locked_args >> get(0, "")), operand(locked_args >> get(1, ""))));
+        num lead = 0;
+        while lead < encoded >> sz and (encoded >> get(lead, 0) == 102 or encoded >> get(lead, 0) == 103) {
+            do(out >> add(encoded >> get(lead, 0))); do(lead >> ch(lead + 1));
+        }
+        do(emit(out, 240, 1));
+        while lead < encoded >> sz { do(out >> add(encoded >> get(lead, 0))); do(lead >> ch(lead + 1)); }
+        return out;
+    }
     mas args = rest >> split(",");
     Operand a = operand(args >> get(0, ""));
     if args >> sz == 2 {
@@ -303,7 +318,11 @@ fn encode(string line) {
             if op == "pop" { do(code >> ch(143)); do(group >> ch(0)); }
             do(emit(out, code, 1)); do(modrm(out, group, a));
         } else { do(bad("unsupported push/pop form")); }
-    } else if args >> sz == 1 { do(unary(out, op, a)); }
+    } else if args >> sz == 1 {
+        if op == "rol" or op == "ror" or op == "rcl" or op == "rcr" or op == "shl" or op == "shr" or op == "sal" or op == "sar" {
+            do(pair(out, op, a, operand("1")));
+        } else { do(unary(out, op, a)); }
+    }
     else if args >> sz == 3 and op == "imul" {
         do(multiply(out, a, operand(args >> get(1, "")), operand(args >> get(2, ""))));
     } else if args >> sz == 3 and op == "shufps" {
@@ -448,6 +467,13 @@ fn sse(mas out, string op, Operand a, Operand b) {
 }
 fn pair(mas out, string op, Operand a, Operand b) {
     if a >> kind == 3 or b >> kind == 3 or op == "cvttsd2si" or op == "cvtsd2si" { do(sse(out, op, a, b)); return; }
+    if op == "cmpxchg" {
+        num w = width(a, b);
+        if (a >> kind != 1 and a >> kind != 2) or b >> kind != 1 { do(bad("invalid cmpxchg operands")); }
+        do(prefix(out, w)); do(rex(out, w, b >> reg, a, b >> special));
+        do(emit(out, 15, 1)); num code = 177; if w == 8 { do(code >> ch(176)); }
+        do(emit(out, code, 1)); do(modrm(out, b >> reg, a)); return;
+    }
     if op == "lea" {
         if a >> kind != 1 or (a >> width != 32 and a >> width != 64) or b >> kind != 2 { do(bad("invalid lea")); }
         do(rex(out, a >> width, a >> reg, b, 0)); do(emit(out, 141, 1)); do(modrm(out, a >> reg, b)); return;

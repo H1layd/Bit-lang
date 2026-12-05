@@ -1,7 +1,7 @@
 # bit
 
 
-Version **0.1.4**, early preview: [changelog](CHANGELOG.md).
+Version **0.1.5**, early preview: [changelog](CHANGELOG.md).
 **English** · [Русский](README.ru.md)
 
 **bit** is a statically typed systems language for direct, readable control over a
@@ -113,7 +113,7 @@ cd Bit-lang
 Native seeds build the next generation; bootstrap checks identical bytes after
 two self-builds. Windows uses `./bootstrap.ps1` and its PE seed. Python, C
 compilers and external assemblers/linkers are not needed for normal builds;
-some developer generators/tests use them. `bitc --version` prints `bitc 0.1.4`;
+some developer generators/tests use them. `bitc --version` prints `bitc 0.1.5`;
 `--version --verbose` includes the source commit or `dev`.
 
 
@@ -437,3 +437,5 @@ with bit, including the embedded runtime, may be distributed under any terms wit
 runtime attribution. Packages use the licenses declared by their authors.
 
 Windows DLLs: `bitc build library.bit --dll --export add`. See [the scalar DLL ABI](docs/windows-dll.md).
+
+Separate nibble `dx11`: Windows DLL Present rendering. See [the bridge contract](docs/dx11.md).
