@@ -181,6 +181,7 @@ static void font_done(FontContext *f) {
     if (f->dc) DeleteDC(f->dc);
 }
 static int font_open(FontContext *f,const char *family,I size) {
+    if (!strcmp(family,"sans")) family="Segoe UI"; else if (!strcmp(family,"mono")) family="Consolas"; else if (!strcmp(family,"serif")) family="Times New Roman";
     wchar_t face[LF_FACESIZE], actual[LF_FACESIZE];
     memset(f,0,sizeof(*f));
     if (size<6 || size>256) return 0;

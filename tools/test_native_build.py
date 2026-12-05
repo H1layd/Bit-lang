@@ -30,5 +30,16 @@ def main():
             if osname==host and (arch==platform.machine() or osname!='macos' or platform.machine()=='arm64'):
                 r=run(target);assert (r.returncode,r.stdout.replace(b'\r\n',b'\n'),r.stderr)==(0,b'native image\n',b''),(osname,arch,r)
             print('native build:',osname,arch,'deterministic, no external helpers')
+        # The optional window/font modules must also assemble without an SDK or
+        # helper programs in an installed user's PATH. No GUI is opened in CI.
+        gui=work/'native-ui.bit'
+        gui.write_text('host { window w=ui_window("native UI",64,64); WindowFrame f=w >> poll; num h=ui_font_height("sans",18); do(w >> close); }\n')
+        for osname,arch in [('macos','arm64'),('macos','x86_64'),('windows','x86_64')]:
+            target=work/('ui-'+osname+'-'+arch+('.exe' if osname=='windows' else ''))
+            command=[compiler,'build',gui,'--os',osname,'--arch',arch,'-o',target]
+            result=run(*command);assert result.returncode==0,(command,result.stdout,result.stderr)
+            before=target.read_bytes();result=run(*command)
+            assert result.returncode==0 and target.read_bytes()==before,('UI build changed bytes',osname,arch)
+            print('native UI build:',osname,arch,'deterministic, no external helpers')
         assert not list(work.glob('*.bitc.*')),'temporary output directories leaked'
 if __name__=='__main__':main()

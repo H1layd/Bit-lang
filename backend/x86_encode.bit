@@ -407,8 +407,8 @@ fn sse(mas out, string op, Operand a, Operand b) {
     if op == "movq" or op == "movsd" or op == "ucomisd" or op == "addsd" or op == "subsd" or op == "mulsd" or op == "divsd" {
         do(memory_width >> ch(64));
     }
-    if op == "cvttsd2si" or op == "cvtsd2si" { do(memory_width >> ch(64)); }
-    if op == "cvtss2sd" or op == "movd" { do(memory_width >> ch(32)); }
+    if op == "cvttsd2si" or op == "cvtsd2si" or op == "cvtdq2pd" { do(memory_width >> ch(64)); }
+    if op == "cvtss2sd" or op == "movd" or op == "movss" { do(memory_width >> ch(32)); }
     if op == "cvtsd2ss" or op == "minsd" or op == "maxsd" { do(memory_width >> ch(64)); }
     if op == "cvtsi2sd" {
         do(memory_width >> ch(b >> width));
@@ -449,6 +449,13 @@ fn sse(mas out, string op, Operand a, Operand b) {
         } else if a >> kind == 2 and b >> kind == 3 {
             do(pre >> ch(102)); do(code >> ch(214)); do(rg >> ch(b)); do(rm >> ch(a));
         }
+    } else if op == "movapd" or op == "movupd" or op == "movss" {
+        do(pre >> ch(102));do(code >> ch(40));if op == "movupd" or op == "movss" { do(code >> ch(16)); }if op == "movss" { do(pre >> ch(243)); }
+        if a >> kind == 2 and b >> kind == 3 { do(rg >> ch(b));do(rm >> ch(a));do(code >> ch(code+1)); }
+        if rg >> kind != 3 or (rm >> kind != 3 and rm >> kind != 2) { do(bad("invalid packed move operands")); }
+    } else if op == "cvttpd2dq" or op == "cvtdq2pd" {
+        if a >> kind != 3 or (b >> kind != 3 and b >> kind != 2) { do(bad("invalid packed conversion operands")); }
+        do(pre >> ch(102));if op == "cvtdq2pd" { do(pre >> ch(243)); }do(code >> ch(230));
     } else if op == "movmskps" {
         if a >> kind != 1 or a >> width != 32 or b >> kind != 3 { do(bad("invalid movmskps")); }
         do(code >> ch(80));

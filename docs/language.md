@@ -1315,11 +1315,11 @@ What happened is told by `term >> error_code`: `1` the target refused, `2` the w
 Linux and Windows. A plain `connect` also fills `error_code` for refused and unreachable
 targets, and a timed-out `recv` gives `2`.
 
-### window: native Windows windows
+### window: native macOS and Windows windows
 
-`window` is an opaque explicitly closed handle, available on Windows 10 and later.
-Constructors and window methods on other targets are compile errors. No external
-program is launched; User32/GDI32 are loaded when the first window is created.
+`window` is an opaque explicitly closed handle, available on macOS 13+ and Windows 10+.
+Linux constructors/methods are compile errors. No external program is launched.
+Windows uses User32/GDI32; macOS uses AppKit and requires the main thread.
 
 ```
 window w = ui_window("Bit", 800, 600);
@@ -1525,7 +1525,7 @@ compares the output.
 
 The default build uses bit itself and its native encoders/image writers; system libraries remain dependencies.
 
-### Native font primitives (Windows, Bit 0.1.3)
+### Native font primitives (Windows 0.1.3, macOS 0.1.9)
 
 The `ui` package 0.2.0 exposes `do(d >> font("Segoe UI", 18))`; existing `text`
 coordinates remain X/Y positions. Installed Windows families provide native
@@ -1547,9 +1547,9 @@ UTF-8 and allocation/GDI failures raise recoverable errors. Text is limited to
 one MiB of UTF-8 per call; X/Y are in -1000000000..1000000000. Every GDI object
 and mask is released before returning or raising a failure. Only the clipped
 text region gets a temporary bitmap, rather than a copy of the complete frame.
-On macOS/Linux these two primitives raise a recoverable platform error when
+On Linux these primitives raise a recoverable platform error when
 called; this keeps the portable pixel renderer usable. Window creation itself
-continues to require Windows at compile time. User code must keep borrowed raw
+requires macOS or Windows at compile time. User code must keep borrowed raw
 buffers alive and synchronize concurrent mutation. System fonts require no
 external rendering utility; custom font-file loading is not provided here.
 
@@ -1564,3 +1564,32 @@ DIB access follows [CreateDIBSection synchronization](https://learn.microsoft.co
 [DLL ABI and restrictions](windows-dll.md)
 
 Since 0.1.7, internal DLL functions can borrow immutable string parameters originating in literals; exported strings and managed string storage remain rejected. See [DX11 text](dx11-text.md).
+
+### macOS windows and native fonts — 0.1.9
+
+The same `window` and WindowFrame API now works on macOS arm64/x86-64. All window
+creation, polling, key reads, presentation and close operations require the
+**main thread**, checked before accessing a handle. Linux windows remain a build
+error. macOS uses AppKit and CoreText loaded from system frameworks; Bit's own
+assembler/Mach-O writer emits the executable without helper tools.
+
+Coordinates/sizes are logical macOS points, origin at the top left. One buffer
+pixel maps to one logical point; Cocoa scales this software image on Retina.
+This initial backend does not provide a separate high-resolution backing buffer.
+Pixels remain tightly packed BGRA with ignored alpha and explicit sRGB colors.
+The runtime copies bytes into a retained CGImage/data provider, so asynchronous
+repaint cannot access caller memory or a freed previous frame.
+
+Physical keys use the existing virtual-key scheme; Command and Control both map
+to Ctrl (17), Option to Alt (18), Shift to 16. PgUp/PgDn are 33/34, Home/End
+36/35. Text comes from Cocoa key-event characters in UTF-8; navigation/function
+keys do not insert Cocoa private-use characters. Window queues remain independent
+and bounded to 256 scalars. The software widget is still single-line; IME/preedit,
+dead-key composition/text services and clipboard integration are not implemented.
+
+Native font families are installed **on that OS**. Portable aliases are `sans`
+(Helvetica / Segoe UI), `mono` (Menlo / Consolas), `serif` (Times / Times New Roman).
+A Windows-only font name is not silently mapped to a different Mac font.
+`ui_font_height`, `ui_text_width`, `ui_draw_text` work on both systems; Linux uses
+pixel fonts in the package and reports a recoverable error for native font calls.
+See [macOS UI validation](ui-macos.md).

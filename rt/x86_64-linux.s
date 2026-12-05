@@ -30,7 +30,7 @@ Lrt_espawn: .asciz "cannot start: "
 Lrt_epread: .asciz "cannot read memory "
 Lrt_epwrite: .asciz "cannot write to memory "
 Lrt_ekill: .asciz "cannot stop "
-Lrt_efont: .asciz "system fonts are available only on Windows; use font(\"pixel\", size)"
+Lrt_efont: .asciz "system fonts are available on macOS and Windows; use font(\"pixel\", size)"
 .text
 _bit_signal_handler:                 # async-signal-safe: set one aligned flag
     mov dword ptr [rip + Lrt_signalled], 1

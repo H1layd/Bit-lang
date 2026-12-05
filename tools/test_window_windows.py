@@ -26,14 +26,14 @@ def main():
     compiler = args.compiler.resolve()
     with tempfile.TemporaryDirectory(prefix='bit-window-test-') as name:
         work = Path(name)
-        for flags in [['--os', 'macos', '--arch', 'arm64'], ['--os', 'macos', '--arch', 'x86_64'], ['--os', 'linux']]:
+        for flags in [['--os', 'linux']]:
             for source in ['host { window w = ui_window("guard", 1, 1); }',
                            'window w; host { WindowFrame frame = w >> poll; }']:
                 fixture = work / 'guard.bit'
                 fixture.write_text(source, encoding='utf-8')
                 result = subprocess.run([str(compiler), 'asm', str(fixture), *flags], capture_output=True, text=True, timeout=60)
-                assert result.returncode == 1 and 'only on Windows' in result.stderr + result.stdout, result
-        print('macOS arm64/x86-64 and Linux: window construction and methods rejected', flush=True)
+                assert result.returncode == 1 and 'macOS and Windows only' in result.stderr + result.stdout, result
+        print('Linux: window construction and methods rejected', flush=True)
         run([compiler, 'build', FIXTURES / ('window_text_probe.bit' if args.text_input else 'window_probe.bit'), '--os', 'windows', '-o', work / 'probe.exe'])
         if not args.host:
             print('Windows probe built; live desktop test requires --host', flush=True)

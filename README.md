@@ -1,7 +1,7 @@
 # bit
 
 
-Version **0.1.8**, early preview: [changelog](CHANGELOG.md).
+Version **0.1.9**, early preview: [changelog](CHANGELOG.md).
 **English** · [Русский](README.ru.md)
 
 **bit** is a statically typed systems language for direct, readable control over a
@@ -24,7 +24,7 @@ that every program or platform configuration has been verified.
 - [Files, memory and failures](#files-memory-and-failures)
 - [Programs and shells](#programs-and-shells)
 - [Modules and packages](#modules-and-packages)
-- [Threads, channels and Windows UI](#threads-channels-and-windows-ui)
+- [Threads, channels and native UI](#threads-channels-and-native-ui)
 - [Limits to know before writing a project](#limits-to-know-before-writing-a-project)
 - [Documentation map](#documentation-map)
 - [Tests and contributing](#tests-and-contributing)
@@ -58,7 +58,7 @@ Output: `hello, bit`. `host` is the entry point; no `main` function is needed.
 | System | arguments, environment, current directory, processes, clocks |
 | Network | IPv4 TCP/UDP, binary sockets, DNS lookup, ping, HTTP through OS libraries |
 | Concurrency | threads, locks, bounded channels with scalar payloads |
-| Windows graphics | native windows, pixel presentation and input snapshots |
+| Native graphics | native windows, pixel presentation and input snapshots |
 | Packages | nibble index, manifests, dependencies and lockfiles |
 
 
@@ -113,7 +113,7 @@ cd Bit-lang
 Native seeds build the next generation; bootstrap checks identical bytes after
 two self-builds. Windows uses `./bootstrap.ps1` and its PE seed. Python, C
 compilers and external assemblers/linkers are not needed for normal builds;
-some developer generators/tests use them. `bitc --version` prints `bitc 0.1.8`;
+some developer generators/tests use them. `bitc --version` prints `bitc 0.1.9`;
 `--version --verbose` includes the source commit or `dev`.
 
 
@@ -319,7 +319,7 @@ package commits do not publish themselves. The [package guide](docs/packages.md)
 covers `test`, `strx`, `web`, `proxy`, `ui`, offline indices and authoring packages.
 
 
-## Threads, channels and Windows UI
+## Threads, channels and native UI
 
 <!-- bit-example: channels -->
 
@@ -439,3 +439,5 @@ runtime attribution. Packages use the licenses declared by their authors.
 Windows DLLs: `bitc build library.bit --dll --export add`. See [the scalar DLL ABI](docs/windows-dll.md).
 
 Separate nibble `dx11`: Windows DLL Present rendering. See [the bridge contract](docs/dx11.md).
+
+Native macOS UI (Bit 0.1.9, nibble ui 0.5.0): [API, tests and limits](docs/ui-macos.md).

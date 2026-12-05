@@ -2,23 +2,25 @@ host {
     bytes pixels = mem >> take(64 * 32 * 4);
     mas geometry = (64, 32, 0, 0, 0xFFFFFFFF);
     recover {
-        num height = ui_font_height("Arial", 14);
+        num height = ui_font_height("sans", 14);
         if height < 6 { do(term >> fail("invalid font metrics")); }
-        do(ui_draw_text(pixels, geometry, "AaЯя", "Arial", 14));
+        do(ui_draw_text(pixels, geometry, "AaЯя", "sans", 14));
         num painted = 0;
         for i in 0:64 * 32 - 1 {
             if (pixels >> read(i * 4, "u32", "little")) >> bit_and(0xFFFFFF) != 0 { do(painted >> ch(painted + 1)); }
         }
         if painted == 0 { do(term >> fail("font produced no pixels")); }
-        print("native font");
+
     } else {
-        if not (term >> error >> starts("system fonts are available only on Windows")) { do(term >> fail("unexpected native font error")); }
-        print("unsupported font");
+        if not (term >> error >> starts("system fonts are available on macOS and Windows")) { do(term >> fail("unexpected native font error")); }
+
     }
-    recover { do(ui_draw_text(pixels, geometry, "Aa", "Arial", 14)); print("native draw"); }
+    print("font platform path");
+    recover { do(ui_draw_text(pixels, geometry, "Aa", "sans", 14));  }
     else {
-        if not (term >> error >> starts("system fonts are available only on Windows")) { do(term >> fail("unexpected text error")); }
-        print("unsupported draw");
+        if not (term >> error >> starts("system fonts are available on macOS and Windows")) { do(term >> fail("unexpected text error")); }
+
     }
+    print("draw platform path");
     do(pixels >> free);
 }

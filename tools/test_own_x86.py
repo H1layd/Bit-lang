@@ -103,6 +103,11 @@ def cases():
                'cvtsd2ss xmm12, qword ptr [rsp]', 'minsd xmm0, xmm1', 'maxsd xmm0, xmm1',
                'bswap eax', 'bswap rax', 'bswap r12', 'btc rax, 63', 'btc r12w, 15',
                'btc r8, r13', 'btc qword ptr [r13], r8']
+    for op in ['movapd','movupd','movss']:
+        size='dword' if op=='movss' else 'xmmword'
+        result += [f'{op} xmm13, xmm15',f'{op} xmm8, {size} ptr [r13 + 16]',f'{op} {size} ptr [r12 + 32], xmm15']
+    result += ['cvttpd2dq xmm8, xmm15','cvttpd2dq xmm13, xmmword ptr [r12]',
+               'cvtdq2pd xmm8, xmm15','cvtdq2pd xmm13, qword ptr [r12]']
     return result
 
 
@@ -122,7 +127,7 @@ def main():
             line = line.strip()
             while re.match(r'^[\w.]+:', line):
                 line = line.split(':', 1)[1].strip()
-            if not line or line.startswith(('#', '.')):
+            if not line or line.startswith(('#', '.', '//')):
                 continue
             line = line.split('#', 1)[0].strip()
             op = line.split()[0]

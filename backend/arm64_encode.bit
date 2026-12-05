@@ -149,7 +149,7 @@ fn logic(string op,mas(string) values) {
     return 0x0a000000+sf(d)+opc*536870912+inv+shift(arg(values,3),d >> width)+m >> id*65536+n >> id*32+d >> id;
 }
 fn memory(string op,mas(string) values) {
-    Reg t=reg(arg(values,0)); num size=t >> width/8; bool load=op >> starts("ld"); bool pair=op=="ldp" or op=="stp";
+    Reg t=reg(arg(values,0)); num size=t >> width/8; bool load=op >> starts("ld"); bool pair=op=="ldp" or op=="stp" or op=="ldpsw";
     num mem_index=1; if pair { do(mem_index >> ch(2)); }
     string address=arg(values,mem_index); bool pre=address >> ends("]!"); bool post=values >> sz > mem_index+1;
     num close=address >> find("]"); if not (address >> starts("[")) or close < 0 { do(bad("invalid memory operand")); }
@@ -160,6 +160,7 @@ fn memory(string op,mas(string) values) {
         Reg t2=reg(arg(values,1)); if t2 >> width!=t >> width or t2 >> kind!=t >> kind { do(bad("pair widths differ")); }
         num base=0x29000000; if t >> width==64 { do(base >> ch(0xa9000000)); }
         if t >> kind==1 { do(base >> ch(0x2d000000)); if t >> width==64 { do(base >> ch(0x6d000000)); } if t >> width==128 { do(base >> ch(0xad000000)); } }
+        if op=="ldpsw" { if t >> kind!=0 or t >> width!=64 { do(bad("LDPSW requires X registers")); }do(base >> ch(0x69000000));do(size >> ch(4)); }
         if load { do(base >> ch(base+4194304)); } if pre { do(base >> ch(base+8388608)); } if post { do(base >> ch(base-8388608)); }
         if index!="" { do(offset >> ch(number(index))); } if offset%size!=0 { do(bad("unaligned pair offset")); }
         return base+signed(offset/size,7)*32768+t2 >> id*1024+n >> id*32+t >> id;
@@ -227,7 +228,7 @@ fn encode(string instruction) {
     if op=="mvn" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } return logic("orn",(arg(values,0),zero,arg(values,1))); }
     if op=="and" or op=="ands" or op=="orr" or op=="orn" or op=="eor" or op=="eon" or op=="bic" or op=="bics" { return logic(op,values); }
     if op=="tst" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } return logic("ands",(zero,arg(values,0),arg(values,1))); }
-    if op=="ldr" or op=="str" or op=="ldrb" or op=="strb" or op=="ldrh" or op=="strh" or op=="ldrsw" or op=="ldp" or op=="stp" or op=="stur" or op=="ldur" { return memory(op,values); }
+    if op=="ldr" or op=="str" or op=="ldrb" or op=="strb" or op=="ldrh" or op=="strh" or op=="ldrsw" or op=="ldp" or op=="stp" or op=="ldpsw" or op=="stur" or op=="ldur" { return memory(op,values); }
     if op=="ldar" or op=="stlr" { Reg r=reg(arg(values,0)); string address=arg(values,1); Reg n=reg(slice(address,1,address >> sz-1)); num base=0x889ffc00+sf(r)/2; if op=="ldar" { do(base >> ch(base+4194304)); } return base+n >> id*32+r >> id; }
     if op=="mul" or op=="msub" or op=="madd" or op=="smulh" or op=="umulh" {
         Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); Reg m=reg(arg(values,2)); num a=31; num base=0x1b000000+sf(d);
@@ -266,9 +267,51 @@ fn encode(string instruction) {
         return base+m*65536+cond*4096+n*32+d >> id;
     }
     if op=="ccmp" or op=="ccmn" { Reg n=reg(arg(values,0)); num base=0x3a400000+sf(n); if op=="ccmp" { do(base >> ch(base+1073741824)); } num rhs=0; if arg(values,1) >> starts("#") { do(base >> ch(base+2048)); do(rhs >> ch(immediate(number(arg(values,1)),5))); } else { do(rhs >> ch(reg(arg(values,1)) >> id)); } return base+rhs*65536+condition(arg(values,3))*4096+n >> id*32+immediate(number(arg(values,2)),4); }
+    if op=="mov.16b" or op=="sshll.2d" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1));
+        if d >> width!=128 or n >> width!=128 { do(bad("expected vector registers")); }
+        if op=="mov.16b" { if values >> sz!=2 { do(bad("invalid vector move")); } return 0x4ea01c00+n >> id*65536+n >> id*32+d >> id; }
+        if values >> sz!=3 or number(arg(values,2))!=0 { do(bad("only zero-shift SSHLL.2D is emitted")); }
+        return 0x0f20a400+n >> id*32+d >> id;
+    }
+    if op=="bfi" or op=="bfxil" or op=="ubfx" or op=="ubfiz" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1));num lsb=number(arg(values,2)), width=number(arg(values,3));
+        if values >> sz!=4 or d >> kind!=0 or n >> kind!=0 or d >> width!=n >> width or width<1 or lsb<0 or lsb+width>d >> width { do(bad("invalid bitfield operands")); }
+        num base=0x33000000+sf(d);if op=="ubfx" or op=="ubfiz" { do(base >> ch(base+536870912)); }
+        if d >> width==64 { do(base >> ch(base+4194304)); }
+        num immr=lsb, imms=lsb+width-1;
+        if op=="bfi" or op=="ubfiz" { do(immr >> ch((d >> width-lsb)%d >> width));do(imms >> ch(width-1)); }
+        return base+immr*65536+imms*1024+n >> id*32+d >> id;
+    }
+    if op=="smull" or op=="umull" {
+        Reg d=reg(arg(values,0));Reg n=reg(arg(values,1));Reg m=reg(arg(values,2));
+        if values >> sz!=3 or d >> kind!=0 or n >> kind!=0 or m >> kind!=0 or d >> width!=64 or n >> width!=32 or m >> width!=32 { do(bad("invalid widening multiply")); }
+        num base=0x9b207c00;if op=="umull" { do(base >> ch(base+8388608)); }return base+m >> id*65536+n >> id*32+d >> id;
+    }
+    if op=="fcsel" {
+        Reg d=reg(arg(values,0));Reg n=reg(arg(values,1));Reg m=reg(arg(values,2));
+        if values >> sz!=4 or d >> kind!=1 or n >> kind!=1 or m >> kind!=1 or d >> width>64 or d >> width!=n >> width or d >> width!=m >> width { do(bad("invalid floating select")); }
+        num base=0x1e200c00;if d >> width==64 { do(base >> ch(base+4194304)); }
+        return base+m >> id*65536+condition(arg(values,3))*4096+n >> id*32+d >> id;
+    }
     if op=="movi.2d" or op=="movi" { if number(arg(values,1))!=0 { do(bad("only zero vector immediate is emitted")); } return 0x6f00e400+reg(arg(values,0)) >> id; }
     if op=="fmov" {
-        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1));
+        Reg d=reg(arg(values,0));
+        if arg(values,1) >> starts("#") {
+            if values >> sz!=2 or d >> kind!=1 or (d >> width!=32 and d >> width!=64) { do(bad("invalid immediate FMOV")); }
+            num bits=ieee.decimal_bits(slice(arg(values,1),1,arg(values,1) >> sz),d >> width);
+            for i in 0:255 {
+                num exponent=128, fraction_shift=19, exponent_shift=23, sign=2147483648;
+                if d >> width==64 { do(exponent >> ch(1024));do(fraction_shift >> ch(48));do(exponent_shift >> ch(52));do(sign >> ch(-9223372036854775807-1)); }
+                if (i >> bit_and(64))!=0 { do(exponent >> ch(exponent-4)); }
+                do(exponent >> ch(exponent+((i >> shift_right(4)) >> bit_and(3))));
+                num expected=(exponent >> shift_left(exponent_shift)) >> bit_or((i >> bit_and(15)) >> shift_left(fraction_shift));
+                if (i >> bit_and(128))!=0 { do(expected >> ch(expected >> bit_or(sign))); }
+                if expected==bits { num base=0x1e201000;if d >> width==64 { do(base >> ch(base+4194304)); }return base+i*8192+d >> id; }
+            }
+            do(bad("FMOV immediate is not representable"));
+        }
+        Reg n=reg(arg(values,1));
         if d >> width!=n >> width or d >> width>64 or (d >> kind==0 and n >> kind==0) { do(bad("invalid FMOV operands")); }
         num base=0x1e204000;
         if d >> width==64 { do(base >> ch(base+4194304)); }
@@ -287,6 +330,11 @@ fn encode(string instruction) {
     if op=="fneg" or op=="fabs" or op=="fsqrt" { Reg d=reg(arg(values,0)); num base=0x1e20c000; if d >> width==64 { do(base >> ch(base+4194304)); } if op=="fneg" { do(base >> ch(base+32768)); } if op=="fsqrt" { do(base >> ch(base+65536)); } return base+reg(arg(values,1)) >> id*32+d >> id; }
     if op=="scvtf" or op=="ucvtf" or op=="fcvtzs" or op=="fcvtzu" {
         Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); num base=0x1e220000;
+        if (op=="scvtf" or op=="ucvtf") and n >> kind==1 {
+            if values >> sz!=2 or d >> kind!=1 or d >> width>64 or d >> width!=n >> width { do(bad("invalid SIMD scalar conversion")); }
+            do(base >> ch(0x5e21d800));if d >> width==64 { do(base >> ch(base+4194304)); }if op=="ucvtf" { do(base >> ch(base+536870912)); }
+            return base+n >> id*32+d >> id;
+        }
         if op=="scvtf" or op=="ucvtf" { do(base >> ch(base+sf(n))); if d >> width==64 { do(base >> ch(base+4194304)); } }
         else { do(base >> ch(0x1e380000+sf(d))); if n >> width==64 { do(base >> ch(base+4194304)); } }
         if op=="ucvtf" or op=="fcvtzu" { do(base >> ch(base+65536)); } return base+n >> id*32+d >> id;

@@ -2,6 +2,16 @@
 
 [Русский](CHANGELOG.ru.md)
 
+## 0.1.9 — 2026-12-05
+
+- Add an optional native macOS window/font backend for arm64 and x86-64:
+  AppKit events, BGRA/sRGB frames, CoreText fonts, UTF-8 input and main-thread checks.
+- Embed generated bridge assembly; installed builds still use no external tools.
+- Extend the native encoders for the used ARM64 bitfield/vector/scalar forms and
+  packed SSE moves/conversions, with LLVM/GNU byte comparisons.
+- Add portable font aliases; nibble ui 0.5.0 exposes wheel and page-key snapshots.
+- See [macOS UI support and limits](docs/ui-macos.md).
+
 ## 0.1.8 — 2026-12-05
 
 - Add per-window UTF-8 typed text and an overflow flag to WindowFrame. Decode

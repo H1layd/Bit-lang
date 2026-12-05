@@ -30,7 +30,7 @@ fn emit(mas out, string fname, string path) {
     file f = path;
     do(out >> add(""));
     do(out >> add("fn {fname}(mas o) {{"));
-    if fname == "rt_dx11" {
+    if fname == "rt_dx11" or fname == "rt_window_macos_arm" or fname == "rt_window_macos_x86" {
         # Batch this opt-in module: one AST/call per assembly line makes the
         # compiler itself pay for thousands of unused emission statements.
         mas group = (string);
@@ -69,6 +69,8 @@ host {
     do(emit(out, "rt_x86_linux", "rt/x86_64-linux.s"));
     do(emit(out, "rt_x86_windows", "rt/x86_64-windows.s"));
     do(emit(out, "rt_dx11", "rt/dx11/windows.s"));
+    do(emit(out, "rt_window_macos_arm", "rt/window/macos-arm64.s"));
+    do(emit(out, "rt_window_macos_x86", "rt/window/macos-x86_64.s"));
     do(src >> write(out >> join("\n") + "\n"));
     print("runtime embedded: {out >> sz} lines in bitc.bit");
 }

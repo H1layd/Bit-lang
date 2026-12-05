@@ -1,0 +1,8 @@
+use "../backend/macho.bit" as mach;
+host {
+ mas args=term >> args;
+ file source=args >> get(0,"");file target=args >> get(1,"");
+ bool arm=(args >> get(2,"arm64"))=="arm64";
+ bytes data=mach.link(source >> read,arm);
+ do(target >> save(data));do(data >> free);
+}

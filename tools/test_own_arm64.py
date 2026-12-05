@@ -29,6 +29,13 @@ for f in assemblies:
   cmds[ours]=oracle
 for cmd in ['fmin d0, d0, d1','fmax d0, d0, d1','fmin s3, s4, s5','fmax s3, s4, s5','rev x0, x0','rev w2, w3','rev32 x5, x6','rev16 x8, x9','fcvt s0, d0','fcvt d0, s0']:
  cmds[cmd]=cmd
+for cmd in ['mov.16b v0, v31','sshll.2d v31, v3, #0','bfi x3, x4, #20, #31',
+            'bfxil w3, w5, #3, #20','ubfx x7, x9, #30, #12','ubfiz w4, w6, #7, #11',
+            'smull x4, w5, w6','umull x9, w10, w11','ldpsw x3, x4, [sp, #-256]',
+            'ldpsw x3, x4, [sp, #252]!','ldpsw x3, x4, [sp], #4',
+            'fcsel s3, s4, s5, le','fcsel d3, d4, d5, gt','fmov d31, #1.0','fmov s7, #-0.125',
+            'scvtf d1, d2','ucvtf s3, s4']:
+ cmds[cmd]=cmd
 pairs=sorted(cmds.items());(root/'build/arm-commands.txt').write_text('\n'.join(x for x,_ in pairs)+'\n')
 (root/'build/arm-reference.s').write_text('.text\n'+ '\n'.join(x for _,x in pairs)+'\n')
 r=subprocess.run(['clang','-target','arm64-apple-macos13','-c',root/'build/arm-reference.s','-o',root/'build/arm-reference.o'],capture_output=True,text=True)
@@ -53,7 +60,7 @@ for i,(cmd,oracle) in enumerate(pairs):
 print('commands',len(pairs),'outputs',len(lines),'return',r.returncode,'differences',len(bad))
 print('\n'.join(bad[:30]));(root/'build/arm-comparison.txt').write_text('\n'.join(bad))
 assert r.returncode==0 and len(lines)==len(pairs) and not bad
-invalid=['unknown x0, x1','add x0, x0, #4097','ldp x0, x1, [sp, #1]', 'lsl x0, x0, #64','orr x0, x0, #0','b #3','cbz x0, #3','tbz x0, #64, #0','br w0','fcmp d0, #1.0','fmov x0, x1']
+invalid=['mov.16b x0, x1','sshll.2d v0, v1, #1','bfi x0, x1, #63, #2','ubfx w0, w1, #0, #0','smull w0, w1, w2','ldpsw w0, w1, [sp]','fcsel x0, x1, x2, eq','fmov d0, #0.0','unknown x0, x1','add x0, x0, #4097','ldp x0, x1, [sp, #1]', 'lsl x0, x0, #64','orr x0, x0, #0','b #3','cbz x0, #3','tbz x0, #64, #0','br w0','fcmp d0, #1.0','fmov x0, x1']
 for cmd in invalid:
  result=subprocess.run([root/'build/own-arm64-probe',cmd],capture_output=True,text=True)
  assert result.returncode!=0,(cmd,result.stdout)

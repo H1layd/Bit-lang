@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--compiler", default="bitc")
     parser.add_argument("--source", type=Path, help="source snapshot for before/after measurements")
+    parser.add_argument("--source-root", type=Path, help="complete source snapshot, including backend/version/release modules")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.label):
         parser.error("--label must contain only letters, digits, underscores, or hyphens")
@@ -24,7 +25,8 @@ def main():
         parser.error("--runs must be positive")
     root = Path(__file__).resolve().parent.parent
     compiler = (root / args.compiler).resolve()
-    source = (args.source if args.source else root / "bitc.bit").read_text()
+    source_root = args.source_root.resolve() if args.source_root else root
+    source = (args.source if args.source else source_root / "bitc.bit").read_text()
     anchor = '        print("done: {exe}");\n        return;'
     if source.count(anchor) != 1:
         parser.error("cannot locate the build completion point in bitc.bit")
@@ -36,7 +38,9 @@ def main():
     if (output / "metrics.json").exists():
         parser.error("this label already has measurements; choose a new label")
     work.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(root / "backend", work / "backend", dirs_exist_ok=True)
+    shutil.copytree(source_root / "backend", work / "backend", dirs_exist_ok=True)
+    for module in ["version.bit", "release.bit"]:
+        shutil.copy2(source_root / module, work / module)
     output.mkdir(parents=True, exist_ok=True)
     input_path = work / "bitc-measured.bit"
     binary_path = work / "bitc-measured"
@@ -64,8 +68,8 @@ def main():
         "label": args.label,
         "compiler_sha256": hashlib.sha256(compiler.read_bytes()).hexdigest(),
         "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
-        "module_sha256": {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
-                          for p in sorted((root / "backend").glob("*.bit"))},
+        "module_sha256": {str(p.relative_to(source_root)): hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in sorted((source_root / "backend").glob("*.bit"))},
         "samples": samples,
         "median_wall_seconds": statistics.median(s["wall_seconds"] for s in samples),
         "median_mem_used_bytes": statistics.median(s["mem_used_bytes"] for s in samples),

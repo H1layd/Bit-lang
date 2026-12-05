@@ -14,7 +14,7 @@ Lrt_no_system_font:
     add x0, x0, Lrt_efont@PAGEOFF
     b _bit_die
 .section __TEXT,__cstring,cstring_literals
-Lrt_efont: .asciz "system fonts are available only on Windows; use font(\"pixel\", size)"
+Lrt_efont: .asciz "system fonts are available on macOS and Windows; use font(\"pixel\", size)"
 .text
 _bit_signal_handler:                 // async-signal-safe: set one aligned flag
     adrp x9, Lrt_signalled@PAGE
