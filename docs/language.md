@@ -1385,7 +1385,7 @@ future backends. They identify keys rather than text input:
 
 `present` requires exactly `width * height * 4` bytes. Each pixel is
 `0xAARRGGBB`, stored as B,G,R,A bytes on little-endian Windows. Alpha is ignored.
-Rows run top to bottom, no padding, with stride `width * 4`. The native path is a
+Rows run top to bottom, no padding, with stride `width * 4`. On Windows the native path is a
 32-bit BI_RGB DIB, **negative `biHeight`**, `SetDIBitsToDevice`, without scaling.
 Read the size from the latest poll and recreate the buffer after resize. A size
 mismatch, or a resize between poll and present, fails through `recover`: poll and
@@ -1422,9 +1422,9 @@ string typed = f >> text;
 if f >> text_overflow { print("Input queue overflow"); }
 ```
 
-`ui_text_width(text, family, size)` measures native Windows text in client pixels
+`ui_text_width(text, family, size)` measures native text in buffer pixels
 with the same font rules as `ui_draw_text`. This is a layout primitive for packages;
-on macOS/Linux it fails through `recover`, like native font drawing. The pixel
+on Linux it fails through `recover`, like native font drawing. The pixel
 font in nibble ui has its own portable measurement implementation.
 See [input tests and current limits](window-text-input.md).
 
@@ -1538,10 +1538,11 @@ Low-level support for drawing packages:
 - `ui_draw_text(buffer, geometry, text, family, pixels)`: an action used through
   `do`. Geometry is `mas(num)` with exactly `(width,height,x,y,color)`; the BGRA
   buffer length must equal width*height*4. It clips and alpha-coverage blends
-  antialiased glyphs into the buffer. Coordinates are physical pixels, color is
+  antialiased glyphs into the buffer. Coordinates are buffer pixels (logical points on macOS), color is
   0xAARRGGBB; color alpha does not make the window transparent. No wrapping;
   newline/tab are supported and ampersands are literal.
 
+Windows implementation details follow; macOS uses the [CoreText backend](ui-macos.md).
 Unknown families, invalid geometry/buffers, size/coordinate limits, malformed
 UTF-8 and allocation/GDI failures raise recoverable errors. Text is limited to
 one MiB of UTF-8 per call; X/Y are in -1000000000..1000000000. Every GDI object
