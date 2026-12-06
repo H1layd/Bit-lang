@@ -4,6 +4,8 @@
 
 ## Unreleased — system primitives
 
+- Fix mutually dependent forward branches across x86 alignment by starting short and widening until stable; the new aligned-forward regression and complete system module match GNU as.
+
 - Add portable AES-256-CTR as data >> aes256_ctr(key, iv), with NIST/OpenSSL vectors, partial blocks, counter carry, explicit ownership and temporary-state wiping. New method names preserve user methods on unrelated types.
 
 - Add os >> call with up to six native integer arguments, UTF-8 library paths, locked library/function caches and recoverable loader errors. Balance duplicate Windows entropy-library references.

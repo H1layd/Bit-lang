@@ -507,26 +507,22 @@ fn short_distance(Object o, Node n, num id) {
     return offset + n >> addend - (n >> offset + 2);
 }
 fn relax(Object o) {
-    bool changed = true;
+    # Start local branches short, then widen those that do not fit. Two forward
+    # branches across an alignment can fit only when both are short; starting
+    # long and shrinking one at a time misses that fixed point.
+    do(offsets(o));
+    for n in o >> nodes {
+        if n >> kind == 3 and n >> aux != -2 and local_branch(o,n) { do(n >> size(2)); }
+    }
+    bool changed=true;
     while changed {
-        do(offsets(o));
-        do(changed >> ch(false));
-        num id = 0;
+        do(offsets(o));do(changed >> ch(false));
         for n in o >> nodes {
-            if n >> kind == 3 and n >> aux != -2 and n >> size > 2 and n >> payload != 100 and local_branch(o, n) {
-                num disp = short_distance(o, n, id);
-                if x86.fits8(disp) { do(n >> size(2)); do(changed >> ch(true)); }
-            }
-            do(id >> ch(id + 1));
-        }
-        if not changed {
-            for n in o >> nodes {
-                if n >> kind == 3 and n >> size == 2 and local_branch(o, n) {
-                    num distance = symbol_at(o, n >> symbol) >> value + n >> addend - (n >> offset + 2);
-                    if not x86.fits8(distance) {
-                        num size = 5; if n >> aux >= 0 { do(size >> ch(6)); }
-                        do(n >> size(size) >> payload(100)); do(changed >> ch(true));
-                    }
+            if n >> kind == 3 and n >> size == 2 and local_branch(o,n) {
+                num distance=symbol_at(o,n >> symbol) >> value+n >> addend-(n >> offset+2);
+                if not x86.fits8(distance) {
+                    num size=5;if n >> aux>=0 { do(size >> ch(6)); }
+                    do(n >> size(size) >> payload(100));do(changed >> ch(true));
                 }
             }
         }

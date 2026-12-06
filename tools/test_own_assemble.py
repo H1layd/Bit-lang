@@ -96,7 +96,7 @@ NOP_ENCODINGS = tuple(map(bytes.fromhex, (
     '0f1f8000000000', '0f1f840000000000', '660f1f840000000000',
     '662e0f1f840000000000', '66662e0f1f840000000000',
 )))
-ALIGNMENT = re.compile(r'\.(?:p2align|balign|align)\s+(?:0x[0-9a-fA-F]+|[0-9]+)(?:\s*#.*)?$')
+ALIGNMENT = re.compile(r'\.(?:p2align|balign|align)\s+(?:0x[0-9a-fA-F]+|[0-9]+)(?:\s*,\s*(?:0x90|144))?(?:\s*#.*)?$')
 
 
 def only_nops(data):
@@ -186,11 +186,18 @@ def main():
             prefix = folder / f'ours-{i}'
             output = subprocess.check_output([str(probe), str(source.resolve()), str(prefix)], text=True)
             target = folder / f'reference-{i}.o'
+            # Runtime slices inherit Intel mode from the surrounding program.
+            # Standalone oracle input needs the same mode explicitly.
+            reference_source = source.resolve()
+            source_text = source.read_text()
+            if not re.search(r'^\s*\.(?:intel|att)_syntax\b', source_text, re.M):
+                reference_source = folder / f'reference-{i}.s'
+                reference_source.write_text('.intel_syntax noprefix\n' + source_text)
             if args.oracle == 'as':
-                command = [args.as_tool, '--64', '-o', str(target), str(source.resolve())]
+                command = [args.as_tool, '--64', '-o', str(target), str(reference_source)]
             else:
                 command = ['clang', '-target', 'x86_64-unknown-linux-gnu', '-c',
-                           str(source.resolve()), '-o', str(target)]
+                           str(reference_source), '-o', str(target)]
             subprocess.run(command, check=True)
             native, our_relocs = read_native(output, prefix)
             reference, ref_relocs = read_elf(target)
@@ -200,7 +207,7 @@ def main():
                 with listing_path.open('wb') as listing:
                     subprocess.run(
                         [args.as_tool, '--64', '-alh', '--listing-lhs-width=4',
-                         '-o', str(target), str(source.resolve())],
+                         '-o', str(target), str(reference_source)],
                         stdout=listing, check=True,
                     )
                 with listing_path.open(encoding='ascii', errors='replace') as listing:
