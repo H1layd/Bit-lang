@@ -50,6 +50,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/test_release_cli.py --compiler ./bitc.exe
           exit $LASTEXITCODE
+      - name: Windows system primitive checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python tools/test_byte_codecs.py --compiler ./bitc.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/test_jit.py --compiler ./bitc.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/test_oscall.py --compiler ./bitc.exe
+          exit $LASTEXITCODE
       - name: Windows DLL checks
         if: runner.os == 'Windows'
         shell: pwsh

@@ -4,6 +4,8 @@
 
 ## Unreleased — system primitives
 
+- Regenerate all four native seeds; add system-primitive CI/oracle coverage and record successful full macOS/Arch/Windows checks. Prefer and identify upstream OpenSSL in AES tests. TLS remains a separate documented stage with mandatory certificate/host validation.
+
 - Fix mutually dependent forward branches across x86 alignment by starting short and widening until stable; the new aligned-forward regression and complete system module match GNU as.
 
 - Add portable AES-256-CTR as data >> aes256_ctr(key, iv), with NIST/OpenSSL vectors, partial blocks, counter carry, explicit ownership and temporary-state wiping. New method names preserve user methods on unrelated types.

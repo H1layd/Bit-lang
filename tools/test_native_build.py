@@ -41,5 +41,38 @@ def main():
             before=target.read_bytes();result=run(*command)
             assert result.returncode==0 and target.read_bytes()==before,('UI build changed bytes',osname,arch)
             print('native UI build:',osname,arch,'deterministic, no external helpers')
+        # Exercise the opt-in system bridge too: a plain hello image cannot
+        # detect an accidental helper dependency in this assembly path.
+        system_source=work/'native system.bit'
+        program='''fn check(bool ok) { if not ok { do(term >> fail("native system check")); } }
+host {
+    bytes data=random >> bytes(32), key=random >> bytes(32), iv=random >> bytes(16);
+    string hx=data >> hex, b64=data >> b64;
+    bytes from_hex=hx >> unhex, from_b64=b64 >> unb64;
+    do(check((from_hex >> hex)==hx and (from_b64 >> hex)==hx));
+    bytes cipher=data >> aes256_ctr(key,iv), plain=cipher >> aes256_ctr(key,iv);
+    do(check((plain >> hex)==hx));
+    bytes source="$CODE" >> unhex, code=mem >> jit(16);
+    for i in 0:(source >> sz)-1 { if i>=0 and i<code >> sz { do(code >> set(i,source >> get(i,0))); } }
+    do(code >> seal);do(check((code >> call)==42));
+    do(check((os >> call("$PID"))==(term >> pid)));
+    do(data >> free);do(key >> free);do(iv >> free);do(from_hex >> free);do(from_b64 >> free);
+    do(cipher >> free);do(plain >> free);do(source >> free);do(code >> free);
+    print("native system primitives");
+}
+'''
+        for osname,arch in [('macos','arm64'),('macos','x86_64'),('linux','x86_64'),('windows','x86_64')]:
+            machine_code='40058052c0035fd6' if arch=='arm64' else 'b82a000000c3'
+            pid={'macos':'libSystem.B.dylib!getpid','linux':'libc.so.6!getpid','windows':'kernel32.dll!GetCurrentProcessId'}[osname]
+            system_source.write_text(program.replace('$CODE',machine_code).replace('$PID',pid))
+            target=work/('system-'+osname+'-'+arch+('.exe' if osname=='windows' else ''))
+            command=[compiler,'build',system_source,'--os',osname,'--arch',arch,'-o',target]
+            result=run(*command);assert result.returncode==0,(command,result.stdout,result.stderr)
+            before=target.read_bytes();result=run(*command)
+            assert result.returncode==0 and target.read_bytes()==before,('system build changed bytes',osname,arch)
+            if osname==host and (arch==platform.machine() or osname!='macos' or platform.machine()=='arm64'):
+                result=run(target)
+                assert (result.returncode,result.stdout.replace(b'\r\n',b'\n'),result.stderr)==(0,b'native system primitives\n',b''),(osname,arch,result)
+            print('native system build:',osname,arch,'deterministic, no external helpers')
         assert not list(work.glob('*.bitc.*')),'temporary output directories leaked'
 if __name__=='__main__':main()

@@ -1,0 +1,362 @@
+{
+  "date": "2026-12-06",
+  "branch": "sysops",
+  "compiler_version": "0.1.9 (unchanged)",
+  "source_commits": [
+    "9169800",
+    "240752c",
+    "96e6eed",
+    "62935e8",
+    "4174ce8",
+    "a4fe20d"
+  ],
+  "environment": {
+    "cpu": "Apple M2",
+    "macos": "27.0.1"
+  },
+  "validation": {
+    "macos": {
+      "passed": 459,
+      "failed": 0,
+      "architectures": [
+        "arm64",
+        "x86_64"
+      ],
+      "native_bootstrap": "converged on both"
+    },
+    "arch": {
+      "passed": 252,
+      "failed": 0,
+      "architecture": "x86_64",
+      "native_bootstrap": "converged"
+    },
+    "windows": {
+      "passed": 121,
+      "failed": 0,
+      "expected_build_errors": 89,
+      "architecture": "x86_64",
+      "native_bootstrap": "converged",
+      "additional_checks": [
+        "nibble",
+        "source_paths",
+        "release_cli",
+        "codecs",
+        "jit",
+        "oscall",
+        "dll",
+        "100 DLL load/unload cycles",
+        "four target no-helper system builds"
+      ]
+    },
+    "no_helper_system": {
+      "build_targets": [
+        "macos/arm64",
+        "macos/x86_64",
+        "linux/x86_64",
+        "windows/x86_64"
+      ],
+      "executed": [
+        "macos/arm64",
+        "macos/x86_64",
+        "arch/x86_64",
+        "windows/x86_64"
+      ],
+      "deterministic": true
+    }
+  },
+  "tls": "deferred; see tls-plan.md",
+  "paired_final": {
+    "before_commit": "1420053",
+    "after_commit": "a4fe20d",
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before",
+      "before",
+      "after"
+    ],
+    "samples": {
+      "before": [
+        {
+          "wall_seconds": 17.181,
+          "mem_used_bytes": 553336832
+        },
+        {
+          "wall_seconds": 17.078,
+          "mem_used_bytes": 551223296
+        },
+        {
+          "wall_seconds": 17.107,
+          "mem_used_bytes": 551239680
+        }
+      ],
+      "after": [
+        {
+          "wall_seconds": 18.919,
+          "mem_used_bytes": 569704448
+        },
+        {
+          "wall_seconds": 17.746,
+          "mem_used_bytes": 568033280
+        },
+        {
+          "wall_seconds": 17.903,
+          "mem_used_bytes": 568164352
+        }
+      ]
+    },
+    "compiler_sha256": {
+      "before": "9edae0cb31f8b6ca83bb2692fd6366e049f84c9f547e93d2e42a8d8c24d4f802",
+      "after": "2c88c4dedb95329453b65908857ce128359a32972cd615a8f0b56efa210c810c"
+    },
+    "source_sha256": {
+      "before": "a0a75b4ad6a11fb87661b8e5dee181737b401005d96726b85f5948686c56eae8",
+      "after": "5d712f54fb43062c9420ebe3aa55b5a57b96a71d9371d37eed8f701aa3f0db5b"
+    },
+    "module_sha256": {
+      "before": {
+        "arm64_assemble.bit": "c294a85a439bcee16040f786a23f97247c84f3640ed57d5f1e277ccbe4aed8ee",
+        "arm64_encode.bit": "699bf1a87f6a5384fba9c17b172edac10640295a9c7b66626f516baf983f5a1d",
+        "assemble.bit": "407548b29e8dfa2d456adeb4b4a703be09dd80d116d6a60fe198f92484631fbc",
+        "elf.bit": "970e51b067d8b28bb299919c7764d27f09f45c183ce1ee72f2d9102f9e496f69",
+        "float_bits.bit": "f79ad021ffa90d884e0692eb417a6466a6ac8f93c47c87eba9cff557d0c9b31d",
+        "macho.bit": "9af3cfabb3cb7e16453bda1239b67eabef84eba8cbfb9fb4b530c00ac52ce0f8",
+        "macos_asm.bit": "f8b9667e3198b6d86d2422fad6641c3c452c4393abd266ff1a69b8b4fca1207b",
+        "pe.bit": "ed56c119c2913a46ce025284cf50218afc16c810b186c61b6c2664a339ce4f52",
+        "sha256.bit": "f23937344bc756b3f3eb1dd2347e416a4c5784cf72f7ab84ae7a02b8192c227d",
+        "windows_asm.bit": "9facbdc7ca7377840356cbb7edd222937c35e16fd0d5149efadedc90622f3d75",
+        "windows_imports.bit": "ee936c43a3f60e8b1d995a18daad321ec6e0e9c715efb2afefeeef455f72f984",
+        "x86_encode.bit": "d5b9a5d86e575b38785c27db4178cc1ac805263fd9a92ddcf61fdaaa30498773"
+      },
+      "after": {
+        "arm64_assemble.bit": "c294a85a439bcee16040f786a23f97247c84f3640ed57d5f1e277ccbe4aed8ee",
+        "arm64_encode.bit": "0fddd4b8605af47803c22eba821d2b2ee03a49df7ed1f372f66bd09fbc431d73",
+        "assemble.bit": "9a695fd82508f5a74cadc061f8a9bfc635702bf1017e228bcabe38948c19ca2f",
+        "elf.bit": "970e51b067d8b28bb299919c7764d27f09f45c183ce1ee72f2d9102f9e496f69",
+        "float_bits.bit": "f79ad021ffa90d884e0692eb417a6466a6ac8f93c47c87eba9cff557d0c9b31d",
+        "macho.bit": "9af3cfabb3cb7e16453bda1239b67eabef84eba8cbfb9fb4b530c00ac52ce0f8",
+        "macos_asm.bit": "f8b9667e3198b6d86d2422fad6641c3c452c4393abd266ff1a69b8b4fca1207b",
+        "pe.bit": "ed56c119c2913a46ce025284cf50218afc16c810b186c61b6c2664a339ce4f52",
+        "sha256.bit": "f23937344bc756b3f3eb1dd2347e416a4c5784cf72f7ab84ae7a02b8192c227d",
+        "windows_asm.bit": "9facbdc7ca7377840356cbb7edd222937c35e16fd0d5149efadedc90622f3d75",
+        "windows_imports.bit": "7bbad87b10cb7f6028bdf4f6fc65b73812eed52570ea61b115e1f0a279135431",
+        "x86_encode.bit": "d5b9a5d86e575b38785c27db4178cc1ac805263fd9a92ddcf61fdaaa30498773"
+      }
+    },
+    "before": {
+      "median_wall_seconds": 17.107,
+      "median_peak_bytes": 551239680,
+      "max_peak_bytes": 553336832
+    },
+    "after": {
+      "median_wall_seconds": 17.903,
+      "median_peak_bytes": 568164352,
+      "max_peak_bytes": 569704448
+    }
+  },
+  "initial_step_samples": {
+    "system_before_20261206": {
+      "samples": [
+        {
+          "wall_seconds": 18.642,
+          "mem_used_bytes": 551911424
+        },
+        {
+          "wall_seconds": 17.822,
+          "mem_used_bytes": 551223296
+        },
+        {
+          "wall_seconds": 17.884,
+          "mem_used_bytes": 551911424
+        }
+      ],
+      "source_sha256": "a0a75b4ad6a11fb87661b8e5dee181737b401005d96726b85f5948686c56eae8",
+      "compiler_sha256": "16647421696776626c1f070344ad6212435bd0ff7ca90f4ee293ea571410f2f2"
+    },
+    "system_random_20261206": {
+      "samples": [
+        {
+          "wall_seconds": 18.381,
+          "mem_used_bytes": 556974080
+        },
+        {
+          "wall_seconds": 17.997,
+          "mem_used_bytes": 553877504
+        },
+        {
+          "wall_seconds": 17.64,
+          "mem_used_bytes": 553353216
+        }
+      ],
+      "source_sha256": "c0b44a13d8d2bc9ddf82bf2e3e5e6c6080f2522d92f5954fdd74d5e1fa7abb54",
+      "compiler_sha256": "16647421696776626c1f070344ad6212435bd0ff7ca90f4ee293ea571410f2f2"
+    },
+    "system_codecs_20261206": {
+      "samples": [
+        {
+          "wall_seconds": 18.157,
+          "mem_used_bytes": 556630016
+        },
+        {
+          "wall_seconds": 18.175,
+          "mem_used_bytes": 556515328
+        },
+        {
+          "wall_seconds": 17.878,
+          "mem_used_bytes": 556679168
+        }
+      ],
+      "source_sha256": "d2656d969a71bf902bb8116c991e5e97e220dfd9b2fcaad8138a2a1c8a604fad",
+      "compiler_sha256": "9808f4c7a880a7cc29b659278af50182c77e1676d5cb6f7f24ba1c28273d71b3"
+    },
+    "sysops_jit_20261206": {
+      "samples": [
+        {
+          "wall_seconds": 19.624,
+          "mem_used_bytes": 455606272
+        },
+        {
+          "wall_seconds": 18.492,
+          "mem_used_bytes": 560988160
+        },
+        {
+          "wall_seconds": 19.009,
+          "mem_used_bytes": 484081664
+        }
+      ],
+      "source_sha256": "b7de14b596390067e2c4e6bb1821e1c387ac11ee7b68b15bb2f572eb08375b82",
+      "compiler_sha256": "3a886d1bf57776c7ae5bd167fb89a39c4bbd88906057c5dc912c852c07836160"
+    },
+    "sysops_oscall_20261206": {
+      "samples": [
+        {
+          "wall_seconds": 20.798,
+          "mem_used_bytes": 498515968
+        },
+        {
+          "wall_seconds": 21.354,
+          "mem_used_bytes": 455966720
+        },
+        {
+          "wall_seconds": 18.615,
+          "mem_used_bytes": 561168384
+        }
+      ],
+      "source_sha256": "d894af6d464caafa663e335ddeb483069fee33f3c539db724933cbfed1669118",
+      "compiler_sha256": "237cca2085b24f27358764dff128140a00fe89e3f6c963f0455077be29abcf35"
+    },
+    "sysops_aes_20261206": {
+      "samples": [
+        {
+          "wall_seconds": 18.162,
+          "mem_used_bytes": 570834944
+        },
+        {
+          "wall_seconds": 17.963,
+          "mem_used_bytes": 569589760
+        },
+        {
+          "wall_seconds": 19.837,
+          "mem_used_bytes": 465092608
+        }
+      ],
+      "source_sha256": "efdf7db8e9e3af363d381df4926d0468c554c02840a20f775fdbbca87c166897",
+      "compiler_sha256": "68cdc706f4e94e2a8154b03051ac9e3418fb5a750bfac5192ee95945474de9cb"
+    }
+  },
+  "native_seeds": {
+    "bootstrap/bitc_arm64.macho": {
+      "bytes": 5382336,
+      "sha256": "d5ff4decd165cdccbcfadff8a80ffd65f97a8390808a39d071da3b6fab12e9da"
+    },
+    "bootstrap/bitc_x86_64-linux.elf": {
+      "bytes": 6389576,
+      "sha256": "a4beb0dfff100bdb3d25cf89793566292b925b0dc8e5a08fab0cc2ed83411160"
+    },
+    "bootstrap/bitc_x86_64-windows.exe": {
+      "bytes": 5398528,
+      "sha256": "4812e18de9082cd820875ec665a7932d2e5e4f48bbf2f081c38021793344c180"
+    },
+    "bootstrap/bitc_x86_64.macho": {
+      "bytes": 6221472,
+      "sha256": "8d96597a0dc64cfe978224c928c55385e2fa2c4316dbdaeae79290d20d088212"
+    }
+  },
+  "aes_oracle": {
+    "upstream": "OpenSSL 3.6.4 25 Aug 2026 (Library: OpenSSL 3.6.4 25 Aug 2026)",
+    "additional": "LibreSSL 3.3.6",
+    "upstream_verified_targets": [
+      "macos/arm64",
+      "macos/x86_64",
+      "arch/x86_64",
+      "windows/x86_64"
+    ]
+  },
+  "paired_before_relaxation_fix": {
+    "before_commit": "1420053",
+    "after_commit": "4174ce8",
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before",
+      "before",
+      "after"
+    ],
+    "samples": {
+      "before": [
+        {
+          "wall_seconds": 18.212,
+          "mem_used_bytes": 553910272
+        },
+        {
+          "wall_seconds": 18.084,
+          "mem_used_bytes": 551911424
+        },
+        {
+          "wall_seconds": 17.857,
+          "mem_used_bytes": 549486592
+        }
+      ],
+      "after": [
+        {
+          "wall_seconds": 18.884,
+          "mem_used_bytes": 567508992
+        },
+        {
+          "wall_seconds": 17.929,
+          "mem_used_bytes": 567328768
+        },
+        {
+          "wall_seconds": 18.444,
+          "mem_used_bytes": 567476224
+        }
+      ]
+    },
+    "compiler_sha256": {
+      "before": "9edae0cb31f8b6ca83bb2692fd6366e049f84c9f547e93d2e42a8d8c24d4f802",
+      "after": "7e1ac78096b05a3991687da050375db5e3d4333871cc26fa1eb7a04ed6b57252"
+    },
+    "source_sha256": {
+      "before": "a0a75b4ad6a11fb87661b8e5dee181737b401005d96726b85f5948686c56eae8",
+      "after": "5d712f54fb43062c9420ebe3aa55b5a57b96a71d9371d37eed8f701aa3f0db5b"
+    },
+    "before": {
+      "median_wall_seconds": 18.084,
+      "median_peak_bytes": 551911424,
+      "max_peak_bytes": 553910272
+    },
+    "after": {
+      "median_wall_seconds": 18.444,
+      "median_peak_bytes": 567476224,
+      "max_peak_bytes": 567508992
+    }
+  },
+  "assembler_regression": {
+    "old_text_bytes": 202,
+    "gnu_and_fixed_text_bytes": 186,
+    "system_module_text_bytes": 8267,
+    "system_module_relocations": 260
+  }
+}

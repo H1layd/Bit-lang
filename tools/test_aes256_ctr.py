@@ -5,12 +5,36 @@ import os
 import platform
 from pathlib import Path
 import random
+import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 KEY = '603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4'
 IV = 'f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff'
+
+
+def choose_oracle(requested=None):
+    candidates = [requested] if requested else [shutil.which('openssl'),
+        '/opt/homebrew/opt/openssl@3/bin/openssl', '/usr/local/opt/openssl@3/bin/openssl']
+    fallback = None
+    for executable in candidates:
+        if not executable:
+            continue
+        executable = shutil.which(executable) or executable
+        if not Path(executable).is_file():
+            continue
+        result = subprocess.run([executable, 'version'], capture_output=True, encoding='utf-8', timeout=10)
+        if result.returncode:
+            continue
+        version = result.stdout.strip()
+        if version.startswith('OpenSSL '):
+            return str(executable), version
+        if version.startswith('LibreSSL '):
+            fallback = (str(executable), version)
+    if fallback:
+        return fallback
+    raise RuntimeError('No OpenSSL-compatible test oracle; pass --openssl /path/to/openssl')
 
 
 def openssl(raw, key=KEY, iv=IV, executable='openssl'):
@@ -38,9 +62,11 @@ def vectors(executable='openssl'):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, default=ROOT / 'bitc')
-    parser.add_argument('--openssl', default='openssl', help='test oracle only; never used by the runtime')
+    parser.add_argument('--openssl', help='test oracle only; auto-prefers upstream OpenSSL when installed')
     args = parser.parse_args()
-    expected, rows, results = vectors(args.openssl)
+    oracle, version = choose_oracle(args.openssl)
+    print("AES oracle: " + version, flush=True)
+    expected, rows, results = vectors(oracle)
     architectures = ['arm64', 'x86_64'] if platform.system() == 'Darwin' else ['x86_64']
     with tempfile.TemporaryDirectory(prefix='bit aes oracle ') as name:
         folder = Path(name)
