@@ -1643,3 +1643,39 @@ passed on macOS ARM64/x86-64, Arch and Windows. All 409 instruction forms from
 the ARM bridge/probe matched LLVM. Three-run self-build medians after the random
 stage: 17.997 → 18.157 s; mem >> used 553877504 → 556630016 bytes
 (+2.625 MiB). These measurements do not replace the final full-suite run.
+
+### Executable buffers (unreleased)
+
+```bit
+bytes code = mem >> jit(64);       # fixed-size, zero-filled RW memory
+# Fill it with machine code for the target CPU and ABI.
+do(code >> seal);                 # one-way transition to read/execute
+num answer = code >> call(1, 2);  # zero to six num arguments; num result
+do(code >> free);
+```
+
+`jit(n)` accepts 1..16777216 bytes. `seal` works only on live JIT buffers and
+succeeds once; ordinary buffers cannot be sealed/called. `call` requires a
+successful seal. Absent arguments are zero. Argument count/types are checked at
+build time. Code uses AAPCS64 x0-x5 on ARM64, System V on macOS/Linux x86-64,
+and native Windows x64 on Windows (four registers, stack arguments, 32-byte
+shadow space). No floating-point arguments, callbacks or signature inference.
+
+JIT buffers cannot grow. `set` and both forms of `write` reject sealed buffers
+through aliases too. Pages are RW before sealing and RX afterwards, never RWX.
+The runtime flushes the instruction cache where needed. Host policy can reject
+executable mappings (including hardened macOS applications without the required
+permissions); this is a recoverable error, with no silent RWX fallback.
+
+Codes: 1 invalid size/lifecycle/write, 2 protection/cache/release failure,
+3 allocation failure. Machine code is not checked: wrong instructions, wrong ABI,
+invalid addresses and use after free can terminate or corrupt the process;
+`recover` does not sandbox code or catch arbitrary CPU faults.
+
+Validation: lifecycle/recover tests and native machine-code calls passed on all
+four targets, including six Windows arguments, shadow-space writes and entry
+stack alignment. All 525 ARM bridge/probe instruction forms matched LLVM.
+Initial three-run JIT self-build: median 19.009 s (18.492..19.624); mem >> used
+455606272..560988160 bytes. The earlier codec median was 18.157 s / 556630016
+bytes. Memory samples vary substantially, so this is not evidence of a reduction.
+A complete suite/self-build comparison follows integration.

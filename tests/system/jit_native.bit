@@ -1,0 +1,29 @@
+fn check(bool ok) { if not ok { do(term >> fail("JIT native ABI regression")); } }
+fn load(string code) {
+    bytes source=code >> unhex;
+    bytes target=mem >> jit(source >> sz);
+    for i in 0:(source >> sz)-1 { if i>=0 and i<target >> sz { do(target >> set(i,source >> get(i,0))); } }
+    do(source >> free);do(target >> seal);return target;
+}
+host {
+    mas args=term >> args;string target=args >> get(0,"");
+    string constant="b82a000000c3", sum="4889f84801f04801d04801c84c01c04c01c8c3";
+    if target=="arm64" {
+        do(constant >> ch("40058052c0035fd6"));
+        do(sum >> ch("0000018b0000028b0000038b0000048b0000058bc0035fd6"));
+    } else if target=="windows" { do(sum >> ch("4889c84801d04c01c04c01c848034424284803442430c3")); }
+    bytes answer=load(constant);do(check(answer >> call==42));do(answer >> free);
+    if target!="arm64" {
+        bytes alignment=load("4889e083e00fc3");do(check(alignment >> call==8));do(alignment >> free);
+    }
+    if target=="windows" {
+        bytes shadow=load("48c74424081100000048c74424102200000048c74424183300000048c744242044000000b82a000000c3");
+        do(check(shadow >> call(1,2,3,4,5,6)==42));do(shadow >> free);
+    }
+    bytes addition=load(sum);
+    do(check(addition >> call(1,2,3,4,5,6)==21));
+    do(check(addition >> call(10)==10));
+    do(check(addition >> call(-1,2,-3,4,-5,6)==3));
+    do(addition >> free);
+    print("JIT native ABI passed");
+}

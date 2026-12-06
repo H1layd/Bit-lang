@@ -59,17 +59,18 @@ Lbit_sys_BB0_6:
 	.p2align	2
 _bit_bytes_free:                        ; @bit_bytes_free
 ; %bb.0:
-	stp	x20, x19, [sp, #-32]!           ; 16-byte Folded Spill
-	stp	x29, x30, [sp, #16]             ; 16-byte Folded Spill
-	add	x29, sp, #16
+	stp	x26, x25, [sp, #-80]!           ; 16-byte Folded Spill
+	stp	x24, x23, [sp, #16]             ; 16-byte Folded Spill
+	stp	x22, x21, [sp, #32]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #48]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #64]             ; 16-byte Folded Spill
+	add	x29, sp, #64
 	mov	x19, x0
-	cbz	x0, Lbit_sys_BB1_10
+	cbz	x0, Lbit_sys_BB1_18
 ; %bb.1:
 	bl	_bit_lock
-Lbit_sys_oh4:
-	adrp	x8, _bit_sys_private_entry_capacity@PAGE
-Lbit_sys_oh5:
-	ldr	x8, [x8, _bit_sys_private_entry_capacity@PAGEOFF]
+	adrp	x20, _bit_sys_private_entry_capacity@PAGE
+	ldr	x8, [x20, _bit_sys_private_entry_capacity@PAGEOFF]
 	cbz	x8, Lbit_sys_BB1_4
 ; %bb.2:
 	lsr	x9, x19, #4
@@ -81,9 +82,9 @@ Lbit_sys_oh5:
 	mul	x9, x9, x10
 	eor	x10, x9, x9, lsr #32
 	sub	x9, x8, #1
-Lbit_sys_oh6:
+Lbit_sys_oh4:
 	adrp	x8, _bit_sys_private_entries@PAGE
-Lbit_sys_oh7:
+Lbit_sys_oh5:
 	ldr	x11, [x8, _bit_sys_private_entries@PAGEOFF]
 	mov	w12, #24                        ; =0x18
 Lbit_sys_BB1_3:                                 ; =>This Inner Loop Header: Depth=1
@@ -103,29 +104,132 @@ Lbit_sys_BB1_4:
 	ldr	x9, [x8, #8]
 	cbz	x9, Lbit_sys_BB1_9
 ; %bb.7:
-	ldr	x20, [x8, #16]
+	ldr	x21, [x8, #16]
 	str	xzr, [x8, #16]
 	bl	_bit_unlock
-	cbnz	x20, Lbit_sys_BB1_10
+	cbnz	x21, Lbit_sys_BB1_10
 ; %bb.8:
 	mov	w0, #1                          ; =0x1
 	bl	_bit_set_errcode
-Lbit_sys_oh8:
+Lbit_sys_oh6:
 	adrp	x0, Lbit_sys_str@PAGE
-Lbit_sys_oh9:
+Lbit_sys_oh7:
 	add	x0, x0, Lbit_sys_str@PAGEOFF
 	mov	x1, #0                          ; =0x0
 	bl	_bit_die
 Lbit_sys_BB1_9:
 	bl	_bit_unlock
 Lbit_sys_BB1_10:
+	bl	_bit_lock
+	adrp	x23, _bit_sys_private_jit_count@PAGE
+	ldr	x21, [x23, _bit_sys_private_jit_count@PAGEOFF]
+	adrp	x24, _bit_sys_private_jits@PAGE
+	mov	x22, #0                         ; =0x0
+	cbz	x21, Lbit_sys_BB1_15
+; %bb.11:
+	ldr	x8, [x24, _bit_sys_private_jits@PAGEOFF]
+Lbit_sys_BB1_12:                                ; =>This Inner Loop Header: Depth=1
+	ldr	x9, [x8], #32
+	cmp	x9, x19
+	b.eq	Lbit_sys_BB1_15
+; %bb.13:                               ;   in Loop: Header=BB1_12 Depth=1
+	add	x22, x22, #1
+	cmp	x21, x22
+	b.ne	Lbit_sys_BB1_12
+; %bb.14:
+	mov	x22, x21
+Lbit_sys_BB1_15:
+	cmp	x22, x21
+	csel	x25, x22, x21, lo
+	cmp	x21, x22
+	b.ls	Lbit_sys_BB1_19
+; %bb.16:
+	ldr	x8, [x24, _bit_sys_private_jits@PAGEOFF]
+	add	x8, x8, x25, lsl #5
+	ldp	x0, x1, [x8, #8]
+	bl	_munmap
+	cbnz	w0, Lbit_sys_BB1_21
+; %bb.17:
+	ldr	x8, [x24, _bit_sys_private_jits@PAGEOFF]
+	add	x9, x8, x25, lsl #5
+	ldr	x10, [x23, _bit_sys_private_jit_count@PAGEOFF]
+	sub	x10, x10, #1
+	str	x10, [x23, _bit_sys_private_jit_count@PAGEOFF]
+	add	x8, x8, x10, lsl #5
+	ldp	q1, q0, [x8]
+	stp	q1, q0, [x9]
+	bl	_bit_unlock
 	mov	x0, x19
-	ldp	x29, x30, [sp, #16]             ; 16-byte Folded Reload
-	ldp	x20, x19, [sp], #32             ; 16-byte Folded Reload
+	bl	_free
+	cmp	x21, x22
+	b.hi	Lbit_sys_BB1_20
+Lbit_sys_BB1_18:
+	mov	x0, x19
+	ldp	x29, x30, [sp, #64]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x24, x23, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x26, x25, [sp], #80             ; 16-byte Folded Reload
 	b	_bit_base_bytes_free
+Lbit_sys_BB1_19:
+	bl	_bit_unlock
+	cmp	x21, x22
+	b.ls	Lbit_sys_BB1_18
+Lbit_sys_BB1_20:
+	ldp	x29, x30, [sp, #64]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x24, x23, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x26, x25, [sp], #80             ; 16-byte Folded Reload
+	ret
+Lbit_sys_BB1_21:
+	ldr	x8, [x20, _bit_sys_private_entry_capacity@PAGEOFF]
+	cbz	x8, Lbit_sys_BB1_24
+; %bb.22:
+	lsr	x9, x19, #4
+	eor	x9, x9, x19, lsr #33
+	mov	x10, #31765                     ; =0x7c15
+	movk	x10, #32586, lsl #16
+	movk	x10, #31161, lsl #32
+	movk	x10, #40503, lsl #48
+	mul	x9, x9, x10
+	eor	x10, x9, x9, lsr #32
+	sub	x9, x8, #1
+Lbit_sys_oh8:
+	adrp	x8, _bit_sys_private_entries@PAGE
+Lbit_sys_oh9:
+	ldr	x11, [x8, _bit_sys_private_entries@PAGEOFF]
+	mov	w12, #24                        ; =0x18
+Lbit_sys_BB1_23:                                ; =>This Inner Loop Header: Depth=1
+	and	x10, x10, x9
+	madd	x8, x10, x12, x11
+	ldr	x13, [x8]
+	add	x10, x10, #1
+	cmp	x13, #0
+	ccmp	x13, x19, #4, ne
+	b.ne	Lbit_sys_BB1_23
+Lbit_sys_BB1_24:
+	cbz	x8, Lbit_sys_BB1_27
+; %bb.25:
+	ldr	x9, [x8]
+	cbz	x9, Lbit_sys_BB1_27
+; %bb.26:
+	mov	w9, #1                          ; =0x1
+	str	x9, [x8, #16]
+Lbit_sys_BB1_27:
+	bl	_bit_unlock
+	mov	w0, #2                          ; =0x2
+	bl	_bit_set_errcode
+Lbit_sys_oh10:
+	adrp	x0, Lbit_sys_str.29@PAGE
+Lbit_sys_oh11:
+	add	x0, x0, Lbit_sys_str.29@PAGEOFF
+	mov	x1, #0                          ; =0x0
+	bl	_bit_die
 	.loh AdrpLdr	Lbit_sys_oh4, Lbit_sys_oh5
-	.loh AdrpLdr	Lbit_sys_oh6, Lbit_sys_oh7
-	.loh AdrpAdd	Lbit_sys_oh8, Lbit_sys_oh9
+	.loh AdrpAdd	Lbit_sys_oh6, Lbit_sys_oh7
+	.loh AdrpLdr	Lbit_sys_oh8, Lbit_sys_oh9
+	.loh AdrpAdd	Lbit_sys_oh10, Lbit_sys_oh11
                                         ; -- End function
 	.globl	_bit_sys_random                 ; -- Begin function bit_sys_random
 	.p2align	2
@@ -173,9 +277,9 @@ Lbit_sys_BB2_5:                                 ; =>This Inner Loop Header: Dept
 	bl	_bit_bytes_free
 	mov	w0, #2                          ; =0x2
 	bl	_bit_set_errcode
-Lbit_sys_oh10:
+Lbit_sys_oh12:
 	adrp	x0, Lbit_sys_str.2@PAGE
-Lbit_sys_oh11:
+Lbit_sys_oh13:
 	add	x0, x0, Lbit_sys_str.2@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
@@ -189,32 +293,29 @@ Lbit_sys_BB2_8:
 Lbit_sys_BB2_9:
 	mov	w0, #1                          ; =0x1
 	bl	_bit_set_errcode
-Lbit_sys_oh12:
+Lbit_sys_oh14:
 	adrp	x0, Lbit_sys_str.1@PAGE
-Lbit_sys_oh13:
+Lbit_sys_oh15:
 	add	x0, x0, Lbit_sys_str.1@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
-	.loh AdrpAdd	Lbit_sys_oh10, Lbit_sys_oh11
 	.loh AdrpAdd	Lbit_sys_oh12, Lbit_sys_oh13
+	.loh AdrpAdd	Lbit_sys_oh14, Lbit_sys_oh15
                                         ; -- End function
 	.p2align	2                               ; -- Begin function owned_bytes
 _bit_sys_private_owned_bytes:                           ; @owned_bytes
 ; %bb.0:
-	stp	x28, x27, [sp, #-96]!           ; 16-byte Folded Spill
-	stp	x26, x25, [sp, #16]             ; 16-byte Folded Spill
-	stp	x24, x23, [sp, #32]             ; 16-byte Folded Spill
-	stp	x22, x21, [sp, #48]             ; 16-byte Folded Spill
-	stp	x20, x19, [sp, #64]             ; 16-byte Folded Spill
-	stp	x29, x30, [sp, #80]             ; 16-byte Folded Spill
-	add	x29, sp, #80
+	stp	x22, x21, [sp, #-48]!           ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #16]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #32]             ; 16-byte Folded Spill
+	add	x29, sp, #32
 	mov	x19, x1
-	tbnz	x0, #63, Lbit_sys_BB3_27
+	tbnz	x0, #63, Lbit_sys_BB3_5
 ; %bb.1:
 	mov	x21, x0
 	mov	w0, #32                         ; =0x20
 	bl	_malloc
-	cbz	x0, Lbit_sys_BB3_28
+	cbz	x0, Lbit_sys_BB3_6
 ; %bb.2:
 	mov	x20, x0
 	mov	w8, #16                         ; =0x10
@@ -226,197 +327,63 @@ _bit_sys_private_owned_bytes:                           ; @owned_bytes
 	mov	w1, #1                          ; =0x1
 	bl	_calloc
 	str	x0, [x20]
-	cbz	x0, Lbit_sys_BB3_29
+	cbz	x0, Lbit_sys_BB3_7
 ; %bb.3:
-	mov	x23, #31765                     ; =0x7c15
-	movk	x23, #32586, lsl #16
-	movk	x23, #31161, lsl #32
-	movk	x23, #40503, lsl #48
-	bl	_bit_lock
-	adrp	x25, _bit_sys_private_entry_capacity@PAGE
-	ldr	x8, [x25, _bit_sys_private_entry_capacity@PAGEOFF]
-	lsr	x26, x20, #4
-	adrp	x24, _bit_sys_private_entries@PAGE
-	cbz	x8, Lbit_sys_BB3_7
-; %bb.4:
-	eor	x9, x26, x20, lsr #33
-	mul	x9, x9, x23
-	eor	x12, x9, x9, lsr #32
-	sub	x10, x8, #1
-	ldr	x11, [x24, _bit_sys_private_entries@PAGEOFF]
-	mov	w13, #24                        ; =0x18
-Lbit_sys_BB3_5:                                 ; =>This Inner Loop Header: Depth=1
-	and	x12, x12, x10
-	madd	x9, x12, x13, x11
-	ldr	x14, [x9]
-	add	x12, x12, #1
-	cmp	x14, #0
-	ccmp	x14, x20, #4, ne
-	b.ne	Lbit_sys_BB3_5
-; %bb.6:
-	cbnz	x9, Lbit_sys_BB3_8
-	b	Lbit_sys_BB3_9
-Lbit_sys_BB3_7:
-	mov	x9, #0                          ; =0x0
-	cbz	x9, Lbit_sys_BB3_9
-Lbit_sys_BB3_8:
-	ldr	x10, [x9]
-	cbnz	x10, Lbit_sys_BB3_26
-Lbit_sys_BB3_9:
-	adrp	x27, _bit_sys_private_entry_count@PAGE
-	cbz	x8, Lbit_sys_BB3_11
-; %bb.10:
-	ldr	x9, [x27, _bit_sys_private_entry_count@PAGEOFF]
-	add	x10, x8, x8, lsl #1
-	cmp	x10, x9, lsl #2
-	b.hi	Lbit_sys_BB3_23
-Lbit_sys_BB3_11:
-	lsl	x9, x8, #1
-	mov	w10, #32                        ; =0x20
-	cmp	x8, #0
-	csel	x22, x10, x9, eq
-	cmp	x22, x8
-	b.lo	Lbit_sys_BB3_30
-; %bb.12:
-	mov	x8, #-6148914691236517206       ; =0xaaaaaaaaaaaaaaaa
-	movk	x8, #43691
-	movk	x8, #2730, lsl #48
-	cmp	x22, x8
-	b.hs	Lbit_sys_BB3_30
-; %bb.13:
-	mov	x0, x22
-	mov	w1, #24                         ; =0x18
-	bl	_calloc
-	mov	x21, x0
-	cbz	x0, Lbit_sys_BB3_22
-; %bb.14:
-	ldr	x0, [x24, _bit_sys_private_entries@PAGEOFF]
-	ldr	x8, [x25, _bit_sys_private_entry_capacity@PAGEOFF]
-	str	x21, [x24, _bit_sys_private_entries@PAGEOFF]
-	str	x22, [x25, _bit_sys_private_entry_capacity@PAGEOFF]
-	cbz	x8, Lbit_sys_BB3_21
-; %bb.15:
-	mov	x9, #0                          ; =0x0
-	sub	x10, x22, #1
-	mov	w11, #24                        ; =0x18
-	b	Lbit_sys_BB3_17
-Lbit_sys_BB3_16:                                ;   in Loop: Header=BB3_17 Depth=1
-	add	x9, x9, #1
-	cmp	x9, x8
-	b.eq	Lbit_sys_BB3_21
-Lbit_sys_BB3_17:                                ; =>This Loop Header: Depth=1
-                                        ;     Child Loop BB3_19 Depth 2
-	madd	x12, x9, x11, x0
-	ldr	x13, [x12]
-	cbz	x13, Lbit_sys_BB3_16
-; %bb.18:                               ;   in Loop: Header=BB3_17 Depth=1
-	lsr	x14, x13, #4
-	eor	x14, x14, x13, lsr #33
-	mul	x14, x14, x23
-	eor	x15, x14, x14, lsr #32
-Lbit_sys_BB3_19:                                ;   Parent Loop BB3_17 Depth=1
-                                        ; =>  This Inner Loop Header: Depth=2
-	and	x15, x15, x10
-	madd	x14, x15, x11, x21
-	ldr	x16, [x14]
-	add	x15, x15, #1
-	cmp	x16, #0
-	ccmp	x16, x13, #4, ne
-	b.ne	Lbit_sys_BB3_19
-; %bb.20:                               ;   in Loop: Header=BB3_17 Depth=1
-	ldr	q0, [x12]
-	ldr	x12, [x12, #16]
-	str	x12, [x14, #16]
-	str	q0, [x14]
-	b	Lbit_sys_BB3_16
-Lbit_sys_BB3_21:
-	bl	_free
-	cbnz	x21, Lbit_sys_BB3_23
-	b	Lbit_sys_BB3_31
-Lbit_sys_BB3_22:
-	bl	_bit_unlock
-	cbz	x21, Lbit_sys_BB3_31
-Lbit_sys_BB3_23:
-	ldr	x8, [x25, _bit_sys_private_entry_capacity@PAGEOFF]
-	eor	x9, x26, x20, lsr #33
-	mul	x9, x9, x23
-	eor	x11, x9, x9, lsr #32
-	sub	x8, x8, #1
-	ldr	x10, [x24, _bit_sys_private_entries@PAGEOFF]
-	mov	w12, #24                        ; =0x18
-Lbit_sys_BB3_24:                                ; =>This Inner Loop Header: Depth=1
-	and	x11, x11, x8
-	madd	x9, x11, x12, x10
-	ldr	x13, [x9]
-	add	x11, x11, #1
-	cmp	x13, #0
-	ccmp	x13, x20, #4, ne
-	b.ne	Lbit_sys_BB3_24
-; %bb.25:
-	str	x20, [x9]
-	ldr	x8, [x27, _bit_sys_private_entry_count@PAGEOFF]
-	add	x8, x8, #1
-	str	x8, [x27, _bit_sys_private_entry_count@PAGEOFF]
-Lbit_sys_BB3_26:
-	mov	w8, #1                          ; =0x1
-	stp	x8, x8, [x9, #8]
-	bl	_bit_unlock
 	mov	x0, x20
-	ldp	x29, x30, [sp, #80]             ; 16-byte Folded Reload
-	ldp	x20, x19, [sp, #64]             ; 16-byte Folded Reload
-	ldp	x22, x21, [sp, #48]             ; 16-byte Folded Reload
-	ldp	x24, x23, [sp, #32]             ; 16-byte Folded Reload
-	ldp	x26, x25, [sp, #16]             ; 16-byte Folded Reload
-	ldp	x28, x27, [sp], #96             ; 16-byte Folded Reload
+	bl	_bit_sys_private_mark
+	cbz	w0, Lbit_sys_BB3_8
+; %bb.4:
+	mov	x0, x20
+	ldp	x29, x30, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp], #48             ; 16-byte Folded Reload
 	ret
-Lbit_sys_BB3_27:
+Lbit_sys_BB3_5:
 	mov	w0, #1                          ; =0x1
 	bl	_bit_set_errcode
-Lbit_sys_oh14:
-	adrp	x0, Lbit_sys_str.11@PAGE
-Lbit_sys_oh15:
-	add	x0, x0, Lbit_sys_str.11@PAGEOFF
-	mov	x1, x19
-	bl	_bit_die
-Lbit_sys_BB3_28:
-	mov	w0, #3                          ; =0x3
-	bl	_bit_set_errcode
 Lbit_sys_oh16:
-	adrp	x0, Lbit_sys_str.12@PAGE
+	adrp	x0, Lbit_sys_str.24@PAGE
 Lbit_sys_oh17:
-	add	x0, x0, Lbit_sys_str.12@PAGEOFF
+	add	x0, x0, Lbit_sys_str.24@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
-Lbit_sys_BB3_29:
-	mov	x0, x20
-	bl	_free
+Lbit_sys_BB3_6:
 	mov	w0, #3                          ; =0x3
 	bl	_bit_set_errcode
 Lbit_sys_oh18:
-	adrp	x0, Lbit_sys_str.13@PAGE
+	adrp	x0, Lbit_sys_str.25@PAGE
 Lbit_sys_oh19:
-	add	x0, x0, Lbit_sys_str.13@PAGEOFF
+	add	x0, x0, Lbit_sys_str.25@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
-Lbit_sys_BB3_30:
-	bl	_bit_unlock
-Lbit_sys_BB3_31:
+Lbit_sys_BB3_7:
+	mov	x0, x20
+	bl	_free
+	mov	w0, #3                          ; =0x3
+	bl	_bit_set_errcode
+Lbit_sys_oh20:
+	adrp	x0, Lbit_sys_str.26@PAGE
+Lbit_sys_oh21:
+	add	x0, x0, Lbit_sys_str.26@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB3_8:
 	ldr	x0, [x20]
 	bl	_free
 	mov	x0, x20
 	bl	_free
 	mov	w0, #3                          ; =0x3
 	bl	_bit_set_errcode
-Lbit_sys_oh20:
-	adrp	x0, Lbit_sys_str.14@PAGE
-Lbit_sys_oh21:
-	add	x0, x0, Lbit_sys_str.14@PAGEOFF
+Lbit_sys_oh22:
+	adrp	x0, Lbit_sys_str.15@PAGE
+Lbit_sys_oh23:
+	add	x0, x0, Lbit_sys_str.15@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
-	.loh AdrpAdd	Lbit_sys_oh14, Lbit_sys_oh15
 	.loh AdrpAdd	Lbit_sys_oh16, Lbit_sys_oh17
 	.loh AdrpAdd	Lbit_sys_oh18, Lbit_sys_oh19
 	.loh AdrpAdd	Lbit_sys_oh20, Lbit_sys_oh21
+	.loh AdrpAdd	Lbit_sys_oh22, Lbit_sys_oh23
                                         ; -- End function
 	.globl	_bit_sys_hex                    ; -- Begin function bit_sys_hex
 	.p2align	2
@@ -444,9 +411,9 @@ _bit_sys_hex:                           ; @bit_sys_hex
 ; %bb.4:
 	mov	x8, #0                          ; =0x0
 	add	x9, x0, #1
-Lbit_sys_oh22:
+Lbit_sys_oh24:
 	adrp	x10, _bit_sys_hex.digits@PAGE
-Lbit_sys_oh23:
+Lbit_sys_oh25:
 	add	x10, x10, _bit_sys_hex.digits@PAGEOFF
 Lbit_sys_BB4_5:                                 ; =>This Inner Loop Header: Depth=1
 	ldr	x11, [x19]
@@ -469,34 +436,34 @@ Lbit_sys_BB4_6:
 Lbit_sys_BB4_7:
 	mov	w0, #1                          ; =0x1
 	bl	_bit_set_errcode
-Lbit_sys_oh24:
+Lbit_sys_oh26:
 	adrp	x0, Lbit_sys_str.3@PAGE
-Lbit_sys_oh25:
+Lbit_sys_oh27:
 	add	x0, x0, Lbit_sys_str.3@PAGEOFF
 	mov	x1, x20
 	bl	_bit_die
 Lbit_sys_BB4_8:
 	mov	w0, #1                          ; =0x1
 	bl	_bit_set_errcode
-Lbit_sys_oh26:
-	adrp	x0, Lbit_sys_str.15@PAGE
-Lbit_sys_oh27:
-	add	x0, x0, Lbit_sys_str.15@PAGEOFF
+Lbit_sys_oh28:
+	adrp	x0, Lbit_sys_str.27@PAGE
+Lbit_sys_oh29:
+	add	x0, x0, Lbit_sys_str.27@PAGEOFF
 	mov	x1, x20
 	bl	_bit_die
 Lbit_sys_BB4_9:
 	mov	w0, #3                          ; =0x3
 	bl	_bit_set_errcode
-Lbit_sys_oh28:
-	adrp	x0, Lbit_sys_str.16@PAGE
-Lbit_sys_oh29:
-	add	x0, x0, Lbit_sys_str.16@PAGEOFF
+Lbit_sys_oh30:
+	adrp	x0, Lbit_sys_str.28@PAGE
+Lbit_sys_oh31:
+	add	x0, x0, Lbit_sys_str.28@PAGEOFF
 	mov	x1, x20
 	bl	_bit_die
-	.loh AdrpAdd	Lbit_sys_oh22, Lbit_sys_oh23
 	.loh AdrpAdd	Lbit_sys_oh24, Lbit_sys_oh25
 	.loh AdrpAdd	Lbit_sys_oh26, Lbit_sys_oh27
 	.loh AdrpAdd	Lbit_sys_oh28, Lbit_sys_oh29
+	.loh AdrpAdd	Lbit_sys_oh30, Lbit_sys_oh31
                                         ; -- End function
 	.globl	_bit_sys_b64                    ; -- Begin function bit_sys_b64
 	.p2align	2
@@ -533,9 +500,9 @@ _bit_sys_b64:                           ; @bit_sys_b64
 	mov	x8, #0                          ; =0x0
 	mov	x9, #0                          ; =0x0
 	add	x10, x0, #3
-Lbit_sys_oh30:
+Lbit_sys_oh32:
 	adrp	x11, _bit_sys_b64.alphabet@PAGE
-Lbit_sys_oh31:
+Lbit_sys_oh33:
 	add	x11, x11, _bit_sys_b64.alphabet@PAGEOFF
 	b	Lbit_sys_BB5_7
 Lbit_sys_BB5_5:                                 ;   in Loop: Header=BB5_7 Depth=1
@@ -599,34 +566,34 @@ Lbit_sys_BB5_16:
 Lbit_sys_BB5_17:
 	mov	w0, #1                          ; =0x1
 	bl	_bit_set_errcode
-Lbit_sys_oh32:
+Lbit_sys_oh34:
 	adrp	x0, Lbit_sys_str.4@PAGE
-Lbit_sys_oh33:
+Lbit_sys_oh35:
 	add	x0, x0, Lbit_sys_str.4@PAGEOFF
 	mov	x1, x20
 	bl	_bit_die
 Lbit_sys_BB5_18:
 	mov	w0, #1                          ; =0x1
 	bl	_bit_set_errcode
-Lbit_sys_oh34:
-	adrp	x0, Lbit_sys_str.15@PAGE
-Lbit_sys_oh35:
-	add	x0, x0, Lbit_sys_str.15@PAGEOFF
+Lbit_sys_oh36:
+	adrp	x0, Lbit_sys_str.27@PAGE
+Lbit_sys_oh37:
+	add	x0, x0, Lbit_sys_str.27@PAGEOFF
 	mov	x1, x20
 	bl	_bit_die
 Lbit_sys_BB5_19:
 	mov	w0, #3                          ; =0x3
 	bl	_bit_set_errcode
-Lbit_sys_oh36:
-	adrp	x0, Lbit_sys_str.16@PAGE
-Lbit_sys_oh37:
-	add	x0, x0, Lbit_sys_str.16@PAGEOFF
+Lbit_sys_oh38:
+	adrp	x0, Lbit_sys_str.28@PAGE
+Lbit_sys_oh39:
+	add	x0, x0, Lbit_sys_str.28@PAGEOFF
 	mov	x1, x20
 	bl	_bit_die
-	.loh AdrpAdd	Lbit_sys_oh30, Lbit_sys_oh31
 	.loh AdrpAdd	Lbit_sys_oh32, Lbit_sys_oh33
 	.loh AdrpAdd	Lbit_sys_oh34, Lbit_sys_oh35
 	.loh AdrpAdd	Lbit_sys_oh36, Lbit_sys_oh37
+	.loh AdrpAdd	Lbit_sys_oh38, Lbit_sys_oh39
                                         ; -- End function
 	.globl	_bit_sys_unhex                  ; -- Begin function bit_sys_unhex
 	.p2align	2
@@ -661,9 +628,9 @@ Lbit_sys_BB6_3:                                 ; =>This Inner Loop Header: Dept
 	mov	w0, #1                          ; =0x1
 	mov	x19, x1
 	bl	_bit_set_errcode
-Lbit_sys_oh38:
+Lbit_sys_oh40:
 	adrp	x0, Lbit_sys_str.5@PAGE
-Lbit_sys_oh39:
+Lbit_sys_oh41:
 	add	x0, x0, Lbit_sys_str.5@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
@@ -720,14 +687,14 @@ Lbit_sys_BB6_12:
 	mov	w0, #1                          ; =0x1
 	mov	x19, x1
 	bl	_bit_set_errcode
-Lbit_sys_oh40:
+Lbit_sys_oh42:
 	adrp	x0, Lbit_sys_str.6@PAGE
-Lbit_sys_oh41:
+Lbit_sys_oh43:
 	add	x0, x0, Lbit_sys_str.6@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
-	.loh AdrpAdd	Lbit_sys_oh38, Lbit_sys_oh39
 	.loh AdrpAdd	Lbit_sys_oh40, Lbit_sys_oh41
+	.loh AdrpAdd	Lbit_sys_oh42, Lbit_sys_oh43
                                         ; -- End function
 	.globl	_bit_sys_unb64                  ; -- Begin function bit_sys_unb64
 	.p2align	2
@@ -895,9 +862,9 @@ Lbit_sys_BB7_35:
 	mov	w0, #1                          ; =0x1
 	mov	x19, x1
 	bl	_bit_set_errcode
-Lbit_sys_oh42:
+Lbit_sys_oh44:
 	adrp	x0, Lbit_sys_str.10@PAGE
-Lbit_sys_oh43:
+Lbit_sys_oh45:
 	add	x0, x0, Lbit_sys_str.10@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
@@ -905,9 +872,9 @@ Lbit_sys_BB7_36:
 	mov	w0, #1                          ; =0x1
 	mov	x19, x1
 	bl	_bit_set_errcode
-Lbit_sys_oh44:
+Lbit_sys_oh46:
 	adrp	x0, Lbit_sys_str.9@PAGE
-Lbit_sys_oh45:
+Lbit_sys_oh47:
 	add	x0, x0, Lbit_sys_str.9@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
@@ -915,9 +882,9 @@ Lbit_sys_BB7_37:
 	mov	w0, #1                          ; =0x1
 	mov	x19, x1
 	bl	_bit_set_errcode
-Lbit_sys_oh46:
+Lbit_sys_oh48:
 	adrp	x0, Lbit_sys_str.8@PAGE
-Lbit_sys_oh47:
+Lbit_sys_oh49:
 	add	x0, x0, Lbit_sys_str.8@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
@@ -925,16 +892,616 @@ Lbit_sys_BB7_38:
 	mov	w0, #1                          ; =0x1
 	mov	x19, x1
 	bl	_bit_set_errcode
-Lbit_sys_oh48:
+Lbit_sys_oh50:
 	adrp	x0, Lbit_sys_str.7@PAGE
-Lbit_sys_oh49:
+Lbit_sys_oh51:
 	add	x0, x0, Lbit_sys_str.7@PAGEOFF
 	mov	x1, x19
 	bl	_bit_die
-	.loh AdrpAdd	Lbit_sys_oh42, Lbit_sys_oh43
 	.loh AdrpAdd	Lbit_sys_oh44, Lbit_sys_oh45
 	.loh AdrpAdd	Lbit_sys_oh46, Lbit_sys_oh47
 	.loh AdrpAdd	Lbit_sys_oh48, Lbit_sys_oh49
+	.loh AdrpAdd	Lbit_sys_oh50, Lbit_sys_oh51
+                                        ; -- End function
+	.globl	_bit_sys_jit                    ; -- Begin function bit_sys_jit
+	.p2align	2
+_bit_sys_jit:                           ; @bit_sys_jit
+; %bb.0:
+	stp	x28, x27, [sp, #-96]!           ; 16-byte Folded Spill
+	stp	x26, x25, [sp, #16]             ; 16-byte Folded Spill
+	stp	x24, x23, [sp, #32]             ; 16-byte Folded Spill
+	stp	x22, x21, [sp, #48]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #64]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #80]             ; 16-byte Folded Spill
+	add	x29, sp, #80
+	mov	x19, x1
+	mov	x8, #-16777217                  ; =0xfffffffffeffffff
+	add	x9, x0, x8
+	cmp	x9, x8
+	b.ls	Lbit_sys_BB8_13
+; %bb.1:
+	mov	x23, x0
+	bl	_getpagesize
+	cmp	w0, #0
+	b.le	Lbit_sys_BB8_14
+; %bb.2:
+	mov	w8, w0
+	add	x9, x23, x8
+	sub	x9, x9, #1
+	udiv	x9, x9, x8
+	mul	x20, x9, x8
+	mov	x0, #0                          ; =0x0
+	mov	x1, x20
+	mov	w2, #3                          ; =0x3
+	mov	w3, #4098                       ; =0x1002
+	mov	w4, #-1                         ; =0xffffffff
+	mov	x5, #0                          ; =0x0
+	bl	_mmap
+	add	x8, x0, #1
+	cmp	x8, #1
+	b.ls	Lbit_sys_BB8_12
+; %bb.3:
+	mov	x22, x0
+	mov	w0, #32                         ; =0x20
+	bl	_malloc
+	cbz	x0, Lbit_sys_BB8_15
+; %bb.4:
+	mov	x21, x0
+	stp	x22, x23, [x0]
+	mov	x8, #-2                         ; =0xfffffffffffffffe
+	stp	x23, x8, [x0, #16]
+	bl	_bit_sys_private_mark
+	cbz	w0, Lbit_sys_BB8_16
+; %bb.5:
+	bl	_bit_lock
+	adrp	x24, _bit_sys_private_jit_count@PAGE
+	ldr	x9, [x24, _bit_sys_private_jit_count@PAGEOFF]
+	adrp	x25, _bit_sys_private_jit_capacity@PAGE
+	ldr	x8, [x25, _bit_sys_private_jit_capacity@PAGEOFF]
+	adrp	x26, _bit_sys_private_jits@PAGE
+	cmp	x9, x8
+	b.ne	Lbit_sys_BB8_11
+; %bb.6:
+	lsl	x9, x8, #1
+	mov	w10, #8                         ; =0x8
+	cmp	x8, #0
+	csel	x27, x10, x9, eq
+	lsl	x0, x27, #5
+	bl	_malloc
+	cbz	x0, Lbit_sys_BB8_17
+; %bb.7:
+	mov	x23, x0
+	ldr	x8, [x24, _bit_sys_private_jit_count@PAGEOFF]
+	cbz	x8, Lbit_sys_BB8_10
+; %bb.8:
+	ldr	x9, [x26, _bit_sys_private_jits@PAGEOFF]
+	mov	x10, x23
+Lbit_sys_BB8_9:                                 ; =>This Inner Loop Header: Depth=1
+	ldp	q0, q1, [x9], #32
+	stp	q0, q1, [x10], #32
+	subs	x8, x8, #1
+	b.ne	Lbit_sys_BB8_9
+Lbit_sys_BB8_10:
+	ldr	x0, [x26, _bit_sys_private_jits@PAGEOFF]
+	bl	_free
+	str	x23, [x26, _bit_sys_private_jits@PAGEOFF]
+	str	x27, [x25, _bit_sys_private_jit_capacity@PAGEOFF]
+Lbit_sys_BB8_11:
+	ldr	x8, [x26, _bit_sys_private_jits@PAGEOFF]
+	ldr	x9, [x24, _bit_sys_private_jit_count@PAGEOFF]
+	add	x10, x9, #1
+	str	x10, [x24, _bit_sys_private_jit_count@PAGEOFF]
+	add	x8, x8, x9, lsl #5
+	stp	x21, x22, [x8]
+	stp	x20, xzr, [x8, #16]
+	bl	_bit_unlock
+	mov	x0, x21
+	ldp	x29, x30, [sp, #80]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #64]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x24, x23, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x26, x25, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x28, x27, [sp], #96             ; 16-byte Folded Reload
+	ret
+Lbit_sys_BB8_12:
+	mov	w0, #3                          ; =0x3
+	bl	_bit_set_errcode
+Lbit_sys_oh52:
+	adrp	x0, Lbit_sys_str.13@PAGE
+Lbit_sys_oh53:
+	add	x0, x0, Lbit_sys_str.13@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB8_13:
+	mov	w0, #1                          ; =0x1
+	bl	_bit_set_errcode
+Lbit_sys_oh54:
+	adrp	x0, Lbit_sys_str.11@PAGE
+Lbit_sys_oh55:
+	add	x0, x0, Lbit_sys_str.11@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB8_14:
+	mov	w0, #2                          ; =0x2
+	bl	_bit_set_errcode
+Lbit_sys_oh56:
+	adrp	x0, Lbit_sys_str.12@PAGE
+Lbit_sys_oh57:
+	add	x0, x0, Lbit_sys_str.12@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB8_15:
+	mov	x0, x22
+	mov	x1, x20
+	bl	_munmap
+	mov	w0, #3                          ; =0x3
+	bl	_bit_set_errcode
+Lbit_sys_oh58:
+	adrp	x0, Lbit_sys_str.14@PAGE
+Lbit_sys_oh59:
+	add	x0, x0, Lbit_sys_str.14@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB8_16:
+	mov	x0, x22
+	mov	x1, x20
+	bl	_munmap
+	mov	x0, x21
+	bl	_free
+	mov	w0, #3                          ; =0x3
+	bl	_bit_set_errcode
+Lbit_sys_oh60:
+	adrp	x0, Lbit_sys_str.15@PAGE
+Lbit_sys_oh61:
+	add	x0, x0, Lbit_sys_str.15@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB8_17:
+Lbit_sys_oh62:
+	adrp	x8, _bit_sys_private_entry_capacity@PAGE
+Lbit_sys_oh63:
+	ldr	x8, [x8, _bit_sys_private_entry_capacity@PAGEOFF]
+	lsr	x9, x21, #4
+	eor	x9, x9, x21, lsr #33
+	mov	x10, #31765                     ; =0x7c15
+	movk	x10, #32586, lsl #16
+	movk	x10, #31161, lsl #32
+	movk	x10, #40503, lsl #48
+	mul	x9, x9, x10
+	eor	x9, x9, x9, lsr #32
+	sub	x8, x8, #1
+Lbit_sys_oh64:
+	adrp	x10, _bit_sys_private_entries@PAGE
+Lbit_sys_oh65:
+	ldr	x10, [x10, _bit_sys_private_entries@PAGEOFF]
+	mov	w11, #24                        ; =0x18
+Lbit_sys_BB8_18:                                ; =>This Inner Loop Header: Depth=1
+	and	x9, x9, x8
+	madd	x12, x9, x11, x10
+	ldr	x13, [x12]
+	add	x9, x9, #1
+	cmp	x13, #0
+	ccmp	x13, x21, #4, ne
+	b.ne	Lbit_sys_BB8_18
+; %bb.19:
+	str	xzr, [x12, #16]
+	bl	_bit_unlock
+	mov	x0, x22
+	mov	x1, x20
+	bl	_munmap
+	mov	x0, x21
+	bl	_free
+	mov	w0, #3                          ; =0x3
+	bl	_bit_set_errcode
+Lbit_sys_oh66:
+	adrp	x0, Lbit_sys_str.16@PAGE
+Lbit_sys_oh67:
+	add	x0, x0, Lbit_sys_str.16@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+	.loh AdrpAdd	Lbit_sys_oh52, Lbit_sys_oh53
+	.loh AdrpAdd	Lbit_sys_oh54, Lbit_sys_oh55
+	.loh AdrpAdd	Lbit_sys_oh56, Lbit_sys_oh57
+	.loh AdrpAdd	Lbit_sys_oh58, Lbit_sys_oh59
+	.loh AdrpAdd	Lbit_sys_oh60, Lbit_sys_oh61
+	.loh AdrpLdr	Lbit_sys_oh64, Lbit_sys_oh65
+	.loh AdrpLdr	Lbit_sys_oh62, Lbit_sys_oh63
+	.loh AdrpAdd	Lbit_sys_oh66, Lbit_sys_oh67
+                                        ; -- End function
+	.p2align	2                               ; -- Begin function mark
+_bit_sys_private_mark:                                  ; @mark
+; %bb.0:
+	stp	x24, x23, [sp, #-64]!           ; 16-byte Folded Spill
+	stp	x22, x21, [sp, #16]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #32]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #48]             ; 16-byte Folded Spill
+	add	x29, sp, #48
+	mov	x19, x0
+	mov	x22, #31765                     ; =0x7c15
+	movk	x22, #32586, lsl #16
+	movk	x22, #31161, lsl #32
+	movk	x22, #40503, lsl #48
+	bl	_bit_lock
+	adrp	x23, _bit_sys_private_entry_capacity@PAGE
+	ldr	x8, [x23, _bit_sys_private_entry_capacity@PAGEOFF]
+	cbz	x8, Lbit_sys_BB9_4
+; %bb.1:
+	lsr	x9, x19, #4
+	eor	x9, x9, x19, lsr #33
+	mul	x9, x9, x22
+	eor	x11, x9, x9, lsr #32
+	sub	x10, x8, #1
+Lbit_sys_oh68:
+	adrp	x9, _bit_sys_private_entries@PAGE
+Lbit_sys_oh69:
+	ldr	x12, [x9, _bit_sys_private_entries@PAGEOFF]
+	mov	w13, #24                        ; =0x18
+Lbit_sys_BB9_2:                                 ; =>This Inner Loop Header: Depth=1
+	and	x11, x11, x10
+	madd	x9, x11, x13, x12
+	ldr	x14, [x9]
+	add	x11, x11, #1
+	cmp	x14, #0
+	ccmp	x14, x19, #4, ne
+	b.ne	Lbit_sys_BB9_2
+; %bb.3:
+	cbnz	x9, Lbit_sys_BB9_5
+	b	Lbit_sys_BB9_6
+Lbit_sys_BB9_4:
+	mov	x9, #0                          ; =0x0
+	cbz	x9, Lbit_sys_BB9_6
+Lbit_sys_BB9_5:
+	ldr	x10, [x9]
+	cbnz	x10, Lbit_sys_BB9_22
+Lbit_sys_BB9_6:
+	adrp	x24, _bit_sys_private_entry_count@PAGE
+	cbz	x8, Lbit_sys_BB9_8
+; %bb.7:
+	ldr	x9, [x24, _bit_sys_private_entry_count@PAGEOFF]
+	add	x10, x8, x8, lsl #1
+	cmp	x10, x9, lsl #2
+	b.hi	Lbit_sys_BB9_19
+Lbit_sys_BB9_8:
+	lsl	x9, x8, #1
+	mov	w10, #32                        ; =0x20
+	cmp	x8, #0
+	csel	x21, x10, x9, eq
+	cmp	x21, x8
+	mov	x8, #-6148914691236517206       ; =0xaaaaaaaaaaaaaaaa
+	movk	x8, #2730, lsl #48
+	ccmp	x21, x8, #2, hs
+	b.ls	Lbit_sys_BB9_10
+; %bb.9:
+	mov	w19, #0                         ; =0x0
+	b	Lbit_sys_BB9_23
+Lbit_sys_BB9_10:
+	mov	x0, x21
+	mov	w1, #24                         ; =0x18
+	bl	_calloc
+	mov	x20, x0
+	cbz	x0, Lbit_sys_BB9_25
+; %bb.11:
+	adrp	x9, _bit_sys_private_entries@PAGE
+	ldr	x0, [x9, _bit_sys_private_entries@PAGEOFF]
+	ldr	x8, [x23, _bit_sys_private_entry_capacity@PAGEOFF]
+	str	x20, [x9, _bit_sys_private_entries@PAGEOFF]
+	str	x21, [x23, _bit_sys_private_entry_capacity@PAGEOFF]
+	cbz	x8, Lbit_sys_BB9_18
+; %bb.12:
+	mov	x9, #0                          ; =0x0
+	sub	x10, x21, #1
+	mov	w11, #24                        ; =0x18
+	b	Lbit_sys_BB9_14
+Lbit_sys_BB9_13:                                ;   in Loop: Header=BB9_14 Depth=1
+	add	x9, x9, #1
+	cmp	x9, x8
+	b.eq	Lbit_sys_BB9_18
+Lbit_sys_BB9_14:                                ; =>This Loop Header: Depth=1
+                                        ;     Child Loop BB9_16 Depth 2
+	madd	x12, x9, x11, x0
+	ldr	x13, [x12]
+	cbz	x13, Lbit_sys_BB9_13
+; %bb.15:                               ;   in Loop: Header=BB9_14 Depth=1
+	lsr	x14, x13, #4
+	eor	x14, x14, x13, lsr #33
+	mul	x14, x14, x22
+	eor	x15, x14, x14, lsr #32
+Lbit_sys_BB9_16:                                ;   Parent Loop BB9_14 Depth=1
+                                        ; =>  This Inner Loop Header: Depth=2
+	and	x15, x15, x10
+	madd	x14, x15, x11, x20
+	ldr	x16, [x14]
+	add	x15, x15, #1
+	cmp	x16, #0
+	ccmp	x16, x13, #4, ne
+	b.ne	Lbit_sys_BB9_16
+; %bb.17:                               ;   in Loop: Header=BB9_14 Depth=1
+	ldr	q0, [x12]
+	ldr	x12, [x12, #16]
+	str	x12, [x14, #16]
+	str	q0, [x14]
+	b	Lbit_sys_BB9_13
+Lbit_sys_BB9_18:
+	bl	_free
+	cbz	x20, Lbit_sys_BB9_26
+Lbit_sys_BB9_19:
+	ldr	x8, [x23, _bit_sys_private_entry_capacity@PAGEOFF]
+	lsr	x9, x19, #4
+	eor	x9, x9, x19, lsr #33
+	mul	x9, x9, x22
+	eor	x10, x9, x9, lsr #32
+	sub	x8, x8, #1
+Lbit_sys_oh70:
+	adrp	x9, _bit_sys_private_entries@PAGE
+Lbit_sys_oh71:
+	ldr	x11, [x9, _bit_sys_private_entries@PAGEOFF]
+	mov	w12, #24                        ; =0x18
+Lbit_sys_BB9_20:                                ; =>This Inner Loop Header: Depth=1
+	and	x10, x10, x8
+	madd	x9, x10, x12, x11
+	ldr	x13, [x9]
+	add	x10, x10, #1
+	cmp	x13, #0
+	ccmp	x13, x19, #4, ne
+	b.ne	Lbit_sys_BB9_20
+; %bb.21:
+	str	x19, [x9]
+	ldr	x8, [x24, _bit_sys_private_entry_count@PAGEOFF]
+	add	x8, x8, #1
+	str	x8, [x24, _bit_sys_private_entry_count@PAGEOFF]
+Lbit_sys_BB9_22:
+	mov	w19, #1                         ; =0x1
+	stp	x19, x19, [x9, #8]
+Lbit_sys_BB9_23:
+	bl	_bit_unlock
+Lbit_sys_BB9_24:
+	mov	x0, x19
+	ldp	x29, x30, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x24, x23, [sp], #64             ; 16-byte Folded Reload
+	ret
+Lbit_sys_BB9_25:
+	bl	_bit_unlock
+	cbnz	x20, Lbit_sys_BB9_19
+Lbit_sys_BB9_26:
+	mov	w19, #0                         ; =0x0
+	b	Lbit_sys_BB9_24
+	.loh AdrpLdr	Lbit_sys_oh68, Lbit_sys_oh69
+	.loh AdrpLdr	Lbit_sys_oh70, Lbit_sys_oh71
+                                        ; -- End function
+	.globl	_bit_sys_seal                   ; -- Begin function bit_sys_seal
+	.p2align	2
+_bit_sys_seal:                          ; @bit_sys_seal
+; %bb.0:
+	stp	x26, x25, [sp, #-80]!           ; 16-byte Folded Spill
+	stp	x24, x23, [sp, #16]             ; 16-byte Folded Spill
+	stp	x22, x21, [sp, #32]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #48]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #64]             ; 16-byte Folded Spill
+	add	x29, sp, #64
+	mov	x19, x1
+	mov	x20, x0
+	bl	_bit_lock
+Lbit_sys_oh72:
+	adrp	x8, _bit_sys_private_jit_count@PAGE
+Lbit_sys_oh73:
+	ldr	x8, [x8, _bit_sys_private_jit_count@PAGEOFF]
+	adrp	x23, _bit_sys_private_jits@PAGE
+	mov	x9, #0                          ; =0x0
+	cbz	x8, Lbit_sys_BB10_5
+; %bb.1:
+	ldr	x10, [x23, _bit_sys_private_jits@PAGEOFF]
+Lbit_sys_BB10_2:                                ; =>This Inner Loop Header: Depth=1
+	ldr	x11, [x10], #32
+	cmp	x11, x20
+	b.eq	Lbit_sys_BB10_5
+; %bb.3:                                ;   in Loop: Header=BB10_2 Depth=1
+	add	x9, x9, #1
+	cmp	x8, x9
+	b.ne	Lbit_sys_BB10_2
+; %bb.4:
+	mov	x9, x8
+Lbit_sys_BB10_5:
+	cmp	x9, x8
+	csel	x24, x9, x8, lo
+	cmp	x8, x9
+	b.ls	Lbit_sys_BB10_9
+; %bb.6:
+	ldr	x8, [x20, #24]
+	cmn	x8, #3
+	b.eq	Lbit_sys_BB10_10
+; %bb.7:
+	ldr	x8, [x23, _bit_sys_private_jits@PAGEOFF]
+	add	x8, x8, x24, lsl #5
+	ldp	x21, x22, [x8, #8]
+	mov	x0, x21
+	mov	x1, x22
+	mov	w2, #5                          ; =0x5
+	bl	_mprotect
+	cmp	w0, #0
+	cset	w25, eq
+	cbnz	w0, Lbit_sys_BB10_11
+; %bb.8:
+	mov	x8, #-3                         ; =0xfffffffffffffffd
+	str	x8, [x20, #24]
+	mov	x0, x21
+	mov	x1, x22
+	bl	_sys_icache_invalidate
+	ldr	x8, [x23, _bit_sys_private_jits@PAGEOFF]
+	add	x8, x8, x24, lsl #5
+	str	w25, [x8, #24]
+	ldp	x29, x30, [sp, #64]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x24, x23, [sp, #16]             ; 16-byte Folded Reload
+	ldp	x26, x25, [sp], #80             ; 16-byte Folded Reload
+	b	_bit_unlock
+Lbit_sys_BB10_9:
+	bl	_bit_unlock
+	mov	w0, #1                          ; =0x1
+	bl	_bit_set_errcode
+Lbit_sys_oh74:
+	adrp	x0, Lbit_sys_str.17@PAGE
+Lbit_sys_oh75:
+	add	x0, x0, Lbit_sys_str.17@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB10_10:
+	bl	_bit_unlock
+	mov	w0, #1                          ; =0x1
+	bl	_bit_set_errcode
+Lbit_sys_oh76:
+	adrp	x0, Lbit_sys_str.18@PAGE
+Lbit_sys_oh77:
+	add	x0, x0, Lbit_sys_str.18@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB10_11:
+	ldr	x8, [x23, _bit_sys_private_jits@PAGEOFF]
+	add	x8, x8, x24, lsl #5
+	str	w25, [x8, #24]
+	bl	_bit_unlock
+	mov	w0, #2                          ; =0x2
+	bl	_bit_set_errcode
+Lbit_sys_oh78:
+	adrp	x0, Lbit_sys_str.19@PAGE
+Lbit_sys_oh79:
+	add	x0, x0, Lbit_sys_str.19@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+	.loh AdrpLdr	Lbit_sys_oh72, Lbit_sys_oh73
+	.loh AdrpAdd	Lbit_sys_oh74, Lbit_sys_oh75
+	.loh AdrpAdd	Lbit_sys_oh76, Lbit_sys_oh77
+	.loh AdrpAdd	Lbit_sys_oh78, Lbit_sys_oh79
+                                        ; -- End function
+	.globl	_bit_sys_jit_call               ; -- Begin function bit_sys_jit_call
+	.p2align	2
+_bit_sys_jit_call:                      ; @bit_sys_jit_call
+; %bb.0:
+	sub	sp, sp, #64
+	stp	x22, x21, [sp, #16]             ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #32]             ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #48]             ; 16-byte Folded Spill
+	add	x29, sp, #48
+	mov	x19, x2
+	mov	x20, x1
+	mov	x21, x0
+	bl	_bit_lock
+Lbit_sys_oh80:
+	adrp	x8, _bit_sys_private_jit_count@PAGE
+Lbit_sys_oh81:
+	ldr	x9, [x8, _bit_sys_private_jit_count@PAGEOFF]
+Lbit_sys_oh82:
+	adrp	x8, _bit_sys_private_jits@PAGE
+	mov	x10, #0                         ; =0x0
+	cbz	x9, Lbit_sys_BB11_5
+; %bb.1:
+	ldr	x11, [x8, _bit_sys_private_jits@PAGEOFF]
+Lbit_sys_BB11_2:                                ; =>This Inner Loop Header: Depth=1
+	ldr	x12, [x11], #32
+	cmp	x12, x21
+	b.eq	Lbit_sys_BB11_5
+; %bb.3:                                ;   in Loop: Header=BB11_2 Depth=1
+	add	x10, x10, #1
+	cmp	x9, x10
+	b.ne	Lbit_sys_BB11_2
+; %bb.4:
+	mov	x10, x9
+Lbit_sys_BB11_5:
+	cmp	x10, x9
+	csel	x11, x10, x9, lo
+	cmp	x9, x10
+	b.ls	Lbit_sys_BB11_8
+; %bb.6:
+	ldr	x8, [x8, _bit_sys_private_jits@PAGEOFF]
+	add	x8, x8, x11, lsl #5
+	ldr	w9, [x8, #24]
+	cbz	w9, Lbit_sys_BB11_9
+; %bb.7:
+	ldr	x0, [x8, #8]
+	str	x0, [sp, #8]                    ; 8-byte Folded Spill
+	bl	_bit_unlock
+	ldp	x0, x1, [x20]
+	ldp	x2, x3, [x20, #16]
+	ldp	x4, x5, [x20, #32]
+	ldr	x6, [sp, #8]                    ; 8-byte Folded Reload
+	ldp	x29, x30, [sp, #48]             ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #32]             ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #16]             ; 16-byte Folded Reload
+	add	sp, sp, #64
+	br	x6
+Lbit_sys_BB11_8:
+	bl	_bit_unlock
+	mov	w0, #1                          ; =0x1
+	bl	_bit_set_errcode
+Lbit_sys_oh83:
+	adrp	x0, Lbit_sys_str.20@PAGE
+Lbit_sys_oh84:
+	add	x0, x0, Lbit_sys_str.20@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+Lbit_sys_BB11_9:
+	bl	_bit_unlock
+	mov	w0, #1                          ; =0x1
+	bl	_bit_set_errcode
+Lbit_sys_oh85:
+	adrp	x0, Lbit_sys_str.21@PAGE
+Lbit_sys_oh86:
+	add	x0, x0, Lbit_sys_str.21@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+	.loh AdrpAdrp	Lbit_sys_oh80, Lbit_sys_oh82
+	.loh AdrpLdr	Lbit_sys_oh80, Lbit_sys_oh81
+	.loh AdrpAdd	Lbit_sys_oh83, Lbit_sys_oh84
+	.loh AdrpAdd	Lbit_sys_oh85, Lbit_sys_oh86
+                                        ; -- End function
+	.globl	_bit_bytes_add                  ; -- Begin function bit_bytes_add
+	.p2align	2
+_bit_bytes_add:                         ; @bit_bytes_add
+; %bb.0:
+	ldr	x8, [x0, #24]
+	add	x8, x8, #3
+	cmp	x8, #1
+	b.ls	Lbit_sys_BB12_2
+; %bb.1:
+	b	_bit_base_bytes_add
+Lbit_sys_BB12_2:
+	stp	x29, x30, [sp, #-16]!           ; 16-byte Folded Spill
+	mov	x29, sp
+	mov	w0, #1                          ; =0x1
+	bl	_bit_set_errcode
+Lbit_sys_oh87:
+	adrp	x0, Lbit_sys_str.22@PAGE
+Lbit_sys_oh88:
+	add	x0, x0, Lbit_sys_str.22@PAGEOFF
+	mov	x1, #0                          ; =0x0
+	bl	_bit_die
+	.loh AdrpAdd	Lbit_sys_oh87, Lbit_sys_oh88
+                                        ; -- End function
+	.globl	_bit_bytes_put                  ; -- Begin function bit_bytes_put
+	.p2align	2
+_bit_bytes_put:                         ; @bit_bytes_put
+; %bb.0:
+	ldr	x8, [x0, #24]
+	cmn	x8, #3
+	b.eq	Lbit_sys_BB13_2
+; %bb.1:
+	b	_bit_base_bytes_put
+Lbit_sys_BB13_2:
+	stp	x20, x19, [sp, #-32]!           ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #16]             ; 16-byte Folded Spill
+	add	x29, sp, #16
+	mov	w0, #1                          ; =0x1
+	mov	x19, x3
+	bl	_bit_set_errcode
+Lbit_sys_oh89:
+	adrp	x0, Lbit_sys_str.23@PAGE
+Lbit_sys_oh90:
+	add	x0, x0, Lbit_sys_str.23@PAGEOFF
+	mov	x1, x19
+	bl	_bit_die
+	.loh AdrpAdd	Lbit_sys_oh89, Lbit_sys_oh90
                                         ; -- End function
 	.section	__TEXT,__cstring,cstring_literals
 Lbit_sys_str:                                 ; @.str
@@ -976,25 +1543,68 @@ Lbit_sys_str.9:                               ; @.str.9
 Lbit_sys_str.10:                              ; @.str.10
 	.asciz	"unb64 has invalid length, padding or trailing bits"
 
-.zerofill __DATA,__bss,_bit_sys_private_entry_capacity,8,3 ; @entry_capacity
-.zerofill __DATA,__bss,_bit_sys_private_entries,8,3     ; @entries
 Lbit_sys_str.11:                              ; @.str.11
-	.asciz	"bytes size exceeds the signed size limit"
+	.asciz	"jit size must be in 1..16777216"
 
 Lbit_sys_str.12:                              ; @.str.12
-	.asciz	"cannot allocate bytes header"
+	.asciz	"cannot determine page size"
 
 Lbit_sys_str.13:                              ; @.str.13
-	.asciz	"cannot allocate bytes data"
+	.asciz	"cannot allocate JIT memory"
 
 Lbit_sys_str.14:                              ; @.str.14
+	.asciz	"cannot allocate JIT header"
+
+Lbit_sys_str.15:                              ; @.str.15
 	.asciz	"cannot allocate bytes tracking table"
 
-.zerofill __DATA,__bss,_bit_sys_private_entry_count,8,3 ; @entry_count
-Lbit_sys_str.15:                              ; @.str.15
+.zerofill __DATA,__bss,_bit_sys_private_jit_count,8,3   ; @jit_count
+.zerofill __DATA,__bss,_bit_sys_private_jit_capacity,8,3 ; @jit_capacity
+Lbit_sys_str.16:                              ; @.str.16
+	.asciz	"cannot allocate JIT table"
+
+.zerofill __DATA,__bss,_bit_sys_private_jits,8,3        ; @jits
+Lbit_sys_str.17:                              ; @.str.17
+	.asciz	"seal expects a live JIT buffer"
+
+Lbit_sys_str.18:                              ; @.str.18
+	.asciz	"the JIT buffer is already sealed"
+
+Lbit_sys_str.19:                              ; @.str.19
+	.asciz	"cannot seal JIT memory or flush its instruction cache"
+
+Lbit_sys_str.20:                              ; @.str.20
+	.asciz	"call expects a live JIT buffer"
+
+Lbit_sys_str.21:                              ; @.str.21
+	.asciz	"seal the JIT buffer successfully before calling it"
+
+Lbit_sys_str.22:                              ; @.str.22
+	.asciz	"JIT buffers have a fixed size"
+
+Lbit_sys_str.23:                              ; @.str.23
+	.asciz	"cannot write to a sealed JIT buffer"
+
+.zerofill __DATA,__bss,_bit_sys_private_entry_capacity,8,3 ; @entry_capacity
+.zerofill __DATA,__bss,_bit_sys_private_entries,8,3     ; @entries
+Lbit_sys_str.24:                              ; @.str.24
+	.asciz	"bytes size exceeds the signed size limit"
+
+Lbit_sys_str.25:                              ; @.str.25
+	.asciz	"cannot allocate bytes header"
+
+Lbit_sys_str.26:                              ; @.str.26
+	.asciz	"cannot allocate bytes data"
+
+Lbit_sys_str.27:                              ; @.str.27
 	.asciz	"encoded text is too large"
 
-Lbit_sys_str.16:                              ; @.str.16
+Lbit_sys_str.28:                              ; @.str.28
 	.asciz	"cannot allocate encoded text"
+
+Lbit_sys_str.29:                              ; @.str.29
+	.asciz	"cannot release executable memory"
+
+.zerofill __DATA,__bss,_bit_sys_private_entry_count,8,3 ; @entry_count
 
 .text

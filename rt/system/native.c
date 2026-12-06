@@ -52,12 +52,13 @@ Bytes *ABI bit_bytes_new(I n){
     Bytes *b=bit_base_bytes_new(n);bit_lock();Entry *e=find(b);
     if(e&&e->pointer){e->owned=0;e->live=1;}bit_unlock();return b;
 }
+static int jit_release(Bytes *);
 void bit_bytes_free(Bytes *) NAME(bit_bytes_free) ABI;
 void ABI bit_bytes_free(Bytes *b){
     if(!b){bit_base_bytes_free(b);return;}int repeated=0;
     bit_lock();Entry *e=find(b);if(e&&e->pointer&&e->owned){repeated=!e->live;e->live=0;}bit_unlock();
     if(repeated)fail("bytes buffer has already been freed",1,0);
-    bit_base_bytes_free(b);
+    if(!jit_release(b))bit_base_bytes_free(b);
 }
 static Bytes *owned_bytes(U n,I line){
     if(n>9223372036854775807ULL)fail("bytes size exceeds the signed size limit",1,line);
@@ -149,4 +150,107 @@ Bytes *ABI bit_sys_unb64(const char *text,I line){
         int value=b64_value(*p);if(value<0)continue;acc=(acc<<6)|(unsigned)value;bits+=6;
         if(bits>=8){bits-=8;out->data[at++]=(unsigned char)(acc>>bits);acc&=(1u<<bits)-1;}
     }return out;
+}
+
+/* Fixed-size RW mappings become RX once. The bytes header remains writable;
+ * limit -2/-3 identifies RW/RX mappings to the compiler's write checks. */
+#ifdef _WIN32
+extern void *VirtualAlloc(void *,Size,unsigned,unsigned);
+extern int VirtualProtect(void *,Size,unsigned,unsigned *);
+extern int VirtualFree(void *,Size,unsigned);
+extern void *GetCurrentProcess(void);
+extern int FlushInstructionCache(void *,const void *,Size);
+#else
+extern void *mmap(void *,Size,int,int,int,I);
+extern int mprotect(void *,Size,int);
+extern int munmap(void *,Size);
+extern int getpagesize(void);
+#ifdef __APPLE__
+extern void sys_icache_invalidate(void *,Size);
+#define ANON_FLAG 0x1000
+#else
+#define ANON_FLAG 0x20
+#endif
+#endif
+typedef struct {Bytes *buffer;void *mapping;Size length;int ready;} Jit;
+static Jit *jits;static Size jit_count,jit_capacity;
+static Size jit_index(Bytes *b){for(Size i=0;i<jit_count;i++)if(jits[i].buffer==b)return i;return jit_count;}
+static int code_unmap(void *p,Size n){
+#ifdef _WIN32
+    (void)n;return VirtualFree(p,0,0x8000)!=0;
+#else
+    return munmap(p,n)==0;
+#endif
+}
+static int jit_release(Bytes *b){
+    bit_lock();Size i=jit_index(b);if(i==jit_count){bit_unlock();return 0;}
+    if(!code_unmap(jits[i].mapping,jits[i].length)){
+        Entry *e=find(b);if(e&&e->pointer)e->live=1;bit_unlock();fail("cannot release executable memory",2,0);
+    }
+    jits[i]=jits[--jit_count];bit_unlock();free(b);return 1;
+}
+Bytes *bit_sys_jit(I,I) NAME(bit_sys_jit) ABI;
+Bytes *ABI bit_sys_jit(I n,I line){
+    if(n<1||n>16777216)fail("jit size must be in 1..16777216",1,line);
+    Size page=4096;
+#ifndef _WIN32
+    int actual=getpagesize();if(actual<=0)fail("cannot determine page size",2,line);page=(Size)actual;
+#endif
+    Size length=((Size)n+page-1)/page*page;void *mapping;
+#ifdef _WIN32
+    mapping=VirtualAlloc(0,length,0x3000,4);
+#else
+    mapping=mmap(0,length,3,2|ANON_FLAG,-1,0);if(mapping==(void*)-1)mapping=0;
+#endif
+    if(!mapping)fail("cannot allocate JIT memory",3,line);
+    Bytes *b=malloc(sizeof(*b));if(!b){code_unmap(mapping,length);fail("cannot allocate JIT header",3,line);}
+    b->data=mapping;b->length=b->capacity=(U)n;b->limit=-2;
+    if(!mark(b)){code_unmap(mapping,length);free(b);fail("cannot allocate bytes tracking table",3,line);}
+    bit_lock();
+    if(jit_count==jit_capacity){
+        Size capacity=jit_capacity?jit_capacity*2:8;Jit *grown=malloc(capacity*sizeof(*grown));
+        if(!grown){Entry *e=find(b);e->live=0;bit_unlock();code_unmap(mapping,length);free(b);fail("cannot allocate JIT table",3,line);}
+        for(Size i=0;i<jit_count;i++)grown[i]=jits[i];free(jits);jits=grown;jit_capacity=capacity;
+    }
+    jits[jit_count++]=(Jit){b,mapping,length,0};bit_unlock();return b;
+}
+void bit_sys_seal(Bytes *,I) NAME(bit_sys_seal) ABI;
+void ABI bit_sys_seal(Bytes *b,I line){
+    bit_lock();Size i=jit_index(b);
+    if(i==jit_count){bit_unlock();fail("seal expects a live JIT buffer",1,line);}
+    if(b->limit==-3){bit_unlock();fail("the JIT buffer is already sealed",1,line);}
+    void *p=jits[i].mapping;Size n=jits[i].length;int ok;
+#ifdef _WIN32
+    unsigned previous;ok=VirtualProtect(p,n,0x20,&previous)!=0;
+    if(ok){b->limit=-3;ok=FlushInstructionCache(GetCurrentProcess(),p,n)!=0;}
+#else
+    ok=mprotect(p,n,5)==0;
+    if(ok){b->limit=-3;
+#ifdef __APPLE__
+        sys_icache_invalidate(p,n);
+#endif
+    }
+#endif
+    jits[i].ready=ok;bit_unlock();if(!ok)fail("cannot seal JIT memory or flush its instruction cache",2,line);
+}
+typedef I (*NativeFn)(I,I,I,I,I,I);
+I bit_sys_jit_call(Bytes *,const I *,I) NAME(bit_sys_jit_call) ABI;
+I ABI bit_sys_jit_call(Bytes *b,const I *v,I line){
+    bit_lock();Size i=jit_index(b);
+    if(i==jit_count){bit_unlock();fail("call expects a live JIT buffer",1,line);}
+    if(!jits[i].ready){bit_unlock();fail("seal the JIT buffer successfully before calling it",1,line);}
+    NativeFn entry=(NativeFn)jits[i].mapping;bit_unlock();
+    return entry(v[0],v[1],v[2],v[3],v[4],v[5]);
+}
+extern void bit_base_bytes_add(Bytes *,I) NAME(bit_base_bytes_add) ABI;
+extern void bit_base_bytes_put(Bytes *,I,I,I) NAME(bit_base_bytes_put) ABI;
+void bit_bytes_add(Bytes *,I) NAME(bit_bytes_add) ABI;
+void ABI bit_bytes_add(Bytes *b,I value){
+    if(b->limit==-2||b->limit==-3)fail("JIT buffers have a fixed size",1,0);
+    bit_base_bytes_add(b,value);
+}
+void bit_bytes_put(Bytes *,I,I,I) NAME(bit_bytes_put) ABI;
+void ABI bit_bytes_put(Bytes *b,I offset,I value,I line){
+    if(b->limit==-3)fail("cannot write to a sealed JIT buffer",1,line);
+    bit_base_bytes_put(b,offset,value,line);
 }

@@ -4,6 +4,8 @@
 
 ## Unreleased — system primitives
 
+- Add fixed-size JIT buffers, one-way RX sealing and calls using each target's native integer ABI. Writes to sealed buffers fail through recover; Windows reserves 32 bytes of shadow space.
+
 - Add native bytes hex/base64 encoding and strict decoding, with Python oracle tests.
 - Complete ARM64 byte/halfword unscaled loads/stores and signed byte loads used by the bridge.
 

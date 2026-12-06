@@ -74,18 +74,19 @@ Lbit_sys_BB0_8:
 	.p2align	4
 _bit_bytes_free:                        # @_bit_bytes_free
 # %bb.0:
+	push	r15
 	push	r14
 	push	rbx
-	push	rax
+	sub	rsp, 32
 	test	rdi, rdi
 	je	Lbit_sys_BB1_1
-# %bb.2:
+# %bb.3:
 	mov	rbx, rdi
 	call	_bit_lock
 	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
 	test	rax, rax
-	je	Lbit_sys_BB1_3
-# %bb.4:
+	je	Lbit_sys_BB1_4
+# %bb.5:
 	mov	rcx, rbx
 	shr	rcx, 4
 	mov	rdx, rbx
@@ -99,54 +100,162 @@ _bit_bytes_free:                        # @_bit_bytes_free
 	dec	rax
 	mov	rsi, qword ptr [rip + _bit_sys_private_entries]
 	.p2align	4
-Lbit_sys_BB1_5:                                # =>This Inner Loop Header: Depth=1
+Lbit_sys_BB1_6:                                # =>This Inner Loop Header: Depth=1
 	and	rdx, rax
 	lea	rdi, [rdx + 2*rdx]
 	lea	rcx, [rsi + 8*rdi]
 	mov	rdi, qword ptr [rsi + 8*rdi]
 	test	rdi, rdi
-	je	Lbit_sys_BB1_7
-# %bb.6:                                #   in Loop: Header=BB1_5 Depth=1
+	je	Lbit_sys_BB1_8
+# %bb.7:                                #   in Loop: Header=BB1_6 Depth=1
 	inc	rdx
 	cmp	rdi, rbx
-	jne	Lbit_sys_BB1_5
-Lbit_sys_BB1_7:
+	jne	Lbit_sys_BB1_6
+Lbit_sys_BB1_8:
 	test	rcx, rcx
-	jne	Lbit_sys_BB1_8
-	jmp	Lbit_sys_BB1_12
+	jne	Lbit_sys_BB1_9
+	jmp	Lbit_sys_BB1_13
 Lbit_sys_BB1_1:
 	xor	ebx, ebx
-	jmp	Lbit_sys_BB1_13
-Lbit_sys_BB1_3:
+	jmp	Lbit_sys_BB1_2
+Lbit_sys_BB1_4:
 	xor	ecx, ecx
 	test	rcx, rcx
-	je	Lbit_sys_BB1_12
-Lbit_sys_BB1_8:
+	je	Lbit_sys_BB1_13
+Lbit_sys_BB1_9:
 	cmp	qword ptr [rcx], 0
-	je	Lbit_sys_BB1_12
-# %bb.9:
-	cmp	qword ptr [rcx + 8], 0
-	je	Lbit_sys_BB1_12
+	je	Lbit_sys_BB1_13
 # %bb.10:
+	cmp	qword ptr [rcx + 8], 0
+	je	Lbit_sys_BB1_13
+# %bb.11:
 	mov	r14, qword ptr [rcx + 16]
 	mov	qword ptr [rcx + 16], 0
 	call	_bit_unlock
 	test	r14, r14
-	jne	Lbit_sys_BB1_13
-# %bb.11:
+	jne	Lbit_sys_BB1_14
+# %bb.12:
 	mov	edi, 1
 	call	_bit_set_errcode
 	lea	rdi, [rip + Lbit_sys_str]
 	xor	esi, esi
 	call	_bit_die
-Lbit_sys_BB1_12:
-	call	_bit_unlock
 Lbit_sys_BB1_13:
+	call	_bit_unlock
+Lbit_sys_BB1_14:
+	call	_bit_lock
+	mov	r14, qword ptr [rip + _bit_sys_private_jit_count]
+	test	r14, r14
+	je	Lbit_sys_BB1_15
+# %bb.16:
+	mov	rax, qword ptr [rip + _bit_sys_private_jits]
+	xor	r15d, r15d
+	.p2align	4
+Lbit_sys_BB1_17:                               # =>This Inner Loop Header: Depth=1
+	cmp	qword ptr [rax], rbx
+	je	Lbit_sys_BB1_20
+# %bb.18:                               #   in Loop: Header=BB1_17 Depth=1
+	inc	r15
+	add	rax, 32
+	cmp	r14, r15
+	jne	Lbit_sys_BB1_17
+# %bb.19:
+	mov	r15, r14
+	jmp	Lbit_sys_BB1_20
+Lbit_sys_BB1_15:
+	xor	r15d, r15d
+Lbit_sys_BB1_20:
+	cmp	r15, r14
+	mov	rsi, r14
+	cmovb	rsi, r15
+	jae	Lbit_sys_BB1_21
+# %bb.22:
+	mov	rax, qword ptr [rip + _bit_sys_private_jits]
+	shl	rsi, 5
+	mov	rcx, qword ptr [rax + rsi + 8]
+	xor	edx, edx
+	mov	r8d, 32768
+	call	VirtualFree
+	test	eax, eax
+	je	Lbit_sys_BB1_23
+# %bb.32:
+	mov	rax, qword ptr [rip + _bit_sys_private_jits]
+	mov	rcx, qword ptr [rip + _bit_sys_private_jit_count]
+	dec	rcx
+	mov	qword ptr [rip + _bit_sys_private_jit_count], rcx
+	shl	rcx, 5
+	movups	xmm0, xmmword ptr [rax + rcx]
+	movups	xmm1, xmmword ptr [rax + rcx + 16]
+	movups	xmmword ptr [rax + rsi + 16], xmm1
+	movups	xmmword ptr [rax + rsi], xmm0
+	call	_bit_unlock
+	mov	rcx, rbx
+	call	free
+	cmp	r14, r15
+	ja	Lbit_sys_BB1_34
+Lbit_sys_BB1_2:
 	mov	rdi, rbx
-	add	rsp, 8
+	add	rsp, 32
 	pop	rbx
 	pop	r14
+	pop	r15
 	jmp	_bit_base_bytes_free            # TAILCALL
+Lbit_sys_BB1_21:
+	call	_bit_unlock
+	cmp	r14, r15
+	jbe	Lbit_sys_BB1_2
+Lbit_sys_BB1_34:
+	add	rsp, 32
+	pop	rbx
+	pop	r14
+	pop	r15
+	ret
+Lbit_sys_BB1_23:
+	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
+	test	rax, rax
+	jne	Lbit_sys_BB1_25
+# %bb.24:
+	xor	ecx, ecx
+	jmp	Lbit_sys_BB1_28
+Lbit_sys_BB1_25:
+	mov	rcx, rbx
+	shr	rcx, 4
+	mov	rdx, rbx
+	shr	rdx, 33
+	xor	rdx, rcx
+	movabs	rcx, -7046029254386353131
+	imul	rcx, rdx
+	mov	rdx, rcx
+	shr	rdx, 32
+	xor	rdx, rcx
+	dec	rax
+	mov	rsi, qword ptr [rip + _bit_sys_private_entries]
+Lbit_sys_BB1_26:                               # =>This Inner Loop Header: Depth=1
+	and	rdx, rax
+	lea	rdi, [rdx + 2*rdx]
+	lea	rcx, [rsi + 8*rdi]
+	mov	rdi, qword ptr [rsi + 8*rdi]
+	test	rdi, rdi
+	je	Lbit_sys_BB1_28
+# %bb.27:                               #   in Loop: Header=BB1_26 Depth=1
+	inc	rdx
+	cmp	rdi, rbx
+	jne	Lbit_sys_BB1_26
+Lbit_sys_BB1_28:
+	test	rcx, rcx
+	je	Lbit_sys_BB1_31
+# %bb.29:
+	cmp	qword ptr [rcx], 0
+	je	Lbit_sys_BB1_31
+# %bb.30:
+	mov	qword ptr [rcx + 16], 1
+Lbit_sys_BB1_31:
+	call	_bit_unlock
+	mov	edi, 2
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.29]
+	xor	esi, esi
+	call	_bit_die
                                         # -- End function
 	.def	_bit_sys_random;
 	.scl	2;
@@ -185,7 +294,7 @@ _bit_sys_random:                        # @_bit_sys_random
 	test	rax, rax
 	je	Lbit_sys_BB2_4
 # %bb.5:
-	lea	rdx, [rip + Lbit_sys_str.15]
+	lea	rdx, [rip + Lbit_sys_str.26]
 	mov	rcx, rax
 	call	GetProcAddress
 	mov	r12, rax
@@ -251,13 +360,10 @@ Lbit_sys_BB2_14:
 	.p2align	4                               # -- Begin function _bit_sys_private_owned_bytes
 _bit_sys_private_owned_bytes:                            # @_bit_sys_private_owned_bytes
 # %bb.0:
-	push	r15
-	push	r14
-	push	r12
 	push	rsi
 	push	rdi
 	push	rbx
-	sub	rsp, 200
+	sub	rsp, 192
 	movaps	xmmword ptr [rsp + 176], xmm15  # 16-byte Spill
 	movaps	xmmword ptr [rsp + 160], xmm14  # 16-byte Spill
 	movaps	xmmword ptr [rsp + 144], xmm13  # 16-byte Spill
@@ -270,188 +376,33 @@ _bit_sys_private_owned_bytes:                            # @_bit_sys_private_own
 	movaps	xmmword ptr [rsp + 32], xmm6    # 16-byte Spill
 	mov	rbx, rdx
 	test	rcx, rcx
-	js	Lbit_sys_BB3_33
+	js	Lbit_sys_BB3_5
 # %bb.1:
-	mov	rsi, rcx
+	mov	rdi, rcx
 	mov	ecx, 32
 	call	malloc
 	test	rax, rax
-	je	Lbit_sys_BB3_34
+	je	Lbit_sys_BB3_6
 # %bb.2:
-	mov	r14, rax
-	cmp	rsi, 17
+	mov	rsi, rax
+	cmp	rdi, 17
 	mov	ecx, 16
-	cmovae	rcx, rsi
+	cmovae	rcx, rdi
 	mov	qword ptr [rax + 16], rcx
-	mov	qword ptr [rax + 8], rsi
+	mov	qword ptr [rax + 8], rdi
 	mov	qword ptr [rax + 24], -1
 	mov	edx, 1
 	call	calloc
-	mov	qword ptr [r14], rax
+	mov	qword ptr [rsi], rax
 	test	rax, rax
-	je	Lbit_sys_BB3_35
+	je	Lbit_sys_BB3_7
 # %bb.3:
-	movabs	r12, -7046029254386353131
-	call	_bit_lock
-	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
-	test	rax, rax
-	je	Lbit_sys_BB3_4
-# %bb.5:
-	mov	rcx, r14
-	shr	rcx, 4
-	mov	r8, r14
-	shr	r8, 33
-	xor	r8, rcx
-	imul	r8, r12
-	mov	rdx, r8
-	shr	rdx, 32
-	xor	rdx, r8
-	lea	r8, [rax - 1]
-	mov	r9, qword ptr [rip + _bit_sys_private_entries]
-	.p2align	4
-Lbit_sys_BB3_6:                                # =>This Inner Loop Header: Depth=1
-	and	rdx, r8
-	lea	r10, [rdx + 2*rdx]
-	lea	rcx, [r9 + 8*r10]
-	mov	r10, qword ptr [r9 + 8*r10]
-	test	r10, r10
-	je	Lbit_sys_BB3_8
-# %bb.7:                                #   in Loop: Header=BB3_6 Depth=1
-	inc	rdx
-	cmp	r10, r14
-	jne	Lbit_sys_BB3_6
-Lbit_sys_BB3_8:
-	test	rcx, rcx
-	jne	Lbit_sys_BB3_9
-	jmp	Lbit_sys_BB3_10
-Lbit_sys_BB3_4:
-	xor	ecx, ecx
-	test	rcx, rcx
-	je	Lbit_sys_BB3_10
-Lbit_sys_BB3_9:
-	cmp	qword ptr [rcx], 0
-	jne	Lbit_sys_BB3_32
-Lbit_sys_BB3_10:
-	test	rax, rax
-	je	Lbit_sys_BB3_12
-# %bb.11:
-	mov	rcx, qword ptr [rip + _bit_sys_private_entry_count]
-	shl	rcx, 2
-	lea	rdx, [rax + 2*rax]
-	cmp	rcx, rdx
-	jb	Lbit_sys_BB3_28
-Lbit_sys_BB3_12:
-	lea	rcx, [rax + rax]
-	test	rax, rax
-	mov	esi, 32
-	cmovne	rsi, rcx
-	cmp	rsi, rax
-	jb	Lbit_sys_BB3_14
-# %bb.13:
-	movabs	rax, 768614336404564651
-	cmp	rsi, rax
-	jae	Lbit_sys_BB3_14
-# %bb.16:
-	mov	edx, 24
 	mov	rcx, rsi
-	call	calloc
-	mov	r15, rax
-	test	rax, rax
-	je	Lbit_sys_BB3_17
-# %bb.18:
-	mov	rcx, qword ptr [rip + _bit_sys_private_entries]
-	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
-	mov	qword ptr [rip + _bit_sys_private_entries], r15
-	mov	qword ptr [rip + _bit_sys_private_entry_capacity], rsi
-	test	rax, rax
-	je	Lbit_sys_BB3_26
-# %bb.19:
-	dec	rsi
-	xor	edx, edx
-	jmp	Lbit_sys_BB3_20
-	.p2align	4
-Lbit_sys_BB3_24:                               #   in Loop: Header=BB3_20 Depth=1
-	lea	r8, [r15 + 8*r11]
-	mov	r10, qword ptr [r9 + 16]
-	mov	qword ptr [r8 + 16], r10
-	movups	xmm0, xmmword ptr [r9]
-	movups	xmmword ptr [r8], xmm0
-Lbit_sys_BB3_25:                               #   in Loop: Header=BB3_20 Depth=1
-	inc	rdx
-	cmp	rdx, rax
-	je	Lbit_sys_BB3_26
-Lbit_sys_BB3_20:                               # =>This Loop Header: Depth=1
-                                        #     Child Loop BB3_22 Depth 2
-	lea	r9, [rdx + 2*rdx]
-	mov	r8, qword ptr [rcx + 8*r9]
-	test	r8, r8
-	je	Lbit_sys_BB3_25
-# %bb.21:                               #   in Loop: Header=BB3_20 Depth=1
-	lea	r9, [rcx + 8*r9]
-	mov	r10, r8
-	shr	r10, 4
-	mov	r11, r8
-	shr	r11, 33
-	xor	r11, r10
-	imul	r11, r12
-	mov	r10, r11
-	shr	r10, 32
-	xor	r10, r11
-	.p2align	4
-Lbit_sys_BB3_22:                               #   Parent Loop BB3_20 Depth=1
-                                        # =>  This Inner Loop Header: Depth=2
-	and	r10, rsi
-	lea	r11, [r10 + 2*r10]
-	mov	rdi, qword ptr [r15 + 8*r11]
-	test	rdi, rdi
-	je	Lbit_sys_BB3_24
-# %bb.23:                               #   in Loop: Header=BB3_22 Depth=2
-	inc	r10
-	cmp	rdi, r8
-	jne	Lbit_sys_BB3_22
-	jmp	Lbit_sys_BB3_24
-Lbit_sys_BB3_26:
-	call	free
-	test	r15, r15
-	jne	Lbit_sys_BB3_28
-	jmp	Lbit_sys_BB3_15
-Lbit_sys_BB3_17:
-	call	_bit_unlock
-	test	r15, r15
-	je	Lbit_sys_BB3_15
-Lbit_sys_BB3_28:
-	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
-	mov	rcx, r14
-	shr	rcx, 4
-	mov	rdx, r14
-	shr	rdx, 33
-	xor	rdx, rcx
-	imul	rdx, r12
-	mov	rcx, rdx
-	shr	rcx, 32
-	xor	rcx, rdx
-	dec	rax
-	mov	rdx, qword ptr [rip + _bit_sys_private_entries]
-	.p2align	4
-Lbit_sys_BB3_29:                               # =>This Inner Loop Header: Depth=1
-	and	rcx, rax
-	lea	r8, [rcx + 2*rcx]
-	mov	r9, qword ptr [rdx + 8*r8]
-	test	r9, r9
-	je	Lbit_sys_BB3_31
-# %bb.30:                               #   in Loop: Header=BB3_29 Depth=1
-	inc	rcx
-	cmp	r9, r14
-	jne	Lbit_sys_BB3_29
-Lbit_sys_BB3_31:
-	lea	rcx, [rdx + 8*r8]
-	mov	qword ptr [rcx], r14
-	inc	qword ptr [rip + _bit_sys_private_entry_count]
-Lbit_sys_BB3_32:
-	mov	qword ptr [rcx + 8], 1
-	mov	qword ptr [rcx + 16], 1
-	call	_bit_unlock
-	mov	rax, r14
+	call	_bit_sys_private_mark
+	test	eax, eax
+	je	Lbit_sys_BB3_8
+# %bb.4:
+	mov	rax, rsi
 	movaps	xmm6, xmmword ptr [rsp + 32]    # 16-byte Reload
 	movaps	xmm7, xmmword ptr [rsp + 48]    # 16-byte Reload
 	movaps	xmm8, xmmword ptr [rsp + 64]    # 16-byte Reload
@@ -462,40 +413,35 @@ Lbit_sys_BB3_32:
 	movaps	xmm13, xmmword ptr [rsp + 144]  # 16-byte Reload
 	movaps	xmm14, xmmword ptr [rsp + 160]  # 16-byte Reload
 	movaps	xmm15, xmmword ptr [rsp + 176]  # 16-byte Reload
-	add	rsp, 200
+	add	rsp, 192
 	pop	rbx
 	pop	rdi
 	pop	rsi
-	pop	r12
-	pop	r14
-	pop	r15
 	ret
-Lbit_sys_BB3_33:
+Lbit_sys_BB3_5:
 	mov	edi, 1
 	call	_bit_set_errcode
-	lea	rdi, [rip + Lbit_sys_str.11]
+	lea	rdi, [rip + Lbit_sys_str.23]
 	mov	rsi, rbx
 	call	_bit_die
-Lbit_sys_BB3_34:
+Lbit_sys_BB3_6:
 	mov	edi, 3
 	call	_bit_set_errcode
-	lea	rdi, [rip + Lbit_sys_str.12]
+	lea	rdi, [rip + Lbit_sys_str.24]
 	mov	rsi, rbx
 	call	_bit_die
-Lbit_sys_BB3_35:
-	mov	rcx, r14
+Lbit_sys_BB3_7:
+	mov	rcx, rsi
 	call	free
 	mov	edi, 3
 	call	_bit_set_errcode
-	lea	rdi, [rip + Lbit_sys_str.13]
+	lea	rdi, [rip + Lbit_sys_str.25]
 	mov	rsi, rbx
 	call	_bit_die
-Lbit_sys_BB3_14:
-	call	_bit_unlock
-Lbit_sys_BB3_15:
-	mov	rcx, qword ptr [r14]
+Lbit_sys_BB3_8:
+	mov	rcx, qword ptr [rsi]
 	call	free
-	mov	rcx, r14
+	mov	rcx, rsi
 	call	free
 	mov	edi, 3
 	call	_bit_set_errcode
@@ -561,14 +507,14 @@ Lbit_sys_BB4_8:
 	mov	edi, 1
 	mov	rbx, rsi
 	call	_bit_set_errcode
-	lea	rdi, [rip + Lbit_sys_str.16]
+	lea	rdi, [rip + Lbit_sys_str.27]
 	mov	rsi, rbx
 	call	_bit_die
 Lbit_sys_BB4_9:
 	mov	edi, 3
 	mov	rbx, rsi
 	call	_bit_set_errcode
-	lea	rdi, [rip + Lbit_sys_str.17]
+	lea	rdi, [rip + Lbit_sys_str.28]
 	mov	rsi, rbx
 	call	_bit_die
                                         # -- End function
@@ -680,14 +626,14 @@ Lbit_sys_BB5_16:
 	mov	edi, 1
 	mov	rbx, rsi
 	call	_bit_set_errcode
-	lea	rdi, [rip + Lbit_sys_str.16]
+	lea	rdi, [rip + Lbit_sys_str.27]
 	mov	rsi, rbx
 	call	_bit_die
 Lbit_sys_BB5_17:
 	mov	edi, 3
 	mov	rbx, rsi
 	call	_bit_set_errcode
-	lea	rdi, [rip + Lbit_sys_str.17]
+	lea	rdi, [rip + Lbit_sys_str.28]
 	mov	rsi, rbx
 	call	_bit_die
                                         # -- End function
@@ -1046,6 +992,614 @@ Lbit_sys_BB7_17:
 	mov	rsi, rbx
 	call	_bit_die
                                         # -- End function
+	.def	_bit_sys_jit;
+	.scl	2;
+	.type	32;
+	.endef
+	.globl	_bit_sys_jit                    # -- Begin function _bit_sys_jit
+	.p2align	4
+_bit_sys_jit:                           # @_bit_sys_jit
+# %bb.0:
+	push	r15
+	push	r14
+	push	r12
+	push	rbx
+	sub	rsp, 40
+	mov	rbx, rsi
+	lea	rax, [rdi - 16777217]
+	cmp	rax, -16777217
+	jbe	Lbit_sys_BB8_15
+# %bb.1:
+	lea	r12d, [rdi + 4095]
+	and	r12d, 67104768
+	xor	ecx, ecx
+	mov	rdx, r12
+	mov	r8d, 12288
+	mov	r9d, 4
+	call	VirtualAlloc
+	test	rax, rax
+	je	Lbit_sys_BB8_16
+# %bb.2:
+	mov	r15, rax
+	mov	ecx, 32
+	call	malloc
+	test	rax, rax
+	je	Lbit_sys_BB8_17
+# %bb.3:
+	mov	r14, rax
+	mov	qword ptr [rax], r15
+	mov	qword ptr [rax + 16], rdi
+	mov	qword ptr [rax + 8], rdi
+	mov	qword ptr [rax + 24], -2
+	mov	rcx, rax
+	call	_bit_sys_private_mark
+	test	eax, eax
+	je	Lbit_sys_BB8_18
+# %bb.4:
+	call	_bit_lock
+	mov	rax, qword ptr [rip + _bit_sys_private_jit_capacity]
+	cmp	qword ptr [rip + _bit_sys_private_jit_count], rax
+	jne	Lbit_sys_BB8_10
+# %bb.5:
+	lea	rcx, [rax + rax]
+	test	rax, rax
+	mov	edi, 8
+	cmovne	rdi, rcx
+	mov	rcx, rdi
+	shl	rcx, 5
+	call	malloc
+	test	rax, rax
+	je	Lbit_sys_BB8_11
+# %bb.6:
+	mov	rsi, rax
+	mov	rax, qword ptr [rip + _bit_sys_private_jit_count]
+	test	rax, rax
+	je	Lbit_sys_BB8_9
+# %bb.7:
+	mov	rcx, qword ptr [rip + _bit_sys_private_jits]
+	xor	edx, edx
+	.p2align	4
+Lbit_sys_BB8_8:                                # =>This Inner Loop Header: Depth=1
+	movups	xmm0, xmmword ptr [rcx + rdx]
+	movups	xmm1, xmmword ptr [rcx + rdx + 16]
+	movups	xmmword ptr [rsi + rdx + 16], xmm1
+	movups	xmmword ptr [rsi + rdx], xmm0
+	add	rdx, 32
+	dec	rax
+	jne	Lbit_sys_BB8_8
+Lbit_sys_BB8_9:
+	mov	rcx, qword ptr [rip + _bit_sys_private_jits]
+	call	free
+	mov	qword ptr [rip + _bit_sys_private_jits], rsi
+	mov	qword ptr [rip + _bit_sys_private_jit_capacity], rdi
+Lbit_sys_BB8_10:
+	mov	rax, qword ptr [rip + _bit_sys_private_jits]
+	mov	rcx, qword ptr [rip + _bit_sys_private_jit_count]
+	lea	rdx, [rcx + 1]
+	mov	qword ptr [rip + _bit_sys_private_jit_count], rdx
+	shl	rcx, 5
+	mov	qword ptr [rax + rcx], r14
+	mov	qword ptr [rax + rcx + 8], r15
+	mov	qword ptr [rax + rcx + 16], r12
+	mov	qword ptr [rax + rcx + 24], 0
+	call	_bit_unlock
+	mov	rax, r14
+	add	rsp, 40
+	pop	rbx
+	pop	r12
+	pop	r14
+	pop	r15
+	ret
+Lbit_sys_BB8_15:
+	mov	edi, 1
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.11]
+	mov	rsi, rbx
+	call	_bit_die
+Lbit_sys_BB8_16:
+	mov	edi, 3
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.12]
+	mov	rsi, rbx
+	call	_bit_die
+Lbit_sys_BB8_17:
+	mov	rcx, r15
+	xor	edx, edx
+	mov	r8d, 32768
+	call	VirtualFree
+	mov	edi, 3
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.13]
+	mov	rsi, rbx
+	call	_bit_die
+Lbit_sys_BB8_18:
+	mov	rcx, r15
+	xor	edx, edx
+	mov	r8d, 32768
+	call	VirtualFree
+	mov	rcx, r14
+	call	free
+	mov	edi, 3
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.14]
+	mov	rsi, rbx
+	call	_bit_die
+Lbit_sys_BB8_11:
+	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
+	mov	rcx, r14
+	shr	rcx, 4
+	mov	rdx, r14
+	shr	rdx, 33
+	xor	rdx, rcx
+	movabs	rsi, -7046029254386353131
+	imul	rsi, rdx
+	mov	rcx, rsi
+	shr	rcx, 32
+	xor	rcx, rsi
+	dec	rax
+	mov	rdx, qword ptr [rip + _bit_sys_private_entries]
+	.p2align	4
+Lbit_sys_BB8_12:                               # =>This Inner Loop Header: Depth=1
+	and	rcx, rax
+	lea	rsi, [rcx + 2*rcx]
+	mov	rdi, qword ptr [rdx + 8*rsi]
+	test	rdi, rdi
+	je	Lbit_sys_BB8_14
+# %bb.13:                               #   in Loop: Header=BB8_12 Depth=1
+	inc	rcx
+	cmp	rdi, r14
+	jne	Lbit_sys_BB8_12
+Lbit_sys_BB8_14:
+	lea	rax, [rdx + 8*rsi]
+	mov	qword ptr [rax + 16], 0
+	call	_bit_unlock
+	mov	rcx, r15
+	xor	edx, edx
+	mov	r8d, 32768
+	call	VirtualFree
+	mov	rcx, r14
+	call	free
+	mov	edi, 3
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.15]
+	mov	rsi, rbx
+	call	_bit_die
+                                        # -- End function
+	.def	_bit_sys_private_mark;
+	.scl	3;
+	.type	32;
+	.endef
+	.p2align	4                               # -- Begin function _bit_sys_private_mark
+_bit_sys_private_mark:                                   # @_bit_sys_private_mark
+# %bb.0:
+	push	r15
+	push	r14
+	push	rsi
+	push	rdi
+	push	rbp
+	push	rbx
+	sub	rsp, 200
+	movaps	xmmword ptr [rsp + 176], xmm15  # 16-byte Spill
+	movaps	xmmword ptr [rsp + 160], xmm14  # 16-byte Spill
+	movaps	xmmword ptr [rsp + 144], xmm13  # 16-byte Spill
+	movaps	xmmword ptr [rsp + 128], xmm12  # 16-byte Spill
+	movaps	xmmword ptr [rsp + 112], xmm11  # 16-byte Spill
+	movaps	xmmword ptr [rsp + 96], xmm10   # 16-byte Spill
+	movaps	xmmword ptr [rsp + 80], xmm9    # 16-byte Spill
+	movaps	xmmword ptr [rsp + 64], xmm8    # 16-byte Spill
+	movaps	xmmword ptr [rsp + 48], xmm7    # 16-byte Spill
+	movaps	xmmword ptr [rsp + 32], xmm6    # 16-byte Spill
+	mov	rbx, rcx
+	movabs	r15, -7046029254386353131
+	call	_bit_lock
+	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
+	test	rax, rax
+	je	Lbit_sys_BB9_1
+# %bb.2:
+	mov	rcx, rbx
+	shr	rcx, 4
+	mov	r8, rbx
+	shr	r8, 33
+	xor	r8, rcx
+	imul	r8, r15
+	mov	rdx, r8
+	shr	rdx, 32
+	xor	rdx, r8
+	lea	r8, [rax - 1]
+	mov	r9, qword ptr [rip + _bit_sys_private_entries]
+	.p2align	4
+Lbit_sys_BB9_3:                                # =>This Inner Loop Header: Depth=1
+	and	rdx, r8
+	lea	r10, [rdx + 2*rdx]
+	lea	rcx, [r9 + 8*r10]
+	mov	r10, qword ptr [r9 + 8*r10]
+	test	r10, r10
+	je	Lbit_sys_BB9_5
+# %bb.4:                                #   in Loop: Header=BB9_3 Depth=1
+	inc	rdx
+	cmp	r10, rbx
+	jne	Lbit_sys_BB9_3
+Lbit_sys_BB9_5:
+	test	rcx, rcx
+	jne	Lbit_sys_BB9_6
+	jmp	Lbit_sys_BB9_7
+Lbit_sys_BB9_1:
+	xor	ecx, ecx
+	test	rcx, rcx
+	je	Lbit_sys_BB9_7
+Lbit_sys_BB9_6:
+	cmp	qword ptr [rcx], 0
+	jne	Lbit_sys_BB9_27
+Lbit_sys_BB9_7:
+	test	rax, rax
+	je	Lbit_sys_BB9_9
+# %bb.8:
+	mov	rcx, qword ptr [rip + _bit_sys_private_entry_count]
+	shl	rcx, 2
+	lea	rdx, [rax + 2*rax]
+	cmp	rcx, rdx
+	jb	Lbit_sys_BB9_23
+Lbit_sys_BB9_9:
+	lea	rcx, [rax + rax]
+	test	rax, rax
+	mov	esi, 32
+	cmovne	rsi, rcx
+	cmp	rsi, rax
+	setb	al
+	movabs	rcx, 768614336404564650
+	cmp	rsi, rcx
+	seta	cl
+	xor	ebp, ebp
+	or	cl, al
+	jne	Lbit_sys_BB9_28
+# %bb.10:
+	mov	edx, 24
+	mov	rcx, rsi
+	call	calloc
+	mov	r14, rax
+	test	rax, rax
+	je	Lbit_sys_BB9_11
+# %bb.12:
+	mov	rcx, qword ptr [rip + _bit_sys_private_entries]
+	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
+	mov	qword ptr [rip + _bit_sys_private_entries], r14
+	mov	qword ptr [rip + _bit_sys_private_entry_capacity], rsi
+	test	rax, rax
+	je	Lbit_sys_BB9_20
+# %bb.13:
+	dec	rsi
+	xor	edx, edx
+	jmp	Lbit_sys_BB9_14
+	.p2align	4
+Lbit_sys_BB9_18:                               #   in Loop: Header=BB9_14 Depth=1
+	lea	r8, [r14 + 8*r11]
+	mov	r10, qword ptr [r9 + 16]
+	mov	qword ptr [r8 + 16], r10
+	movups	xmm0, xmmword ptr [r9]
+	movups	xmmword ptr [r8], xmm0
+Lbit_sys_BB9_19:                               #   in Loop: Header=BB9_14 Depth=1
+	inc	rdx
+	cmp	rdx, rax
+	je	Lbit_sys_BB9_20
+Lbit_sys_BB9_14:                               # =>This Loop Header: Depth=1
+                                        #     Child Loop BB9_16 Depth 2
+	lea	r9, [rdx + 2*rdx]
+	mov	r8, qword ptr [rcx + 8*r9]
+	test	r8, r8
+	je	Lbit_sys_BB9_19
+# %bb.15:                               #   in Loop: Header=BB9_14 Depth=1
+	lea	r9, [rcx + 8*r9]
+	mov	r10, r8
+	shr	r10, 4
+	mov	r11, r8
+	shr	r11, 33
+	xor	r11, r10
+	imul	r11, r15
+	mov	r10, r11
+	shr	r10, 32
+	xor	r10, r11
+	.p2align	4
+Lbit_sys_BB9_16:                               #   Parent Loop BB9_14 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	and	r10, rsi
+	lea	r11, [r10 + 2*r10]
+	mov	rdi, qword ptr [r14 + 8*r11]
+	test	rdi, rdi
+	je	Lbit_sys_BB9_18
+# %bb.17:                               #   in Loop: Header=BB9_16 Depth=2
+	inc	r10
+	cmp	rdi, r8
+	jne	Lbit_sys_BB9_16
+	jmp	Lbit_sys_BB9_18
+Lbit_sys_BB9_20:
+	call	free
+	test	r14, r14
+	je	Lbit_sys_BB9_22
+Lbit_sys_BB9_23:
+	mov	rax, qword ptr [rip + _bit_sys_private_entry_capacity]
+	mov	rcx, rbx
+	shr	rcx, 4
+	mov	rdx, rbx
+	shr	rdx, 33
+	xor	rdx, rcx
+	imul	rdx, r15
+	mov	rcx, rdx
+	shr	rcx, 32
+	xor	rcx, rdx
+	dec	rax
+	mov	rdx, qword ptr [rip + _bit_sys_private_entries]
+	.p2align	4
+Lbit_sys_BB9_24:                               # =>This Inner Loop Header: Depth=1
+	and	rcx, rax
+	lea	r8, [rcx + 2*rcx]
+	mov	r9, qword ptr [rdx + 8*r8]
+	test	r9, r9
+	je	Lbit_sys_BB9_26
+# %bb.25:                               #   in Loop: Header=BB9_24 Depth=1
+	inc	rcx
+	cmp	r9, rbx
+	jne	Lbit_sys_BB9_24
+Lbit_sys_BB9_26:
+	lea	rcx, [rdx + 8*r8]
+	mov	qword ptr [rcx], rbx
+	inc	qword ptr [rip + _bit_sys_private_entry_count]
+Lbit_sys_BB9_27:
+	mov	qword ptr [rcx + 8], 1
+	mov	qword ptr [rcx + 16], 1
+	mov	ebp, 1
+Lbit_sys_BB9_28:
+	call	_bit_unlock
+Lbit_sys_BB9_29:
+	mov	eax, ebp
+	movaps	xmm6, xmmword ptr [rsp + 32]    # 16-byte Reload
+	movaps	xmm7, xmmword ptr [rsp + 48]    # 16-byte Reload
+	movaps	xmm8, xmmword ptr [rsp + 64]    # 16-byte Reload
+	movaps	xmm9, xmmword ptr [rsp + 80]    # 16-byte Reload
+	movaps	xmm10, xmmword ptr [rsp + 96]   # 16-byte Reload
+	movaps	xmm11, xmmword ptr [rsp + 112]  # 16-byte Reload
+	movaps	xmm12, xmmword ptr [rsp + 128]  # 16-byte Reload
+	movaps	xmm13, xmmword ptr [rsp + 144]  # 16-byte Reload
+	movaps	xmm14, xmmword ptr [rsp + 160]  # 16-byte Reload
+	movaps	xmm15, xmmword ptr [rsp + 176]  # 16-byte Reload
+	add	rsp, 200
+	pop	rbx
+	pop	rbp
+	pop	rdi
+	pop	rsi
+	pop	r14
+	pop	r15
+	ret
+Lbit_sys_BB9_11:
+	call	_bit_unlock
+	test	r14, r14
+	jne	Lbit_sys_BB9_23
+Lbit_sys_BB9_22:
+	xor	ebp, ebp
+	jmp	Lbit_sys_BB9_29
+                                        # -- End function
+	.def	_bit_sys_seal;
+	.scl	2;
+	.type	32;
+	.endef
+	.globl	_bit_sys_seal                   # -- Begin function _bit_sys_seal
+	.p2align	4
+_bit_sys_seal:                          # @_bit_sys_seal
+# %bb.0:
+	push	rbp
+	push	r15
+	push	r14
+	push	rbx
+	sub	rsp, 40
+	mov	rbx, rsi
+	mov	r14, rdi
+	call	_bit_lock
+	mov	r15, qword ptr [rip + _bit_sys_private_jit_count]
+	test	r15, r15
+	je	Lbit_sys_BB10_1
+# %bb.2:
+	mov	rcx, qword ptr [rip + _bit_sys_private_jits]
+	xor	eax, eax
+	.p2align	4
+Lbit_sys_BB10_3:                               # =>This Inner Loop Header: Depth=1
+	cmp	qword ptr [rcx], r14
+	je	Lbit_sys_BB10_6
+# %bb.4:                                #   in Loop: Header=BB10_3 Depth=1
+	inc	rax
+	add	rcx, 32
+	cmp	r15, rax
+	jne	Lbit_sys_BB10_3
+# %bb.5:
+	mov	rax, r15
+	jmp	Lbit_sys_BB10_6
+Lbit_sys_BB10_1:
+	xor	eax, eax
+Lbit_sys_BB10_6:
+	cmp	rax, r15
+	cmovb	r15, rax
+	jae	Lbit_sys_BB10_13
+# %bb.7:
+	cmp	qword ptr [r14 + 24], -3
+	je	Lbit_sys_BB10_14
+# %bb.8:
+	mov	rax, qword ptr [rip + _bit_sys_private_jits]
+	shl	r15, 5
+	mov	rsi, qword ptr [rax + r15 + 8]
+	mov	rdi, qword ptr [rax + r15 + 16]
+	lea	r9, [rsp + 36]
+	mov	rcx, rsi
+	mov	rdx, rdi
+	mov	r8d, 32
+	call	VirtualProtect
+	test	eax, eax
+	je	Lbit_sys_BB10_11
+# %bb.9:
+	mov	qword ptr [r14 + 24], -3
+	call	GetCurrentProcess
+	mov	rcx, rax
+	mov	rdx, rsi
+	mov	r8, rdi
+	call	FlushInstructionCache
+	mov	ebp, eax
+	xor	eax, eax
+	test	ebp, ebp
+	setne	al
+	mov	rcx, qword ptr [rip + _bit_sys_private_jits]
+	mov	dword ptr [rcx + r15 + 24], eax
+	call	_bit_unlock
+	test	ebp, ebp
+	je	Lbit_sys_BB10_12
+# %bb.10:
+	add	rsp, 40
+	pop	rbx
+	pop	r14
+	pop	r15
+	pop	rbp
+	ret
+Lbit_sys_BB10_13:
+	call	_bit_unlock
+	mov	edi, 1
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.16]
+	mov	rsi, rbx
+	call	_bit_die
+Lbit_sys_BB10_14:
+	call	_bit_unlock
+	mov	edi, 1
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.17]
+	mov	rsi, rbx
+	call	_bit_die
+Lbit_sys_BB10_11:
+	mov	rax, qword ptr [rip + _bit_sys_private_jits]
+	mov	dword ptr [rax + r15 + 24], 0
+	call	_bit_unlock
+Lbit_sys_BB10_12:
+	mov	edi, 2
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.18]
+	mov	rsi, rbx
+	call	_bit_die
+                                        # -- End function
+	.def	_bit_sys_jit_call;
+	.scl	2;
+	.type	32;
+	.endef
+	.globl	_bit_sys_jit_call               # -- Begin function _bit_sys_jit_call
+	.p2align	4
+_bit_sys_jit_call:                      # @_bit_sys_jit_call
+# %bb.0:
+	push	r15
+	push	r14
+	push	rbx
+	sub	rsp, 48
+	mov	rbx, rdx
+	mov	r14, rsi
+	mov	r15, rdi
+	call	_bit_lock
+	mov	rax, qword ptr [rip + _bit_sys_private_jit_count]
+	test	rax, rax
+	je	Lbit_sys_BB11_1
+# %bb.2:
+	mov	rdx, qword ptr [rip + _bit_sys_private_jits]
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB11_3:                               # =>This Inner Loop Header: Depth=1
+	cmp	qword ptr [rdx], r15
+	je	Lbit_sys_BB11_6
+# %bb.4:                                #   in Loop: Header=BB11_3 Depth=1
+	inc	rcx
+	add	rdx, 32
+	cmp	rax, rcx
+	jne	Lbit_sys_BB11_3
+# %bb.5:
+	mov	rcx, rax
+	jmp	Lbit_sys_BB11_6
+Lbit_sys_BB11_1:
+	xor	ecx, ecx
+Lbit_sys_BB11_6:
+	cmp	rcx, rax
+	cmovb	rax, rcx
+	jae	Lbit_sys_BB11_9
+# %bb.7:
+	mov	rcx, qword ptr [rip + _bit_sys_private_jits]
+	shl	rax, 5
+	cmp	dword ptr [rcx + rax + 24], 0
+	je	Lbit_sys_BB11_10
+# %bb.8:
+	mov	rbx, qword ptr [rcx + rax + 8]
+	call	_bit_unlock
+	mov	rcx, qword ptr [r14]
+	mov	rdx, qword ptr [r14 + 8]
+	mov	r8, qword ptr [r14 + 16]
+	mov	r9, qword ptr [r14 + 24]
+	movups	xmm0, xmmword ptr [r14 + 32]
+	movups	xmmword ptr [rsp + 32], xmm0
+	call	rbx
+	add	rsp, 48
+	pop	rbx
+	pop	r14
+	pop	r15
+	ret
+Lbit_sys_BB11_9:
+	call	_bit_unlock
+	mov	edi, 1
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.19]
+	mov	rsi, rbx
+	call	_bit_die
+Lbit_sys_BB11_10:
+	call	_bit_unlock
+	mov	edi, 1
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.20]
+	mov	rsi, rbx
+	call	_bit_die
+                                        # -- End function
+	.def	_bit_bytes_add;
+	.scl	2;
+	.type	32;
+	.endef
+	.globl	_bit_bytes_add                  # -- Begin function _bit_bytes_add
+	.p2align	4
+_bit_bytes_add:                         # @_bit_bytes_add
+# %bb.0:
+	push	rax
+	mov	rax, qword ptr [rdi + 24]
+	add	rax, 3
+	cmp	rax, 1
+	jbe	Lbit_sys_BB12_1
+# %bb.2:
+	pop	rax
+	jmp	_bit_base_bytes_add             # TAILCALL
+Lbit_sys_BB12_1:
+	mov	edi, 1
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.21]
+	xor	esi, esi
+	call	_bit_die
+                                        # -- End function
+	.def	_bit_bytes_put;
+	.scl	2;
+	.type	32;
+	.endef
+	.globl	_bit_bytes_put                  # -- Begin function _bit_bytes_put
+	.p2align	4
+_bit_bytes_put:                         # @_bit_bytes_put
+# %bb.0:
+	push	rbx
+	cmp	qword ptr [rdi + 24], -3
+	je	Lbit_sys_BB13_1
+# %bb.2:
+	pop	rbx
+	jmp	_bit_base_bytes_put             # TAILCALL
+Lbit_sys_BB13_1:
+	mov	edi, 1
+	mov	rbx, rcx
+	call	_bit_set_errcode
+	lea	rdi, [rip + Lbit_sys_str.22]
+	mov	rsi, rbx
+	call	_bit_die
+                                        # -- End function
 	.section	.rdata,"dr"
 Lbit_sys_str:                                 # @.str
 	.asciz	"bytes buffer has already been freed"
@@ -1088,21 +1642,56 @@ Lbit_sys_str.9:                               # @.str.9
 Lbit_sys_str.10:                              # @.str.10
 	.asciz	"unb64 has invalid length, padding or trailing bits"
 
-	.lcomm	_bit_sys_private_entry_capacity,8,8              # @_bit_sys_private_entry_capacity
-	.lcomm	_bit_sys_private_entries,8,8                     # @_bit_sys_private_entries
 Lbit_sys_str.11:                              # @.str.11
-	.asciz	"bytes size exceeds the signed size limit"
+	.asciz	"jit size must be in 1..16777216"
 
 Lbit_sys_str.12:                              # @.str.12
-	.asciz	"cannot allocate bytes header"
+	.asciz	"cannot allocate JIT memory"
 
 Lbit_sys_str.13:                              # @.str.13
-	.asciz	"cannot allocate bytes data"
+	.asciz	"cannot allocate JIT header"
 
 Lbit_sys_str.14:                              # @.str.14
 	.asciz	"cannot allocate bytes tracking table"
 
-	.lcomm	_bit_sys_private_entry_count,8,8                 # @_bit_sys_private_entry_count
+	.lcomm	_bit_sys_private_jit_count,8,8                   # @_bit_sys_private_jit_count
+	.lcomm	_bit_sys_private_jit_capacity,8,8                # @_bit_sys_private_jit_capacity
+Lbit_sys_str.15:                              # @.str.15
+	.asciz	"cannot allocate JIT table"
+
+	.lcomm	_bit_sys_private_jits,8,8                        # @_bit_sys_private_jits
+Lbit_sys_str.16:                              # @.str.16
+	.asciz	"seal expects a live JIT buffer"
+
+Lbit_sys_str.17:                              # @.str.17
+	.asciz	"the JIT buffer is already sealed"
+
+Lbit_sys_str.18:                              # @.str.18
+	.asciz	"cannot seal JIT memory or flush its instruction cache"
+
+Lbit_sys_str.19:                              # @.str.19
+	.asciz	"call expects a live JIT buffer"
+
+Lbit_sys_str.20:                              # @.str.20
+	.asciz	"seal the JIT buffer successfully before calling it"
+
+Lbit_sys_str.21:                              # @.str.21
+	.asciz	"JIT buffers have a fixed size"
+
+Lbit_sys_str.22:                              # @.str.22
+	.asciz	"cannot write to a sealed JIT buffer"
+
+	.lcomm	_bit_sys_private_entry_capacity,8,8              # @_bit_sys_private_entry_capacity
+	.lcomm	_bit_sys_private_entries,8,8                     # @_bit_sys_private_entries
+Lbit_sys_str.23:                              # @.str.23
+	.asciz	"bytes size exceeds the signed size limit"
+
+Lbit_sys_str.24:                              # @.str.24
+	.asciz	"cannot allocate bytes header"
+
+Lbit_sys_str.25:                              # @.str.25
+	.asciz	"cannot allocate bytes data"
+
 	.lcomm	_bit_sys_private_entropy_function,8,8            # @_bit_sys_private_entropy_function
 	.p2align	4, 0x0                          # @_bit_sys_private_entropy.name
 _bit_sys_private_entropy.name:
@@ -1118,15 +1707,19 @@ _bit_sys_private_entropy.name:
 	.short	108                             # 0x6c
 	.short	0                               # 0x0
 
-Lbit_sys_str.15:                              # @.str.15
+Lbit_sys_str.26:                              # @.str.26
 	.asciz	"BCryptGenRandom"
 
-Lbit_sys_str.16:                              # @.str.16
+Lbit_sys_str.27:                              # @.str.27
 	.asciz	"encoded text is too large"
 
-Lbit_sys_str.17:                              # @.str.17
+Lbit_sys_str.28:                              # @.str.28
 	.asciz	"cannot allocate encoded text"
 
+Lbit_sys_str.29:                              # @.str.29
+	.asciz	"cannot release executable memory"
+
+	.lcomm	_bit_sys_private_entry_count,8,8                 # @_bit_sys_private_entry_count
 	.section	.debug$S,"dr"
 	.p2align	2, 0x0
 	.long	4                               # Debug section magic

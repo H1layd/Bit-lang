@@ -204,3 +204,19 @@ Validation finishes before allocating output. Invalid input is recoverable
 use the same lifetime and repeated-free checks as random bytes above. Do not use
 aliases or raw addresses after free. Encoders allocate only their output string;
 decoders allocate only their output buffer/header plus shared tracking metadata.
+
+### JIT buffer lifetime (unreleased)
+
+`mem >> jit(n)` owns a separate page mapping and a normal bytes header. Its length
+is fixed and its contents start at zero. `free` releases both the mapping and
+header, before or after sealing. A small process-wide locked table tracks live
+mappings; their entries are removed on free. The address tombstones described
+above detect immediate repeated free until header reuse.
+
+All aliases and raw addresses expire at free. Calling freed code is undefined.
+Use user locks to coordinate filling, sealing, calls and freeing across threads:
+the internal table lock protects metadata, not concurrent execution/free or writes
+racing with seal. The mapping must remain alive until every call returns. A failed
+seal may leave a read/execute, unusable buffer; free it after handling the error.
+This feature does not promise automatic key/data wiping or safe arbitrary native
+code. Raw pointers and native calls can bypass language-level write checks.

@@ -1,0 +1,45 @@
+fn check(bool ok) { if not ok { do(term >> fail("JIT buffer regression")); } }
+fn rejected(num n) {
+    bool caught=false;
+    recover { bytes b=mem >> jit(n); do(b >> free); }
+    else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));
+}
+fn unsealed(bytes b) {
+    bool caught=false;
+    recover { num result=b >> call(1,2,3,4,5,6); }
+    else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));
+}
+host {
+    do(rejected(0));do(rejected(-1));do(rejected(16777217));do(rejected(9223372036854775807));
+    bytes plain=mem >> take(16);do(unsealed(plain));
+    bool caught=false;
+    recover { do(plain >> seal); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));do(plain >> free);
+    bytes b=mem >> jit(64), alias=b;
+    do(check(b >> sz==64 and b >> get(0,1)==0 and b >> get(63,1)==0));
+    do(unsealed(b));do(b >> set(0,7));do(b >> write(8,42));
+    do(check(alias >> get(0,0)==7 and alias >> read(8)==42));
+    do(caught >> ch(false));
+    recover { do(b >> add(9)); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));do(b >> seal);
+    do(caught >> ch(false));
+    recover { do(alias >> seal); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));do(caught >> ch(false));
+    recover { do(alias >> set(0,8)); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));do(caught >> ch(false));
+    recover { do(alias >> write(8,43)); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));do(caught >> ch(false));
+    recover { do(alias >> write(8,44,"u16","little")); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));do(caught >> ch(false));
+    recover { do(alias >> add(9)); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));do(check(alias >> read(8)==42));do(b >> free);
+    do(caught >> ch(false));
+    recover { do(alias >> free); } else { do(caught >> ch((term >> error_code)==1)); }
+    do(check(caught));
+    for i in 1:100 { bytes value=mem >> jit(4097);do(value >> seal);do(value >> free); }
+    thread worker { bytes value=mem >> jit(16);do(value >> seal);do(value >> free); }
+    do(worker >> wait);
+    print("JIT buffer checks passed");
+}
