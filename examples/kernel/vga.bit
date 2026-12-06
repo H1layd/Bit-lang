@@ -1,0 +1,25 @@
+# Text on the screen. The VGA text buffer sits at 0xb8000: 80 columns by 25 rows, each cell is
+# a character byte followed by a color byte (low four bits the letter, high four the background).
+fn put(num row, num column, num code, num color) {
+    num at = 0xb8000 + (row * 80 + column) * 2;
+    do(mem >> write8(at, code));
+    do(mem >> write8(at + 1, color));
+}
+
+fn write_text(num row, num column, string text, num color) {
+    mas letters = text >> bytes;
+    for k in 0:(letters >> sz) - 1 {
+        do(put(row, column + k, letters >> get(k, 32), color));
+    }
+}
+
+host {
+    for cell in 0:1999 {
+        do(put(cell / 80, cell % 80, 32, 7));
+    }
+    do(write_text(0, 0, "bit kernel", 31));
+    do(write_text(1, 2, "written by a bit program", 10));
+    do(write_text(24, 70, "row 24", 112));
+    print("ready");
+    while true { do(cpu >> halt); }
+}

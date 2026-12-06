@@ -429,7 +429,7 @@ milestones; the first stable bit release does not require a finished OS.
 3. **Boot a kernel in QEMU, x86-64.** Booting, serial output, memory allocation, and a timer.
    The first result is a reproducibly built image that boots and executes kernel code
    written in bit.
-   *Status: done for this milestone's first result. `bitc build file.bit --os bare` writes a freestanding multiboot image, `bitc run --os bare` boots it in QEMU; serial output, heap, timer interrupts and page tables are written in bit (docs/kernel.md), as are cooperative tasks, ring 3 with `int 0x80` and `syscall`, and the physical memory map. Preemptive switching and per-process address spaces work as building blocks (examples/kernel/processes.bit). Not yet: drivers beyond ports, a file system, loading programs from files.*
+   *Status: done for this milestone's first result. `bitc build file.bit --os bare` writes a freestanding multiboot image, `bitc run --os bare` boots it in QEMU; serial output, heap, timer interrupts and page tables are written in bit (docs/kernel.md), as are cooperative tasks, ring 3 with `int 0x80` and `syscall`, and the physical memory map. Preemptive switching and per-process address spaces work as building blocks (examples/kernel/processes.bit). The screen and keyboard are driven from bit. Not yet: a disk driver, a file system, loading programs from files.*
 4. **A minimal standalone OS.** Virtual memory and process isolation, scheduling, system
    calls, basic drivers, a filesystem, and a user shell. Install and run bit programs
    inside BitOS.

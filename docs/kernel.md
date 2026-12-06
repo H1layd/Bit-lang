@@ -180,6 +180,33 @@ code can only use pages with the user flag; `examples/kernel/user.bit` builds su
 and runs a program that calls the kernel twice with `int 0x80`,
 `examples/kernel/syscall.bit` does the same with `syscall` and passes a result back.
 
+### A scheduler with priorities and sleep
+
+There is no scheduler in the language: it is a function that picks the next context.
+`examples/kernel/scheduler.bit` is about forty lines of bit. The timer handler stores `frame`
+under the current task's number, picks the awake task with the highest priority (equal
+priorities take turns) and calls `cpu >> resume` on its context. A task sleeps by writing
+the tick it wants to wake at into a cell and halting; the picker skips it until then. When
+no task is awake the main context runs.
+
+## Devices
+
+Devices are ports and memory, and drivers are ordinary functions.
+
+**Screen.** In text mode the VGA buffer at `0xb8000` holds 80 by 25 cells; a cell is a
+character byte followed by a color byte (letter color in the low four bits, background in
+the high four). `examples/kernel/vga.bit` clears it and writes text with `mem >> write8`.
+
+**Keyboard.** The PS/2 controller raises interrupt 1 for every key event and keeps the scan
+code at port `0x60` (`cpu >> inb(96)`). Scan code set 1: a press is the key's code, a release
+the code plus 128. Unmask the line at the interrupt controller (`do(cpu >> outb(33, 253))`
+once the controller is remapped), register `cpu >> on(33, handler)` and acknowledge with
+`do(cpu >> outb(32, 32))`. `examples/kernel/keyboard.bit` turns press events into characters
+with a table indexed by the scan code and collects a line.
+
+The tests drive both the way a person would: they press keys through the emulator's control
+channel and read the screen buffer back out of guest memory (`tools/test_bare_kernel.py`).
+
 ## Examples
 
 `examples/kernel/hello.bit` (a kernel that computes and prints), `features.bit`
@@ -190,7 +217,9 @@ the interrupt controller, a timer interrupt handled by a bit function) and
 physical memory map), `sse.bit` (`dec` arithmetic in a timer handler), `pages.bit` (a
 physical page allocator), `preempt.bit` (two tasks that never yield, switched by the timer)
 and `processes.bit` (two ring 3 programs in their own address spaces at the same virtual
-address, preempted by the timer, calling the kernel with `syscall`).
+address, preempted by the timer, calling the kernel with `syscall`), `scheduler.bit`
+(priorities and sleep), `vga.bit` (text on the screen) and `keyboard.bit` (a line typed on
+the PS/2 keyboard).
 `python3 tools/test_bare_kernel.py` builds and boots all of them.
 
 ## How it is built

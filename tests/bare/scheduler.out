@@ -1,0 +1,2 @@
+wake order: A B A A B
+the busy low-priority task ran while the others slept: true

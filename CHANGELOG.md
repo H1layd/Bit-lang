@@ -4,6 +4,7 @@
 
 ## Unreleased — system primitives
 
+- Kernel target: examples of a scheduler with priorities and sleep, the VGA text screen and the PS/2 keyboard; the boot tests press keys and read the screen buffer through QEMU's control channel.
 - Kernel target: preemption and processes. A context is a frame address everywhere: `cpu >> stack` makes one, `cpu >> swap` saves and continues them, and the new `cpu >> resume(next)` continues another context when an interrupt handler ends; continuing a ring 3 context points its interrupts and `syscall` at its own kernel stack. Examples: a physical page allocator, preemptive tasks, two ring 3 processes in separate address spaces.
 - Kernel target: interrupt handlers are type-checked at build time; every interrupt saves the SSE state, so handlers may use `dec`; the heap is safe to use from handlers and stops at 64 MiB; `cpu >> on(256, handler)` handles the `syscall` instruction with the same frame; `mem >> regions` returns the physical memory map.
 - Kernel target: `cpu >> stack/swap` (tasks and context switch), `cpu >> user_init/user` (ring 3, GDT/TSS), `int 0x80` system calls, and interrupt handlers receive the saved register frame as a third argument.

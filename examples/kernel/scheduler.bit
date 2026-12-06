@@ -1,0 +1,105 @@
+# A scheduler with priorities and sleep, written in bit on top of cpu >> resume.
+# Three tasks: A (priority 2) wakes at ticks 3, 6, 9; B (priority 1) at 5 and 10; C (priority 0)
+# never sleeps and takes whatever time is left. The timer handler stores the interrupted
+# context and continues the awake task with the highest priority (equal priorities take turns);
+# when nobody is awake, or when A and B are done, the main context runs. A task sleeps by writing the tick it wants to
+# wake at and halting: the scheduler leaves it alone until then.
+# Memory cells: contexts [0..24] (0 = main), wake ticks [40..64], alive flags [80..104].
+num cells = 0;
+num current = 0;
+num ticks = 0;
+num finished = 0;
+num spun = 0;
+mas order = (string);
+
+fn context(num p) { return cells + p * 8; }
+fn wake_of(num p) { return cells + 40 + p * 8; }
+fn alive_of(num p) { return cells + 80 + p * 8; }
+
+fn priority(num p) {
+    if p == 1 { return 2; }
+    if p == 2 { return 1; }
+    return 0;
+}
+
+fn next_task() {
+    if finished == 2 { return 0; }
+    num best = 0;
+    num best_priority = -1;
+    for step in 1:3 {
+        num p = (current + step - 1) % 3 + 1;
+        if mem >> read(alive_of(p)) == 1 and mem >> read(wake_of(p)) <= ticks and priority(p) > best_priority {
+            do(best >> ch(p));
+            do(best_priority >> ch(priority(p)));
+        }
+    }
+    return best;
+}
+
+fn tick(num vector, num error, num frame) {
+    do(cpu >> outb(32, 32));
+    do(ticks >> ch(ticks + 1));
+    do(mem >> write(context(current), frame));
+    do(current >> ch(next_task()));
+    do(cpu >> resume(mem >> read(context(current))));
+}
+
+fn sleep_until(num p, num moment) {
+    do(mem >> write(wake_of(p), moment));
+    while ticks < moment { do(cpu >> halt); }
+}
+
+fn finish(num p) {
+    do(mem >> write(alive_of(p), 0));
+    do(finished >> ch(finished + 1));
+    while ticks >= 0 { do(cpu >> halt); }
+}
+
+fn task_a() {
+    for round in 1:3 {
+        do(sleep_until(1, round * 3));
+        do(order >> add("A"));
+    }
+    do(finish(1));
+}
+
+fn task_b() {
+    for round in 1:2 {
+        do(sleep_until(2, round * 5));
+        do(order >> add("B"));
+    }
+    do(finish(2));
+}
+
+fn task_c() {
+    while spun >= 0 { do(spun >> ch(spun + 1)); }
+}
+
+host {
+    bytes table = mem >> take(128);
+    do(cells >> ch(table >> addr));
+    for p in 0:3 {
+        do(mem >> write(wake_of(p), 0));
+        do(mem >> write(alive_of(p), 1));
+    }
+    do(mem >> write(alive_of(0), 0));
+    bytes stack_a = mem >> take(16384);
+    bytes stack_b = mem >> take(16384);
+    bytes stack_c = mem >> take(16384);
+    do(mem >> write(context(1), cpu >> stack(stack_a >> addr + 16384, task_a)));
+    do(mem >> write(context(2), cpu >> stack(stack_b >> addr + 16384, task_b)));
+    do(mem >> write(context(3), cpu >> stack(stack_c >> addr + 16384, task_c)));
+    do(cpu >> outb(32, 17)); do(cpu >> outb(160, 17));
+    do(cpu >> outb(33, 32)); do(cpu >> outb(161, 40));
+    do(cpu >> outb(33, 4)); do(cpu >> outb(161, 2));
+    do(cpu >> outb(33, 1)); do(cpu >> outb(161, 1));
+    do(cpu >> outb(33, 254)); do(cpu >> outb(161, 255));
+    do(cpu >> outb(67, 54));
+    do(cpu >> outb(64, 156)); do(cpu >> outb(64, 46));
+    do(cpu >> on(32, tick));
+    do(cpu >> irq_on);
+    while finished < 2 { do(cpu >> halt); }
+    do(cpu >> irq_off);
+    print("wake order: {order >> join(" ")}");
+    print("the busy low-priority task ran while the others slept: {spun > 0}");
+}
