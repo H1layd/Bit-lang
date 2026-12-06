@@ -1,0 +1,36 @@
+string native_library="";
+fn check(bool ok) { if not ok { do(term >> fail("native call regression")); } }
+fn rejected(string target,num code) {
+    bool caught=false;
+    recover { num result=os >> call(target); }
+    else { do(caught >> ch((term >> error_code)==code)); }
+    do(check(caught));
+}
+host {
+    bytes text="686900ffff00" >> unhex;
+    for lib in ("libSystem.B.dylib","libc.so.6","msvcrt.dll") {
+        recover {
+            num size=os >> call("{lib}!strlen",text >> addr);
+            if size==2 { do(native_library >> ch(lib)); }
+        } else { }
+    }
+    do(check(native_library!=""));
+    if native_library=="msvcrt.dll" { do(check((os >> call("kernel32.dll!GetCurrentProcessId"))==(term >> pid))); }
+    else { do(check((os >> call("{native_library}!getpid"))==(term >> pid))); }
+    do(check((os >> call("{native_library}!abs",-5))==5));
+    do(rejected("",1));do(rejected("strlen",1));do(rejected("!strlen",1));do(rejected("lib!",1));
+    do(rejected("bit_missing_native_library_20261206!missing",2));
+    do(rejected("{native_library}!bit_missing_symbol_20261206",2));
+    for i in 1:1000 { do(check((os >> call("{native_library}!strlen",text >> addr))==2)); }
+    do(text >> free);
+    thread first {
+        for i in 1:100 { do(check((os >> call("{native_library}!abs",-5))==5)); }
+        do(rejected("{native_library}!bit_missing_thread_symbol",2));
+    }
+    thread second {
+        for i in 1:100 { do(check((os >> call("{native_library}!abs",-7))==7)); }
+        do(rejected("bit_missing_thread_library!missing",2));
+    }
+    do(first >> wait);do(second >> wait);
+    print("native system calls passed");
+}

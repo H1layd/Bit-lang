@@ -1679,3 +1679,40 @@ Initial three-run JIT self-build: median 19.009 s (18.492..19.624); mem >> used
 455606272..560988160 bytes. The earlier codec median was 18.157 s / 556630016
 bytes. Memory samples vary substantially, so this is not evidence of a reduction.
 A complete suite/self-build comparison follows integration.
+
+### Native scalar calls (unreleased)
+
+`num value = os >> call("library!symbol", a, b);` resolves and calls a native
+function in the current process. The target is a string; zero to six arguments
+and the result are `num`. Omitted arguments are zero. The last `!` separates the
+library path and symbol, allowing `!` in paths. Each part is limited to 32767
+bytes. No declaration, new keyword or signature language is introduced.
+
+```bit
+# Linux; on macOS use libSystem.B.dylib, on Windows use msvcrt.dll.
+bytes text = "686900" >> unhex;    # hi followed by NUL
+num length = os >> call("libc.so.6!strlen", text >> addr);
+do(text >> free);
+```
+
+macOS/Linux load with RTLD_NOW | RTLD_LOCAL; Windows decodes UTF-8 paths and uses
+LoadLibraryW. Names/search paths follow the OS loader. Library handles and resolved
+function addresses are cached under a process-wide lock for process lifetime.
+Loader calls run outside that lock; racing loads balance duplicate references.
+No external tool is started. Codes: 1 invalid target, 2 load/symbol failure,
+3 allocation failure. These adapter failures are handled by recover.
+
+This is a raw machine-word interface using the host's native ABI, not a C type
+checker: no floats, structs, variadic calls, callbacks, pointer lifetime tracking,
+or automatic conversion of narrow signed C return values. For example, an int
+returning -1 may appear as 4294967295. Native APIs' error return values must be
+interpreted by the program; they are not automatically Bit errors. Incorrect
+signatures/pointers can corrupt or terminate the process. Keep pointed-to buffers
+alive and supply NUL termination when a native function expects a C string.
+
+Validation: strlen, PID, failures, threaded cache use and a native six-argument
+fixture passed on macOS ARM64/x86-64, Arch and Windows. The fixture uses a Unicode
+library filename containing spaces and `!`, checks signed 64-bit results and
+omitted zero arguments. Initial self-build median: 19.009 → 20.798 s; samples
+18.615..21.354 s and mem >> used 455966720..561168384 bytes. A paired baseline
+comparison is required at final integration because the samples are noisy.

@@ -450,8 +450,7 @@ encountered during development. New language mechanisms and names require author
 ## Not now — honestly
 
 - **Windows ACLs** — a separate permissions model; the `read_only` attribute is available for now.
-- **FFI (calling foreign code)** — against the idea that the whole toolchain is its own. That would be another
-  language.
+- **General FFI bindings** — no C declarations, structs, callbacks or automatic marshalling. The explicitly approved narrow `os >> call` primitive accepts only native integer words; it is not a general binding system.
 - **Unicode locales, BSD / wasm, `const`, tuples** — growth in width and comfort; we come back
   when there is a concrete need or real users. Threads, unsigned numbers, dates and time moved
   into the plan above.

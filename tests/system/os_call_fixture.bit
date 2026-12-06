@@ -1,0 +1,10 @@
+fn check(bool ok) { if not ok { do(term >> fail("native fixture regression")); } }
+host {
+    string target=term >> args >> get(0,"");
+    do(check((os >> call(target,1,2,3,4,5,6))==654321));
+    do(check((os >> call(target,7))==7));
+    do(check((os >> call(target,-1,-2,-3,-4,-5,-6))==-654321));
+    do(check((os >> call(target,os >> call(target,1),2,3,4,5,6))==654321));
+    for i in 1:1000 { do(check((os >> call(target,1,2,3,4,5,6))==654321)); }
+    print("native six-argument fixture passed");
+}

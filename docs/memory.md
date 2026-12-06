@@ -220,3 +220,13 @@ racing with seal. The mapping must remain alive until every call returns. A fail
 seal may leave a read/execute, unusable buffer; free it after handling the error.
 This feature does not promise automatic key/data wiping or safe arbitrary native
 code. Raw pointers and native calls can bypass language-level write checks.
+
+### Native call ownership (unreleased)
+
+`os >> call` neither retains nor frees passed raw pointers. The caller owns their
+storage and any native resources returned by a function. Native allocations are
+not bytes headers and cannot be passed to bytes free. Use the corresponding
+native release function when required by that API. The internal library/symbol
+cache retains one entry per distinct successful name; failed symbol lookups do
+not add entries, and failed load paths release temporary allocations before
+recover. Library handles remain loaded to keep cached function pointers valid.

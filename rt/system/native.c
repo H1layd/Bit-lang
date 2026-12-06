@@ -69,13 +69,17 @@ static Bytes *owned_bytes(U n,I line){
 }
 #ifdef _WIN32
 extern void *LoadLibraryW(const unsigned short *);extern void *GetProcAddress(void *,const char *);
+extern int FreeLibrary(void *);
+extern int MultiByteToWideChar(unsigned,unsigned,const char *,int,unsigned short *,int);
 typedef long (*Entropy)(void *,unsigned char *,unsigned int,unsigned int);
 static Entropy entropy_function;
 static Entropy entropy(void){
     bit_lock();Entropy fn=entropy_function;bit_unlock();if(fn)return fn;
     static const unsigned short name[]={98,99,114,121,112,116,46,100,108,108,0};
     void *lib=LoadLibraryW(name);if(lib)fn=(Entropy)GetProcAddress(lib,"BCryptGenRandom");
-    if(fn){bit_lock();if(!entropy_function)entropy_function=fn;else fn=entropy_function;bit_unlock();}return fn;
+    if(!fn){if(lib)FreeLibrary(lib);return 0;}
+    bit_lock();int keep=!entropy_function;if(keep)entropy_function=fn;else fn=entropy_function;bit_unlock();
+    if(!keep)FreeLibrary(lib);return fn;
 }
 #else
 extern int getentropy(void *,Size);
@@ -253,4 +257,86 @@ void bit_bytes_put(Bytes *,I,I,I) NAME(bit_bytes_put) ABI;
 void ABI bit_bytes_put(Bytes *b,I offset,I value,I line){
     if(b->limit==-3)fail("cannot write to a sealed JIT buffer",1,line);
     bit_base_bytes_put(b,offset,value,line);
+}
+
+/* Libraries and resolved functions have process lifetime. Loader/resolver calls
+ * run outside the Bit lock: constructors and IFUNC resolvers may reenter code.
+ * Racing loads discard only the duplicate reference, keeping the cached one. */
+#ifndef _WIN32
+extern void *dlopen(const char *,int);
+extern void *dlsym(void *,const char *);
+extern int dlclose(void *);
+#endif
+typedef struct Library {struct Library *next;char *name;void *handle;} Library;
+typedef struct Symbol {struct Symbol *next;char *name;NativeFn function;} Symbol;
+static Library *libraries;static Symbol *symbols;
+static int same_name(const char *a,const char *b){while(*a&&*a==*b){a++;b++;}return *a==*b;}
+static void *library_find(const char *name){for(Library *p=libraries;p;p=p->next)if(same_name(p->name,name))return p->handle;return 0;}
+static NativeFn symbol_find(const char *name){for(Symbol *p=symbols;p;p=p->next)if(same_name(p->name,name))return p->function;return 0;}
+static void library_drop(void *handle){
+#ifdef _WIN32
+    FreeLibrary(handle);
+#else
+    dlclose(handle);
+#endif
+}
+static void *library_load(const char *name,Size length,I *error){
+    *error=2;
+#ifdef _WIN32
+    int count=MultiByteToWideChar(65001,8,name,(int)length,0,0);
+    if(!count){*error=1;return 0;}
+    unsigned short *wide=malloc(((Size)count+1)*sizeof(*wide));if(!wide){*error=3;return 0;}
+    if(!MultiByteToWideChar(65001,8,name,(int)length,wide,count)){free(wide);*error=1;return 0;}
+    wide[count]=0;void *handle=LoadLibraryW(wide);free(wide);return handle;
+#else
+    (void)length;
+#ifdef __APPLE__
+    return dlopen(name,6); /* RTLD_NOW | RTLD_LOCAL */
+#else
+    return dlopen(name,2); /* RTLD_NOW | RTLD_LOCAL */
+#endif
+#endif
+}
+static void *library_open(const char *target,Size length,I line){
+    char *name=malloc(length+1);if(!name)fail("cannot allocate native library name",3,line);
+    memcpy(name,target,length);name[length]=0;
+    bit_lock();void *handle=library_find(name);bit_unlock();if(handle){free(name);return handle;}
+    Library *item=malloc(sizeof(*item));
+    if(!item){free(name);fail("cannot allocate native library cache",3,line);}
+    I error;handle=library_load(name,length,&error);
+    if(!handle){
+        free(item);free(name);
+        if(error==1)fail("native library path is not valid UTF-8",1,line);
+        if(error==3)fail("cannot allocate native library path",3,line);
+        fail("cannot load native library",2,line);
+    }
+    item->name=name;item->handle=handle;
+    bit_lock();void *existing=library_find(name);
+    if(!existing){item->next=libraries;libraries=item;}bit_unlock();
+    if(existing){library_drop(handle);free(name);free(item);return existing;}return handle;
+}
+I bit_sys_oscall(const char *,const I *,I) NAME(bit_sys_oscall) ABI;
+I ABI bit_sys_oscall(const char *target,const I *v,I line){
+    Size length=0,split=0;
+    while(target[length]){if(length>=65536)fail("native target is too long",1,line);if(target[length]=='!')split=length;length++;}
+    if(!split||split+1>=length||split>32767||length-split-1>32767)fail("native call expects library!symbol (each part at most 32767 bytes)",1,line);
+    bit_lock();NativeFn function=symbol_find(target);bit_unlock();
+    if(!function){
+        void *handle=library_open(target,split,line);
+        void *address;
+#ifdef _WIN32
+        address=GetProcAddress(handle,target+split+1);
+#else
+        address=dlsym(handle,target+split+1);
+#endif
+        if(!address)fail("cannot find native symbol in library",2,line);
+        function=(NativeFn)address;
+        Symbol *item=malloc(sizeof(*item));char *copy=malloc(length+1);
+        if(!item||!copy){free(item);free(copy);fail("cannot allocate native symbol cache",3,line);}
+        memcpy(copy,target,length+1);item->name=copy;item->function=function;
+        bit_lock();NativeFn existing=symbol_find(target);
+        if(!existing){item->next=symbols;symbols=item;}bit_unlock();
+        if(existing){free(copy);free(item);function=existing;}
+    }
+    return function(v[0],v[1],v[2],v[3],v[4],v[5]);
 }
