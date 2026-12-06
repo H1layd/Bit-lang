@@ -1,0 +1,5 @@
+bit kernel is running
+sum of fib(0..19) = 10945
+works: serial
+works: heap
+works: strings

@@ -1,0 +1,33 @@
+# Interrupt handlers may use dec: the processor's floating-point state of the interrupted code is
+# saved and restored around every handler. The main loop keeps a long dec sum running while the
+# timer handler does its own dec arithmetic.
+num ticks = 0;
+dec heat = 0.0;
+
+fn tick(num vector) {
+    do(heat >> ch(heat * 0.5 + 1.25));
+    do(ticks >> ch(ticks + 1));
+    do(cpu >> outb(32, 32));
+}
+
+host {
+    mas halves = (0.5);
+    for k in 2:200000 { do(halves >> add(0.5)); }
+    do(cpu >> outb(32, 17)); do(cpu >> outb(160, 17));
+    do(cpu >> outb(33, 32)); do(cpu >> outb(161, 40));
+    do(cpu >> outb(33, 4)); do(cpu >> outb(161, 2));
+    do(cpu >> outb(33, 1)); do(cpu >> outb(161, 1));
+    do(cpu >> outb(33, 254)); do(cpu >> outb(161, 255));
+    do(cpu >> outb(67, 54));
+    do(cpu >> outb(64, 156)); do(cpu >> outb(64, 46));
+    do(cpu >> on(32, tick));
+    do(cpu >> irq_on);
+    num wrong = 0;
+    while ticks < 20 {
+        if halves >> sum != 100000.0 { do(wrong >> ch(wrong + 1)); }
+    }
+    do(cpu >> irq_off);
+    print("timer interrupts: {ticks}");
+    print("main loop dec sums wrong: {wrong}");
+    print("handler result near 2.5: {heat > 2.49 and heat < 2.51}");
+}

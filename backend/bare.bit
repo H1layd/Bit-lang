@@ -1,0 +1,112 @@
+# Flat multiboot image for bare-metal x86-64 (bitc build file.bit --os bare).
+# The first bytes are a multiboot header with address fields, so a loader (QEMU -kernel, GRUB)
+# copies the file to its fixed address and jumps to the boot stub: no ELF, no libc, no helpers.
+use "assemble.bit" as asm;
+num BASE = 1048576;
+num HEADER = 32;
+fn bad(string reason) { do(term >> fail("bare image: {reason}")); }
+fn align(num offset, num boundary) { return offset + (boundary - offset % boundary) % boundary; }
+fn reserve(mas out, num size) { while out >> sz < size { do(out >> add(0)); } }
+fn set(mas out, num index, num value) {
+    if index >= 0 and index < out >> sz { do(out >> set(index, value)); }
+    else { do(bad("internal array index")); }
+}
+fn put(mas out, num offset, num value, num size) {
+    if offset < 0 { do(bad("negative output offset")); }
+    do(reserve(out, offset + size));
+    num i = 0;
+    while i < size {
+        do(set(out, offset + i, value >> bit_and(255)));
+        do(value >> ch(value >> shift_right(8))); do(i >> ch(i + 1));
+    }
+}
+fn copy(mas out, num offset, mas data) {
+    do(reserve(out, offset + data >> sz));
+    num i = 0;
+    for c in data { do(set(out, offset + i, c)); do(i >> ch(i + 1)); }
+}
+fn link(string source) {
+    asm.Object o = asm.assemble(source);
+    if not (o >> ids >> has("_bare_boot")) { do(bad("missing boot stub")); }
+    mas offsets = (num); mas addresses = (num); mas placed = (bool);
+    for sec in o >> sections { do(offsets >> add(0)); do(addresses >> add(0)); do(placed >> add(false)); }
+    num cursor = HEADER;
+    num id = 0;
+    for sec in o >> sections {
+        if sec >> name == ".text" {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(cursor >> ch(cursor + sec >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name >> starts(".rodata") {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(cursor >> ch(cursor + sec >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name == ".data" {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(cursor >> ch(cursor + sec >> size));
+        }
+        do(id >> ch(id + 1));
+    }
+    num file_end = cursor;
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name == ".bss" {
+            do(cursor >> ch(align(cursor, sec >> alignment)));
+            do(set(offsets, id, cursor)); do(set(addresses, id, BASE + cursor));
+            do(cursor >> ch(cursor + sec >> size));
+        } else if not (sec >> name == ".text" or sec >> name >> starts(".rodata") or sec >> name == ".data") {
+            if sec >> size > 0 { do(bad("unsupported section {sec >> name}")); }
+        }
+        do(id >> ch(id + 1));
+    }
+    num memory_end = align(cursor, 4096);
+    for f in o >> fixups {
+        asm.Node n = asm.node_at(o, f >> node);
+        asm.Symbol sym = asm.symbol_at(o, f >> symbol);
+        if not (sym >> defined) {
+            do(bad("the program needs {sym >> name}, which the bare target does not provide (files, sockets, processes and threads need an operating system)"));
+        }
+        if f >> kind == 9 or f >> kind == 41 or f >> kind == 42 { do(bad("GOT reference to {sym >> name}")); }
+        num value = addresses >> get(sym >> section, 0) + sym >> value + f >> addend;
+        if f >> kind >= 1000 {
+            asm.Symbol sub = asm.symbol_at(o, f >> kind - 1000);
+            if not (sub >> defined) { do(bad("undefined subtrahend {sub >> name}")); }
+            do(value >> ch(value - (addresses >> get(sub >> section, 0) + sub >> value)));
+        } else if f >> kind != 1 { do(value >> ch(value - (addresses >> get(n >> section, 0) + n >> offset + f >> delta))); }
+        if f >> width == 4 and (value < -2147483648 or value > 4294967295) { do(bad("relocation exceeds 32 bits")); }
+        do(asm.patch(asm.section_at(o, n >> section) >> data, n >> offset + f >> delta, value, f >> width));
+    }
+    mas out = (num);
+    do(reserve(out, file_end));
+    do(id >> ch(0));
+    for sec in o >> sections {
+        if sec >> name != ".bss" and sec >> size > 0 { do(copy(out, offsets >> get(id, 0), sec >> data)); }
+        do(id >> ch(id + 1));
+    }
+    asm.Symbol boot = asm.symbol_at(o, o >> ids >> get("_bare_boot"));
+    num entry = addresses >> get(boot >> section, 0) + boot >> value;
+    if entry != BASE + HEADER { do(bad("the boot stub must be the first code in the image")); }
+    num flags = 65539;
+    do(put(out, 0, 464367618, 4)); do(put(out, 4, flags, 4));
+    do(put(out, 8, (4294967296 - (464367618 + flags) % 4294967296) % 4294967296, 4));
+    do(put(out, 12, BASE, 4)); do(put(out, 16, BASE, 4)); do(put(out, 20, BASE + file_end, 4));
+    do(put(out, 24, BASE + memory_end, 4)); do(put(out, 28, entry, 4));
+    bytes result = mem >> take(out >> sz);
+    num i = 0;
+    for value in out {
+        if i >= 0 and i < result >> sz { do(result >> set(i, value)); }
+        do(i >> ch(i + 1));
+    }
+    return result;
+}

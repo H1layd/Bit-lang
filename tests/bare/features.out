@@ -1,0 +1,6 @@
+idle (priority 0)
+shell (priority 5)
+net (priority 3)
+shell is process 100
+recovered: division by zero
+heap string length 212

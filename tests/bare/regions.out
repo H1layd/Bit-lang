@@ -1,0 +1,4 @@
+free RAM: 62 MiB
+first free page is above the heap: true
+first free page is aligned: true
+written there: 777

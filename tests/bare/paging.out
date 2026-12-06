@@ -1,0 +1,3 @@
+cr3 holds the new tables: true
+written at 0x40000000, read at 0x200000: 424242
+written at 0x200008, read at 0x40000008: 7

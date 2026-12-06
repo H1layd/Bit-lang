@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def cases():
-    result = ['rep stosb', 'rep stosw', 'rep stosd', 'rep stosq', 'ret', 'nop', 'leave', 'cqo', 'syscall', 'ud2', 'cwde', 'cdqe', 'cdq', 'lea r13d, [eax + 1]', 'movsx eax, di', 'movsx rax, byte ptr [eax]', 'mov eax, [r8d + r9d*4 + 8]']
+    result = ['rep stosb', 'rep stosw', 'rep stosd', 'rep stosq', 'ret', 'nop', 'leave', 'cqo', 'syscall', 'ud2', 'cli', 'sti', 'hlt', 'pause', 'int3', 'cld', 'std', 'iretq', 'cpuid', 'rdtsc', 'rdmsr', 'wrmsr', 'in al, dx', 'in ax, dx', 'in eax, dx', 'out dx, al', 'out dx, ax', 'out dx, eax', 'cwde', 'cdqe', 'cdq', 'lea r13d, [eax + 1]', 'movsx eax, di', 'movsx rax, byte ptr [eax]', 'mov eax, [r8d + r9d*4 + 8]']
     groups = [
         ('rax rcx rsp rbp r8 r12 r15'.split(), 64),
         ('eax ecx esp ebp r8d r12d r15d'.split(), 32),
@@ -69,6 +69,11 @@ def cases():
             if width != 8:
                 result += [f'imul {reg}, {reg}', f'imul {reg}, {reg}, -129',
                            f'imul {reg}, {reg}, 127', f'bt {reg}, {reg}', f'bt {reg}, 31']
+                if width in (32, 64):
+                    for op in ['shrd', 'shld']:
+                        for count in ['1', '7', '31']:
+                            result.append(f'{op} {reg}, {registers[0]}, {count}')
+                    result += [f'shrd {"qword" if width == 64 else "dword"} ptr [rax + 8], {reg}, 5']
                 for cc in ['o', 'no', 'b', 'ae', 'e', 'ne', 'be', 'a',
                            's', 'ns', 'p', 'np', 'l', 'ge', 'le', 'g']:
                     result.append(f'cmov{cc} {reg}, {reg}')

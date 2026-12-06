@@ -4,6 +4,10 @@
 
 ## Unreleased — system primitives
 
+- Kernel target: interrupt handlers are type-checked at build time; every interrupt saves the SSE state, so handlers may use `dec`; the heap is safe to use from handlers and stops at 64 MiB; `cpu >> on(256, handler)` handles the `syscall` instruction with the same frame; `mem >> regions` returns the physical memory map.
+- Kernel target: `cpu >> stack/swap` (tasks and context switch), `cpu >> user_init/user` (ring 3, GDT/TSS), `int 0x80` system calls, and interrupt handlers receive the saved register frame as a third argument.
+- Add the bare-metal target: `bitc build file.bit --os bare` writes a freestanding multiboot x86-64 image (no OS, libc or tools); `bitc run --os bare` boots it in QEMU. New `cpu` object (ports, interrupts with bit handlers, CR3, MSR) and `mem >> read/write` for kernels; example kernels and boot tests.
+- Add the x86-64 instructions `cli sti hlt pause int3 cld iretq cpuid rdtsc rdmsr wrmsr`, port `in`/`out`; ARM64 `sbfx extr umaddl smaddl` and immediate `ror`; x86 `shrd shld`.
 - Add native bytes hex/base64 encoding and strict decoding, with Python oracle tests.
 - Complete ARM64 byte/halfword unscaled loads/stores and signed byte loads used by the bridge.
 

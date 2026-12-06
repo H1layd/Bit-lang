@@ -1,0 +1,30 @@
+# Build page tables in memory and switch to them: virtual 1 GiB maps 2 MiB of physical memory.
+# The tables live in a buffer from mem >> take, so the allocator never hands out their pages.
+# Identity-map the first GiB with 2 MiB pages, then map virtual 0x40000000 to physical 0x200000.
+fn aligned(bytes b) {
+    return (b >> addr + 4095) / 4096 * 4096;
+}
+
+fn build_tables(num base) {
+    num pdpt = base + 4096;
+    num pd_low = base + 8192;
+    num pd_high = base + 12288;
+    for i in 0:2047 { do(mem >> write(base + i * 8, 0)); }
+    do(mem >> write(base, pdpt + 3));
+    do(mem >> write(pdpt, pd_low + 3));
+    do(mem >> write(pdpt + 8, pd_high + 3));
+    for i in 0:511 { do(mem >> write(pd_low + i * 8, i * 2097152 + 131)); }
+    do(mem >> write(pd_high, 2097152 + 131));
+}
+
+host {
+    bytes memory = mem >> take(20480);
+    num pml4 = aligned(memory);
+    do(build_tables(pml4));
+    do(cpu >> set_cr3(pml4));
+    print("cr3 holds the new tables: {cpu >> cr3 == pml4}");
+    do(mem >> write(1073741824, 424242));
+    print("written at 0x40000000, read at 0x200000: {mem >> read(2097152)}");
+    do(mem >> write(2097160, 7));
+    print("written at 0x200008, read at 0x40000008: {mem >> read(1073741832)}");
+}

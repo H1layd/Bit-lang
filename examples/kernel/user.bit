@@ -1,0 +1,44 @@
+# Ring 3 and system calls. A small program runs in user mode and asks the kernel for service with
+# int 0x80; the kernel's handler (a bit function) reads the registers saved in the frame.
+# Frame offsets: rbx 88, rdx 96, rcx 104, rax 112, rip 136, rsp 160.
+fn aligned(num address) { return (address + 4095) / 4096 * 4096; }
+
+fn user_tables(num base) {
+    for i in 0:1023 { do(mem >> write(base + i * 8, 0)); }
+    do(mem >> write(base, base + 4096 + 7));
+    do(mem >> write(base + 4096, base + 8192 + 7));
+    for i in 0:511 { do(mem >> write(base + 8192 + i * 8, i * 2097152 + 135)); }
+}
+
+fn syscall(num vector, num error, num frame) {
+    num number = mem >> read(frame + 112);
+    num argument = mem >> read(frame + 88);
+    if number == 1 {
+        print("the user program says {argument}");
+    } else {
+        print("the user program exited");
+        do(term >> exit(0));
+    }
+}
+
+host {
+    bytes tables = mem >> take(16384);
+    num pml4 = aligned(tables >> addr);
+    do(user_tables(pml4));
+    do(cpu >> set_cr3(pml4));
+    bytes kernel_stack = mem >> take(16384);
+    do(cpu >> user_init(kernel_stack >> addr + 16384));
+    do(cpu >> on(128, syscall));
+    # mov eax,1; mov ebx,42; int 0x80; mov eax,2; int 0x80; jmp $
+    bytes program = mem >> take(32);
+    num at = program >> addr;
+    mas code = (184, 1, 0, 0, 0, 187, 42, 0, 0, 0, 205, 128, 184, 2, 0, 0, 0, 205, 128, 235, 254);
+    num i = 0;
+    for byte in code {
+        do(mem >> write8(at + i, byte));
+        do(i >> ch(i + 1));
+    }
+    bytes user_stack = mem >> take(8192);
+    print("entering user mode");
+    do(cpu >> user(at, user_stack >> addr + 8192));
+}

@@ -5,6 +5,7 @@ release.bit
 backend/arm64_assemble.bit
 backend/arm64_encode.bit
 backend/assemble.bit
+backend/bare.bit
 backend/elf.bit
 backend/float_bits.bit
 backend/macho.bit

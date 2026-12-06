@@ -235,6 +235,18 @@ fn encode(string instruction) {
     if op=="tst" { Reg r=reg(arg(values,0)); string zero="wzr"; if r >> width==64 { do(zero >> ch("xzr")); } return logic("ands",(zero,arg(values,0),arg(values,1))); }
     if op=="ldrsb" or op=="ldurb" or op=="sturb" or op=="ldurh" or op=="sturh" or op=="ldr" or op=="str" or op=="ldrb" or op=="strb" or op=="ldrh" or op=="strh" or op=="ldrsw" or op=="ldp" or op=="stp" or op=="ldpsw" or op=="stur" or op=="ldur" { return memory(op,values); }
     if op=="ldar" or op=="stlr" { Reg r=reg(arg(values,0)); string address=arg(values,1); Reg n=reg(slice(address,1,address >> sz-1)); num base=0x889ffc00+sf(r)/2; if op=="ldar" { do(base >> ch(base+4194304)); } return base+n >> id*32+r >> id; }
+    if op=="extr" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); Reg m=reg(arg(values,2)); num lsb=number(arg(values,3)); num base=0x13800000;
+        if values >> sz!=4 or d >> width!=n >> width or d >> width!=m >> width or lsb<0 or lsb>=d >> width { do(bad("invalid extr operands")); }
+        if d >> width==64 { do(base >> ch(0x93c00000)); }
+        return base+m >> id*65536+lsb*1024+n >> id*32+d >> id;
+    }
+    if op=="umaddl" or op=="smaddl" {
+        Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); Reg m=reg(arg(values,2)); Reg r=reg(arg(values,3)); num base=0x9ba00000;
+        if values >> sz!=4 or d >> width!=64 or r >> width!=64 or n >> width!=32 or m >> width!=32 { do(bad("invalid umaddl/smaddl operands")); }
+        if op=="smaddl" { do(base >> ch(0x9b200000)); }
+        return base+m >> id*65536+r >> id*1024+n >> id*32+d >> id;
+    }
     if op=="mul" or op=="msub" or op=="madd" or op=="smulh" or op=="umulh" {
         Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1)); Reg m=reg(arg(values,2)); num a=31; num base=0x1b000000+sf(d);
         if op=="msub" or op=="madd" { do(a >> ch(reg(arg(values,3)) >> id)); if op=="msub" { do(base >> ch(base+32768)); } }
@@ -249,7 +261,7 @@ fn encode(string instruction) {
             num immr=amount; num imms=d >> width-1; do(base >> ch(0x53000000+sf(d))); if d >> width==64 { do(base >> ch(base+4194304)); }
             if op=="lsl" { do(immr >> ch((d >> width-amount)%d >> width)); do(imms >> ch(d >> width-1-amount)); }
             if op=="asr" { do(base >> ch(base-1073741824)); }
-            if op=="ror" { do(bad("immediate ROR is not emitted")); }
+            if op=="ror" { num ext=0x13800000; if d >> width==64 { do(ext >> ch(0x93c00000)); } return ext+n >> id*65536+amount*1024+n >> id*32+d >> id; }
             return base+immr*65536+imms*1024+n >> id*32+d >> id;
         }
         if op=="lsr" { do(base >> ch(base+1024)); } if op=="asr" { do(base >> ch(base+2048)); } if op=="ror" { do(base >> ch(base+3072)); }
@@ -279,10 +291,10 @@ fn encode(string instruction) {
         if values >> sz!=3 or number(arg(values,2))!=0 { do(bad("only zero-shift SSHLL.2D is emitted")); }
         return 0x0f20a400+n >> id*32+d >> id;
     }
-    if op=="bfi" or op=="bfxil" or op=="ubfx" or op=="ubfiz" {
+    if op=="bfi" or op=="bfxil" or op=="ubfx" or op=="ubfiz" or op=="sbfx" {
         Reg d=reg(arg(values,0)); Reg n=reg(arg(values,1));num lsb=number(arg(values,2)), width=number(arg(values,3));
         if values >> sz!=4 or d >> kind!=0 or n >> kind!=0 or d >> width!=n >> width or width<1 or lsb<0 or lsb+width>d >> width { do(bad("invalid bitfield operands")); }
-        num base=0x33000000+sf(d);if op=="ubfx" or op=="ubfiz" { do(base >> ch(base+536870912)); }
+        num base=0x33000000+sf(d);if op=="ubfx" or op=="ubfiz" { do(base >> ch(base+536870912)); } if op=="sbfx" { do(base >> ch(base-536870912)); }
         if d >> width==64 { do(base >> ch(base+4194304)); }
         num immr=lsb, imms=lsb+width-1;
         if op=="bfi" or op=="ubfiz" { do(immr >> ch((d >> width-lsb)%d >> width));do(imms >> ch(width-1)); }

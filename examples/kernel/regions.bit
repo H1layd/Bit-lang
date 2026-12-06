@@ -1,0 +1,21 @@
+# The physical memory map: mem >> regions gives (base, length, type) triples from the boot loader.
+# Type 1 is RAM the kernel may hand out; the image, its stack and the heap are already cut away.
+host {
+    mas r = mem >> regions;
+    num free = 0;
+    num first = 0;
+    num i = 0;
+    while i + 2 < r >> sz {
+        if r >> get(i + 2, 0) == 1 {
+            if free == 0 { do(first >> ch(r >> get(i, 0))); }
+            do(free >> ch(free + r >> get(i + 1, 0)));
+        }
+        do(i >> ch(i + 3));
+    }
+    bytes probe = mem >> take(4096);
+    print("free RAM: {free / 1048576} MiB");
+    print("first free page is above the heap: {first > probe >> addr}");
+    print("first free page is aligned: {first % 4096 == 0}");
+    do(mem >> write(first, 777));
+    print("written there: {mem >> read(first)}");
+}

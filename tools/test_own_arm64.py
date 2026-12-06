@@ -31,6 +31,7 @@ for cmd in ['fmin d0, d0, d1','fmax d0, d0, d1','fmin s3, s4, s5','fmax s3, s4, 
  cmds[cmd]=cmd
 for cmd in ['ldrsb w10, [x19, x9]','ldrsb x0, [x1, #3]','ldrsb w2, [x3, #-1]', 'sturb w12, [x9, #-1]','ldurb w0, [x1, #255]','sturh w2, [x3, #-255]','ldurh w4, [sp, #254]','mov.16b v0, v31','sshll.2d v31, v3, #0','bfi x3, x4, #20, #31',
             'bfxil w3, w5, #3, #20','ubfx x7, x9, #30, #12','ubfiz w4, w6, #7, #11',
+            'ror w3, w4, #7','ror x3, x4, #13','extr x5, x4, x5, #1','extr w1, w2, w3, #9','sbfx x7, x7, #0, #1','sbfx w2, w3, #4, #9','umaddl x6, w7, w20, x6','smaddl x1, w2, w3, x4',
             'smull x4, w5, w6','umull x9, w10, w11','ldpsw x3, x4, [sp, #-256]',
             'ldpsw x3, x4, [sp, #252]!','ldpsw x3, x4, [sp], #4',
             'fcsel s3, s4, s5, le','fcsel d3, d4, d5, gt','fmov d31, #1.0','fmov s7, #-0.125',

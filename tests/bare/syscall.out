@@ -1,0 +1,4 @@
+entering user mode
+call 256: the user program says 42
+call 256: the user program says 43
+the user program exited

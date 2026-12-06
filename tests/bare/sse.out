@@ -1,0 +1,3 @@
+timer interrupts: 20
+main loop dec sums wrong: 0
+handler result near 2.5: true

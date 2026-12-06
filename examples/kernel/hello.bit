@@ -1,0 +1,17 @@
+# The smallest kernel: print over the serial port, do some arithmetic, power off.
+# Build:  bitc build examples/kernel/hello.bit --os bare -o hello.bin
+# Boot:   qemu-system-x86_64 -kernel hello.bin -serial stdio -display none
+# Or in one step:  bitc run examples/kernel/hello.bit --os bare
+fn fib(num n) {
+    if n < 2 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+host {
+    print("bit kernel is running");
+    num total = 0;
+    for i in 0:19 { do(total >> ch(total + fib(i))); }
+    print("sum of fib(0..19) = {total}");
+    mas names = ("serial", "heap", "strings");
+    for n in names { print("works: {n}"); }
+}

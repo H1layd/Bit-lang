@@ -1,0 +1,30 @@
+# Ports, raw memory and interrupts: remap the PIC, program the PIT, handle IRQ 0 with a bit function.
+# cpu and mem >> read/write exist only in kernels (--os bare).
+num ticks = 0;
+
+fn tick(num vector) {
+    do(ticks >> ch(ticks + 1));
+    do(cpu >> outb(32, 32));
+}
+
+host {
+    do(cpu >> outb(1016, 66));
+    do(cpu >> outb(1016, 10));
+    print("port ok: {cpu >> inb(1021)}");
+    do(mem >> write(2097152, 12345));
+    print("memory ok: {mem >> read(2097152)}");
+    # remap the interrupt controller to vectors 32..47, unmask the timer only
+    do(cpu >> outb(32, 17)); do(cpu >> outb(160, 17));
+    do(cpu >> outb(33, 32)); do(cpu >> outb(161, 40));
+    do(cpu >> outb(33, 4)); do(cpu >> outb(161, 2));
+    do(cpu >> outb(33, 1)); do(cpu >> outb(161, 1));
+    do(cpu >> outb(33, 254)); do(cpu >> outb(161, 255));
+    # timer at about 100 Hz
+    do(cpu >> outb(67, 54));
+    do(cpu >> outb(64, 156)); do(cpu >> outb(64, 46));
+    do(cpu >> on(32, tick));
+    do(cpu >> irq_on);
+    while ticks < 5 { do(cpu >> halt); }
+    do(cpu >> irq_off);
+    print("timer interrupts: {ticks}");
+}

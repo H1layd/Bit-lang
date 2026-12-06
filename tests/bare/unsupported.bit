@@ -1,0 +1,5 @@
+host {
+    string text = "needs a file system";
+    file f = "x.txt";
+    do(f >> write(text));
+}

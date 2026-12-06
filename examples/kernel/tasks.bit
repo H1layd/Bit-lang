@@ -1,0 +1,30 @@
+# Two tasks with their own stacks take turns: cpu >> stack builds a task, cpu >> swap switches to it.
+# Saved stack pointers live in cells of one buffer: [0] main, [8] task A, [16] task B.
+num cells = 0;
+
+fn task_a() {
+    for i in 1:2 {
+        print("A step {i}");
+        do(cpu >> swap(cells + 8, mem >> read(cells + 16)));
+    }
+    do(cpu >> swap(cells + 8, mem >> read(cells)));
+}
+
+fn task_b() {
+    for i in 1:2 {
+        print("B step {i}");
+        do(cpu >> swap(cells + 16, mem >> read(cells + 8)));
+    }
+}
+
+host {
+    bytes table = mem >> take(64);
+    bytes stack_a = mem >> take(16384);
+    bytes stack_b = mem >> take(16384);
+    do(cells >> ch(table >> addr));
+    do(mem >> write(cells + 8, cpu >> stack(stack_a >> addr + 16384, task_a)));
+    do(mem >> write(cells + 16, cpu >> stack(stack_b >> addr + 16384, task_b)));
+    print("switching to the tasks");
+    do(cpu >> swap(cells, mem >> read(cells + 8)));
+    print("back in main");
+}

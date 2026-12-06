@@ -1,0 +1,29 @@
+# Language features that need no operating system: records, maps, arrays, recover, strings.
+record Task:
+    string name;
+    num priority;
+
+fn describe(Task t) { return "{t >> name} (priority {t >> priority})"; }
+
+fn divide(num a, num b) { return a / b; }
+
+host {
+    mas queue = (Task);
+    do(queue >> add(Task("idle", 0)));
+    do(queue >> add(Task("shell", 5)));
+    do(queue >> add(Task("net", 3)));
+    for t in queue { print(describe(t)); }
+    map owners = (num);
+    do(owners >> set("shell", 100));
+    do(owners >> set("net", 101));
+    print("shell is process {owners >> get("shell")}");
+    recover {
+        num x = divide(10, 0);
+        print("not reached {x}");
+    } else {
+        print("recovered: {term >> error}");
+    }
+    string line = "kernel" + " " + "heap";
+    for i in 0:200 { do(line >> ch(line + ".")); }
+    print("heap string length {line >> sz}");
+}
