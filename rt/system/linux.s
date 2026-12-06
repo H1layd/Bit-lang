@@ -245,7 +245,7 @@ Lbit_sys_BB1_31:
 	call	_bit_unlock@PLT
 	mov	edi, 2
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.33]
+	lea	rdi, [rip + Lbit_sys_str.35]
 	xor	esi, esi
 	call	_bit_die@PLT
 Lbit_sys_func_end1:
@@ -368,13 +368,13 @@ _bit_sys_private_owned_bytes:                            # @_bit_sys_private_own
 Lbit_sys_BB3_5:
 	mov	edi, 1
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.28]
+	lea	rdi, [rip + Lbit_sys_str.30]
 	mov	rsi, rbx
 	call	_bit_die@PLT
 Lbit_sys_BB3_6:
 	mov	edi, 3
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.29]
+	lea	rdi, [rip + Lbit_sys_str.31]
 	mov	rsi, rbx
 	call	_bit_die@PLT
 Lbit_sys_BB3_7:
@@ -382,7 +382,7 @@ Lbit_sys_BB3_7:
 	call	free@PLT
 	mov	edi, 3
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.30]
+	lea	rdi, [rip + Lbit_sys_str.32]
 	mov	rsi, rbx
 	call	_bit_die@PLT
 Lbit_sys_BB3_8:
@@ -455,13 +455,13 @@ Lbit_sys_BB4_7:
 Lbit_sys_BB4_8:
 	mov	edi, 1
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.31]
+	lea	rdi, [rip + Lbit_sys_str.33]
 	mov	rsi, r14
 	call	_bit_die@PLT
 Lbit_sys_BB4_9:
 	mov	edi, 3
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.32]
+	lea	rdi, [rip + Lbit_sys_str.34]
 	mov	rsi, r14
 	call	_bit_die@PLT
 Lbit_sys_func_end4:
@@ -574,13 +574,13 @@ Lbit_sys_BB5_15:
 Lbit_sys_BB5_16:
 	mov	edi, 1
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.31]
+	lea	rdi, [rip + Lbit_sys_str.33]
 	mov	rsi, r14
 	call	_bit_die@PLT
 Lbit_sys_BB5_17:
 	mov	edi, 3
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.32]
+	lea	rdi, [rip + Lbit_sys_str.34]
 	mov	rsi, r14
 	call	_bit_die@PLT
 Lbit_sys_func_end5:
@@ -1847,7 +1847,7 @@ Lbit_sys_BB14_61:
 Lbit_sys_BB14_62:
 	mov	edi, 3
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.34]
+	lea	rdi, [rip + Lbit_sys_str.36]
 	mov	rsi, qword ptr [rsp]            # 8-byte Reload
 	call	_bit_die@PLT
 Lbit_sys_BB14_65:
@@ -1871,7 +1871,7 @@ Lbit_sys_BB14_63:
 	call	free@PLT
 	mov	edi, 3
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.35]
+	lea	rdi, [rip + Lbit_sys_str.37]
 	mov	rsi, qword ptr [rsp]            # 8-byte Reload
 	call	_bit_die@PLT
 Lbit_sys_BB14_64:
@@ -1881,11 +1881,926 @@ Lbit_sys_BB14_64:
 	call	free@PLT
 	mov	edi, 2
 	call	_bit_set_errcode@PLT
-	lea	rdi, [rip + Lbit_sys_str.38]
+	lea	rdi, [rip + Lbit_sys_str.40]
 	mov	rsi, qword ptr [rsp]            # 8-byte Reload
 	call	_bit_die@PLT
 Lbit_sys_func_end14:
 	.size	_bit_sys_oscall, Lbit_sys_func_end14-_bit_sys_oscall
+                                        # -- End function
+	.globl	_bit_sys_aes256_ctr             # -- Begin function _bit_sys_aes256_ctr
+	.p2align	4
+	.type	_bit_sys_aes256_ctr,@function
+_bit_sys_aes256_ctr:                    # @_bit_sys_aes256_ctr
+# %bb.0:
+	push	rbp
+	push	r15
+	push	r14
+	push	r13
+	push	r12
+	push	rbx
+	sub	rsp, 440
+	mov	qword ptr [rsp + 8], rdi        # 8-byte Spill
+	cmp	qword ptr [rsi + 8], 32
+	jne	Lbit_sys_BB15_91
+# %bb.1:
+	mov	r14, rdx
+	cmp	qword ptr [rdx + 8], 16
+	jne	Lbit_sys_BB15_92
+# %bb.2:
+	mov	r15, rsi
+	mov	rbx, qword ptr [rsp + 8]        # 8-byte Reload
+	mov	rdi, qword ptr [rbx + 8]
+	mov	rsi, rcx
+	call	_bit_sys_private_owned_bytes
+	mov	r13, rax
+	cmp	qword ptr [rbx + 8], 0
+	je	Lbit_sys_BB15_90
+# %bb.3:
+	mov	rax, qword ptr [r15]
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB15_4:                               # =>This Inner Loop Header: Depth=1
+	movzx	edx, byte ptr [rax + rcx]
+	mov	byte ptr [rsp + rcx + 192], dl
+	inc	rcx
+	cmp	rcx, 32
+	jne	Lbit_sys_BB15_4
+# %bb.5:
+	mov	esi, 1
+	mov	ecx, 8
+	lea	rdx, [rsp + 224]
+	.p2align	4
+Lbit_sys_BB15_6:                               # =>This Loop Header: Depth=1
+                                        #     Child Loop BB15_9 Depth 2
+                                        #       Child Loop BB15_10 Depth 3
+                                        #         Child Loop BB15_11 Depth 4
+                                        #         Child Loop BB15_13 Depth 4
+                                        #     Child Loop BB15_17 Depth 2
+                                        #       Child Loop BB15_18 Depth 3
+                                        #       Child Loop BB15_20 Depth 3
+                                        #     Child Loop BB15_23 Depth 2
+                                        #       Child Loop BB15_24 Depth 3
+                                        #       Child Loop BB15_26 Depth 3
+                                        #     Child Loop BB15_29 Depth 2
+                                        #       Child Loop BB15_30 Depth 3
+                                        #       Child Loop BB15_32 Depth 3
+                                        #     Child Loop BB15_35 Depth 2
+                                        #       Child Loop BB15_36 Depth 3
+                                        #       Child Loop BB15_38 Depth 3
+                                        #     Child Loop BB15_42 Depth 2
+                                        #     Child Loop BB15_44 Depth 2
+	movzx	edi, byte ptr [rsp + 4*rcx + 188]
+	mov	dword ptr [rsp + 16], edi
+	movzx	r10d, byte ptr [rsp + 4*rcx + 189]
+	mov	dword ptr [rsp + 20], r10d
+	movzx	r9d, byte ptr [rsp + 4*rcx + 190]
+	mov	dword ptr [rsp + 24], r9d
+	movzx	r8d, byte ptr [rsp + 4*rcx + 191]
+	mov	dword ptr [rsp + 28], r8d
+	mov	r11d, ecx
+	and	r11d, 7
+	je	Lbit_sys_BB15_16
+# %bb.7:                                #   in Loop: Header=BB15_6 Depth=1
+	cmp	r11d, 4
+	jne	Lbit_sys_BB15_41
+# %bb.8:                                #   in Loop: Header=BB15_6 Depth=1
+	xor	edi, edi
+	.p2align	4
+Lbit_sys_BB15_9:                               #   Parent Loop BB15_6 Depth=1
+                                        # =>  This Loop Header: Depth=2
+                                        #       Child Loop BB15_10 Depth 3
+                                        #         Child Loop BB15_11 Depth 4
+                                        #         Child Loop BB15_13 Depth 4
+	mov	r9d, dword ptr [rsp + 4*rdi + 16]
+	mov	r10d, 1
+	xor	r8d, r8d
+	.p2align	4
+Lbit_sys_BB15_10:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_9 Depth=2
+                                        # =>    This Loop Header: Depth=3
+                                        #         Child Loop BB15_11 Depth 4
+                                        #         Child Loop BB15_13 Depth 4
+	mov	eax, r9d
+	mov	r11d, 8
+	xor	r9d, r9d
+	mov	ebx, eax
+	.p2align	4
+Lbit_sys_BB15_11:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_9 Depth=2
+                                        #       Parent Loop BB15_10 Depth=3
+                                        # =>      This Inner Loop Header: Depth=4
+	test	al, 1
+	mov	ebp, 0
+	cmovne	ebp, ebx
+	xor	r9d, ebp
+	lea	ebp, [rbx + rbx]
+	shr	ebx, 7
+	lea	ebx, [rbx + 8*rbx]
+	lea	ebx, [rbx + 2*rbx]
+	xor	ebx, ebp
+	movzx	ebx, bl
+	shr	eax
+	dec	r11d
+	jne	Lbit_sys_BB15_11
+# %bb.12:                               #   in Loop: Header=BB15_10 Depth=3
+	xor	r11d, r11d
+	mov	eax, 8
+	mov	ebx, r9d
+	.p2align	4
+Lbit_sys_BB15_13:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_9 Depth=2
+                                        #       Parent Loop BB15_10 Depth=3
+                                        # =>      This Inner Loop Header: Depth=4
+	test	bl, 1
+	mov	ebp, 0
+	cmovne	ebp, r10d
+	xor	r11d, ebp
+	lea	ebp, [r10 + r10]
+	shr	r10d, 7
+	lea	r10d, [r10 + 8*r10]
+	lea	r10d, [r10 + 2*r10]
+	xor	r10d, ebp
+	movzx	r10d, r10b
+	shr	ebx
+	dec	eax
+	jne	Lbit_sys_BB15_13
+# %bb.14:                               #   in Loop: Header=BB15_10 Depth=3
+	inc	r8d
+	mov	r10d, r11d
+	cmp	r8d, 7
+	jne	Lbit_sys_BB15_10
+# %bb.15:                               #   in Loop: Header=BB15_9 Depth=2
+	lea	eax, [r11 + r11]
+	mov	r8d, r11d
+	shr	r8d, 7
+	or	r8d, eax
+	lea	eax, [4*r11]
+	mov	r9d, r11d
+	shr	r9d, 6
+	or	r9d, eax
+	xor	r9d, r8d
+	lea	eax, [8*r11]
+	mov	r8d, r11d
+	shr	r8d, 5
+	or	r8d, eax
+	mov	eax, r11d
+	shl	eax, 4
+	mov	r10d, r11d
+	shr	r10d, 4
+	or	r10d, eax
+	xor	r10d, r8d
+	xor	r10d, r9d
+	xor	r10d, r11d
+	movzx	eax, r10b
+	xor	eax, 99
+	mov	dword ptr [rsp + 4*rdi + 16], eax
+	inc	rdi
+	cmp	rdi, 4
+	jne	Lbit_sys_BB15_9
+	jmp	Lbit_sys_BB15_41
+	.p2align	4
+Lbit_sys_BB15_16:                              #   in Loop: Header=BB15_6 Depth=1
+	mov	r15d, 1
+	.p2align	4
+Lbit_sys_BB15_17:                              #   Parent Loop BB15_6 Depth=1
+                                        # =>  This Loop Header: Depth=2
+                                        #       Child Loop BB15_18 Depth 3
+                                        #       Child Loop BB15_20 Depth 3
+	mov	eax, r10d
+	xor	r10d, r10d
+	mov	ebx, 8
+	mov	r12d, eax
+	.p2align	4
+Lbit_sys_BB15_18:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_17 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	al, 1
+	mov	ebp, 0
+	cmovne	ebp, r12d
+	xor	r10d, ebp
+	lea	ebp, [r12 + r12]
+	shr	r12d, 7
+	lea	r12d, [r12 + 8*r12]
+	lea	r12d, [r12 + 2*r12]
+	xor	r12d, ebp
+	movzx	r12d, r12b
+	shr	eax
+	dec	ebx
+	jne	Lbit_sys_BB15_18
+# %bb.19:                               #   in Loop: Header=BB15_17 Depth=2
+	xor	r12d, r12d
+	mov	eax, 8
+	mov	ebx, r10d
+	.p2align	4
+Lbit_sys_BB15_20:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_17 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	bl, 1
+	mov	ebp, 0
+	cmovne	ebp, r15d
+	xor	r12d, ebp
+	lea	ebp, [r15 + r15]
+	shr	r15d, 7
+	lea	r15d, [r15 + 8*r15]
+	lea	r15d, [r15 + 2*r15]
+	xor	r15d, ebp
+	movzx	r15d, r15b
+	shr	ebx
+	dec	eax
+	jne	Lbit_sys_BB15_20
+# %bb.21:                               #   in Loop: Header=BB15_17 Depth=2
+	inc	r11d
+	mov	r15d, r12d
+	cmp	r11d, 7
+	jne	Lbit_sys_BB15_17
+# %bb.22:                               #   in Loop: Header=BB15_6 Depth=1
+	lea	eax, [r12 + r12]
+	mov	r10d, r12d
+	shr	r10d, 7
+	or	r10d, eax
+	lea	eax, [4*r12]
+	mov	r11d, r12d
+	shr	r11d, 6
+	or	r11d, eax
+	xor	r11d, r10d
+	lea	eax, [8*r12]
+	mov	r10d, r12d
+	shr	r10d, 5
+	or	r10d, eax
+	mov	eax, r12d
+	shl	eax, 4
+	mov	ebx, r12d
+	shr	ebx, 4
+	or	ebx, eax
+	xor	ebx, r10d
+	xor	ebx, r11d
+	xor	ebx, r12d
+	movzx	eax, bl
+	xor	eax, esi
+	xor	eax, 99
+	mov	dword ptr [rsp + 16], eax
+	mov	r11d, 1
+	xor	r10d, r10d
+	.p2align	4
+Lbit_sys_BB15_23:                              #   Parent Loop BB15_6 Depth=1
+                                        # =>  This Loop Header: Depth=2
+                                        #       Child Loop BB15_24 Depth 3
+                                        #       Child Loop BB15_26 Depth 3
+	mov	eax, r9d
+	mov	ebx, 8
+	xor	r9d, r9d
+	mov	r15d, eax
+	.p2align	4
+Lbit_sys_BB15_24:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_23 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	al, 1
+	mov	ebp, 0
+	cmovne	ebp, r15d
+	xor	r9d, ebp
+	lea	ebp, [r15 + r15]
+	shr	r15d, 7
+	lea	r15d, [r15 + 8*r15]
+	lea	r15d, [r15 + 2*r15]
+	xor	r15d, ebp
+	movzx	r15d, r15b
+	shr	eax
+	dec	ebx
+	jne	Lbit_sys_BB15_24
+# %bb.25:                               #   in Loop: Header=BB15_23 Depth=2
+	xor	r15d, r15d
+	mov	eax, 8
+	mov	ebx, r9d
+	.p2align	4
+Lbit_sys_BB15_26:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_23 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	bl, 1
+	mov	ebp, 0
+	cmovne	ebp, r11d
+	xor	r15d, ebp
+	lea	ebp, [r11 + r11]
+	shr	r11d, 7
+	lea	r11d, [r11 + 8*r11]
+	lea	r11d, [r11 + 2*r11]
+	xor	r11d, ebp
+	movzx	r11d, r11b
+	shr	ebx
+	dec	eax
+	jne	Lbit_sys_BB15_26
+# %bb.27:                               #   in Loop: Header=BB15_23 Depth=2
+	inc	r10d
+	mov	r11d, r15d
+	cmp	r10d, 7
+	jne	Lbit_sys_BB15_23
+# %bb.28:                               #   in Loop: Header=BB15_6 Depth=1
+	lea	eax, [r15 + r15]
+	mov	r9d, r15d
+	shr	r9d, 7
+	or	r9d, eax
+	lea	eax, [4*r15]
+	mov	r10d, r15d
+	shr	r10d, 6
+	or	r10d, eax
+	xor	r10d, r9d
+	lea	eax, [8*r15]
+	mov	r9d, r15d
+	shr	r9d, 5
+	or	r9d, eax
+	mov	eax, r15d
+	shl	eax, 4
+	mov	r11d, r15d
+	shr	r11d, 4
+	or	r11d, eax
+	xor	r11d, r9d
+	xor	r11d, r10d
+	xor	r11d, r15d
+	movzx	eax, r11b
+	xor	eax, 99
+	mov	dword ptr [rsp + 20], eax
+	mov	r10d, 1
+	xor	r9d, r9d
+	.p2align	4
+Lbit_sys_BB15_29:                              #   Parent Loop BB15_6 Depth=1
+                                        # =>  This Loop Header: Depth=2
+                                        #       Child Loop BB15_30 Depth 3
+                                        #       Child Loop BB15_32 Depth 3
+	mov	eax, r8d
+	mov	r11d, 8
+	xor	r8d, r8d
+	mov	ebx, eax
+	.p2align	4
+Lbit_sys_BB15_30:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_29 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	al, 1
+	mov	ebp, 0
+	cmovne	ebp, ebx
+	xor	r8d, ebp
+	lea	ebp, [rbx + rbx]
+	shr	ebx, 7
+	lea	ebx, [rbx + 8*rbx]
+	lea	ebx, [rbx + 2*rbx]
+	xor	ebx, ebp
+	movzx	ebx, bl
+	shr	eax
+	dec	r11d
+	jne	Lbit_sys_BB15_30
+# %bb.31:                               #   in Loop: Header=BB15_29 Depth=2
+	xor	r11d, r11d
+	mov	eax, 8
+	mov	ebx, r8d
+	.p2align	4
+Lbit_sys_BB15_32:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_29 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	bl, 1
+	mov	ebp, 0
+	cmovne	ebp, r10d
+	xor	r11d, ebp
+	lea	ebp, [r10 + r10]
+	shr	r10d, 7
+	lea	r10d, [r10 + 8*r10]
+	lea	r10d, [r10 + 2*r10]
+	xor	r10d, ebp
+	movzx	r10d, r10b
+	shr	ebx
+	dec	eax
+	jne	Lbit_sys_BB15_32
+# %bb.33:                               #   in Loop: Header=BB15_29 Depth=2
+	inc	r9d
+	mov	r10d, r11d
+	cmp	r9d, 7
+	jne	Lbit_sys_BB15_29
+# %bb.34:                               #   in Loop: Header=BB15_6 Depth=1
+	lea	eax, [r11 + r11]
+	mov	r8d, r11d
+	shr	r8d, 7
+	or	r8d, eax
+	lea	eax, [4*r11]
+	mov	r9d, r11d
+	shr	r9d, 6
+	or	r9d, eax
+	xor	r9d, r8d
+	lea	eax, [8*r11]
+	mov	r8d, r11d
+	shr	r8d, 5
+	or	r8d, eax
+	mov	eax, r11d
+	shl	eax, 4
+	mov	r10d, r11d
+	shr	r10d, 4
+	or	r10d, eax
+	xor	r10d, r8d
+	xor	r10d, r9d
+	xor	r10d, r11d
+	movzx	eax, r10b
+	xor	eax, 99
+	mov	dword ptr [rsp + 24], eax
+	mov	r9d, 1
+	xor	r8d, r8d
+	.p2align	4
+Lbit_sys_BB15_35:                              #   Parent Loop BB15_6 Depth=1
+                                        # =>  This Loop Header: Depth=2
+                                        #       Child Loop BB15_36 Depth 3
+                                        #       Child Loop BB15_38 Depth 3
+	mov	eax, edi
+	mov	r10d, 8
+	xor	edi, edi
+	mov	r11d, eax
+	.p2align	4
+Lbit_sys_BB15_36:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_35 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	al, 1
+	mov	ebx, 0
+	cmovne	ebx, r11d
+	xor	edi, ebx
+	lea	ebx, [r11 + r11]
+	shr	r11d, 7
+	lea	r11d, [r11 + 8*r11]
+	lea	r11d, [r11 + 2*r11]
+	xor	r11d, ebx
+	movzx	r11d, r11b
+	shr	eax
+	dec	r10d
+	jne	Lbit_sys_BB15_36
+# %bb.37:                               #   in Loop: Header=BB15_35 Depth=2
+	xor	r10d, r10d
+	mov	eax, 8
+	mov	r11d, edi
+	.p2align	4
+Lbit_sys_BB15_38:                              #   Parent Loop BB15_6 Depth=1
+                                        #     Parent Loop BB15_35 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	test	r11b, 1
+	mov	ebx, 0
+	cmovne	ebx, r9d
+	xor	r10d, ebx
+	lea	ebx, [r9 + r9]
+	shr	r9d, 7
+	lea	r9d, [r9 + 8*r9]
+	lea	r9d, [r9 + 2*r9]
+	xor	r9d, ebx
+	movzx	r9d, r9b
+	shr	r11d
+	dec	eax
+	jne	Lbit_sys_BB15_38
+# %bb.39:                               #   in Loop: Header=BB15_35 Depth=2
+	inc	r8d
+	mov	r9d, r10d
+	cmp	r8d, 7
+	jne	Lbit_sys_BB15_35
+# %bb.40:                               #   in Loop: Header=BB15_6 Depth=1
+	lea	eax, [r10 + r10]
+	mov	edi, r10d
+	shr	edi, 7
+	or	edi, eax
+	lea	eax, [4*r10]
+	mov	r8d, r10d
+	shr	r8d, 6
+	or	r8d, eax
+	xor	r8d, edi
+	lea	eax, [8*r10]
+	mov	edi, r10d
+	shr	edi, 5
+	or	edi, eax
+	mov	eax, r10d
+	shl	eax, 4
+	mov	r9d, r10d
+	shr	r9d, 4
+	or	r9d, eax
+	xor	r9d, edi
+	xor	r9d, r8d
+	xor	r9d, r10d
+	movzx	eax, r9b
+	xor	eax, 99
+	mov	dword ptr [rsp + 28], eax
+	lea	eax, [rsi + rsi]
+	shr	esi, 7
+	lea	esi, [rsi + 8*rsi]
+	lea	esi, [rsi + 2*rsi]
+	xor	esi, eax
+	movzx	esi, sil
+Lbit_sys_BB15_41:                              #   in Loop: Header=BB15_6 Depth=1
+	xor	eax, eax
+	.p2align	4
+Lbit_sys_BB15_42:                              #   Parent Loop BB15_6 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	movzx	edi, byte ptr [rdx + rax - 32]
+	xor	dil, byte ptr [rsp + 4*rax + 16]
+	mov	byte ptr [rdx + rax], dil
+	inc	rax
+	cmp	rax, 4
+	jne	Lbit_sys_BB15_42
+# %bb.43:                               #   in Loop: Header=BB15_6 Depth=1
+	xor	eax, eax
+	.p2align	4
+Lbit_sys_BB15_44:                              #   Parent Loop BB15_6 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	mov	byte ptr [rsp + rax + 16], 0
+	inc	rax
+	cmp	rax, 16
+	jne	Lbit_sys_BB15_44
+# %bb.45:                               #   in Loop: Header=BB15_6 Depth=1
+	inc	rcx
+	add	rdx, 4
+	cmp	rcx, 60
+	jne	Lbit_sys_BB15_6
+# %bb.46:
+	mov	rax, qword ptr [r14]
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB15_47:                              # =>This Inner Loop Header: Depth=1
+	movzx	edx, byte ptr [rax + rcx]
+	mov	byte ptr [rsp + rcx + 80], dl
+	inc	rcx
+	cmp	rcx, 16
+	jne	Lbit_sys_BB15_47
+# %bb.48:
+	mov	rax, qword ptr [rsp + 8]        # 8-byte Reload
+	mov	r9, qword ptr [rax + 8]
+	test	r9, r9
+	je	Lbit_sys_BB15_84
+# %bb.49:
+	xor	eax, eax
+	lea	rsi, [rsp + 16]
+	xor	r8d, r8d
+	mov	qword ptr [rsp + 104], r13      # 8-byte Spill
+	jmp	Lbit_sys_BB15_50
+	.p2align	4
+Lbit_sys_BB15_83:                              #   in Loop: Header=BB15_50 Depth=1
+	add	r8, 16
+	mov	r9, qword ptr [r10 + 8]
+	add	rax, -16
+	cmp	r8, r9
+	jae	Lbit_sys_BB15_84
+Lbit_sys_BB15_50:                              # =>This Loop Header: Depth=1
+                                        #     Child Loop BB15_51 Depth 2
+                                        #     Child Loop BB15_53 Depth 2
+                                        #       Child Loop BB15_54 Depth 3
+                                        #         Child Loop BB15_55 Depth 4
+                                        #           Child Loop BB15_56 Depth 5
+                                        #           Child Loop BB15_58 Depth 5
+                                        #       Child Loop BB15_62 Depth 3
+                                        #         Child Loop BB15_63 Depth 4
+                                        #       Child Loop BB15_67 Depth 3
+                                        #       Child Loop BB15_69 Depth 3
+                                        #     Child Loop BB15_72 Depth 2
+                                        #     Child Loop BB15_74 Depth 2
+                                        #     Child Loop BB15_76 Depth 2
+                                        #     Child Loop BB15_79 Depth 2
+                                        #     Child Loop BB15_81 Depth 2
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB15_51:                              #   Parent Loop BB15_50 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	movzx	edx, byte ptr [rsp + rcx + 192]
+	xor	dl, byte ptr [rsp + rcx + 80]
+	movzx	edx, dl
+	mov	dword ptr [rsp + 4*rcx + 16], edx
+	inc	rcx
+	cmp	rcx, 16
+	jne	Lbit_sys_BB15_51
+# %bb.52:                               #   in Loop: Header=BB15_50 Depth=1
+	mov	r10d, 1
+	lea	r11, [rsp + 208]
+	.p2align	4
+Lbit_sys_BB15_53:                              #   Parent Loop BB15_50 Depth=1
+                                        # =>  This Loop Header: Depth=2
+                                        #       Child Loop BB15_54 Depth 3
+                                        #         Child Loop BB15_55 Depth 4
+                                        #           Child Loop BB15_56 Depth 5
+                                        #           Child Loop BB15_58 Depth 5
+                                        #       Child Loop BB15_62 Depth 3
+                                        #         Child Loop BB15_63 Depth 4
+                                        #       Child Loop BB15_67 Depth 3
+                                        #       Child Loop BB15_69 Depth 3
+	xor	r14d, r14d
+	.p2align	4
+Lbit_sys_BB15_54:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        # =>    This Loop Header: Depth=3
+                                        #         Child Loop BB15_55 Depth 4
+                                        #           Child Loop BB15_56 Depth 5
+                                        #           Child Loop BB15_58 Depth 5
+	mov	r15d, dword ptr [rsp + 4*r14 + 16]
+	mov	r12d, 1
+	xor	ebp, ebp
+	.p2align	4
+Lbit_sys_BB15_55:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        #       Parent Loop BB15_54 Depth=3
+                                        # =>      This Loop Header: Depth=4
+                                        #           Child Loop BB15_56 Depth 5
+                                        #           Child Loop BB15_58 Depth 5
+	mov	ecx, r15d
+	mov	edx, 8
+	xor	r15d, r15d
+	mov	edi, ecx
+	.p2align	4
+Lbit_sys_BB15_56:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        #       Parent Loop BB15_54 Depth=3
+                                        #         Parent Loop BB15_55 Depth=4
+                                        # =>        This Inner Loop Header: Depth=5
+	test	cl, 1
+	mov	ebx, 0
+	cmovne	ebx, edi
+	xor	r15d, ebx
+	lea	ebx, [rdi + rdi]
+	shr	edi, 7
+	lea	edi, [rdi + 8*rdi]
+	lea	edi, [rdi + 2*rdi]
+	xor	edi, ebx
+	movzx	edi, dil
+	shr	ecx
+	dec	edx
+	jne	Lbit_sys_BB15_56
+# %bb.57:                               #   in Loop: Header=BB15_55 Depth=4
+	xor	r13d, r13d
+	mov	ecx, 8
+	mov	edx, r15d
+	.p2align	4
+Lbit_sys_BB15_58:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        #       Parent Loop BB15_54 Depth=3
+                                        #         Parent Loop BB15_55 Depth=4
+                                        # =>        This Inner Loop Header: Depth=5
+	test	dl, 1
+	mov	edi, 0
+	cmovne	edi, r12d
+	xor	r13d, edi
+	lea	edi, [r12 + r12]
+	shr	r12d, 7
+	lea	ebx, [r12 + 8*r12]
+	lea	ebx, [rbx + 2*rbx]
+	xor	ebx, edi
+	movzx	r12d, bl
+	shr	edx
+	dec	ecx
+	jne	Lbit_sys_BB15_58
+# %bb.59:                               #   in Loop: Header=BB15_55 Depth=4
+	inc	ebp
+	mov	r12d, r13d
+	cmp	ebp, 7
+	jne	Lbit_sys_BB15_55
+# %bb.60:                               #   in Loop: Header=BB15_54 Depth=3
+	lea	ecx, [2*r13]
+	mov	edx, r13d
+	shr	edx, 7
+	or	edx, ecx
+	lea	ecx, [4*r13]
+	mov	edi, r13d
+	shr	edi, 6
+	or	edi, ecx
+	xor	edi, edx
+	lea	ecx, [8*r13]
+	mov	edx, r13d
+	shr	edx, 5
+	or	edx, ecx
+	mov	ecx, r13d
+	shl	ecx, 4
+	mov	ebx, r13d
+	shr	ebx, 4
+	or	ebx, ecx
+	xor	ebx, edx
+	xor	ebx, edi
+	xor	ebx, r13d
+	movzx	ecx, bl
+	xor	ecx, 99
+	mov	dword ptr [rsp + 4*r14 + 128], ecx
+	inc	r14
+	cmp	r14, 16
+	jne	Lbit_sys_BB15_54
+# %bb.61:                               #   in Loop: Header=BB15_53 Depth=2
+	xor	ecx, ecx
+	mov	rdx, rsi
+	xor	edi, edi
+	.p2align	4
+Lbit_sys_BB15_62:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        # =>    This Loop Header: Depth=3
+                                        #         Child Loop BB15_63 Depth 4
+	mov	rbx, rcx
+	xor	r14d, r14d
+	.p2align	4
+Lbit_sys_BB15_63:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        #       Parent Loop BB15_62 Depth=3
+                                        # =>      This Inner Loop Header: Depth=4
+	mov	r15d, ebx
+	and	r15d, 12
+	or	r15, r14
+	mov	ebp, dword ptr [rsp + 4*r15 + 128]
+	mov	dword ptr [rdx + 4*r14], ebp
+	inc	r14
+	add	rbx, 4
+	cmp	r14, 4
+	jne	Lbit_sys_BB15_63
+# %bb.64:                               #   in Loop: Header=BB15_62 Depth=3
+	inc	rdi
+	add	rdx, 16
+	add	rcx, 4
+	cmp	rdi, 4
+	jne	Lbit_sys_BB15_62
+# %bb.65:                               #   in Loop: Header=BB15_53 Depth=2
+	cmp	r10, 14
+	je	Lbit_sys_BB15_68
+# %bb.66:                               #   in Loop: Header=BB15_53 Depth=2
+	xor	r14d, r14d
+	.p2align	4
+Lbit_sys_BB15_67:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	mov	edi, dword ptr [rsp + r14 + 16]
+	mov	r15d, dword ptr [rsp + r14 + 20]
+	mov	r13d, dword ptr [rsp + r14 + 24]
+	mov	r12d, dword ptr [rsp + r14 + 28]
+	lea	ebp, [rdi + rdi]
+	lea	edx, [r15 + r15]
+	mov	ecx, r15d
+	shr	ecx, 7
+	lea	ecx, [rcx + 8*rcx]
+	lea	ecx, [rcx + 2*rcx]
+	xor	ecx, edx
+	mov	ebx, r15d
+	mov	edx, r12d
+	xor	edx, r13d
+	xor	edx, edi
+	xor	r15d, edi
+                                        # kill: def $edi killed $edi killed $rdi def $rdi
+	shr	edi, 7
+	lea	edi, [rdi + 8*rdi]
+	lea	edi, [rdi + 2*rdi]
+	xor	ebp, r13d
+	xor	ebp, edi
+	xor	ebx, r12d
+	xor	ebx, ebp
+	xor	ebx, ecx
+	movzx	edi, bl
+	mov	dword ptr [rsp + r14 + 16], edi
+	lea	edi, [2*r13]
+	shr	r13d, 7
+	lea	ebx, [r13 + 8*r13]
+	lea	ebx, [rbx + 2*rbx]
+	xor	ebx, edi
+	xor	edx, ecx
+	xor	edx, ebx
+	movzx	ecx, dl
+	mov	dword ptr [rsp + r14 + 20], ecx
+	lea	ecx, [r12 + r12]
+	mov	edx, r12d
+	shr	edx, 7
+	lea	edx, [rdx + 8*rdx]
+	lea	edx, [rdx + 2*rdx]
+	xor	edx, ecx
+	xor	r12d, r15d
+	xor	r12d, ebx
+	xor	r12d, edx
+	movzx	ecx, r12b
+	mov	dword ptr [rsp + r14 + 24], ecx
+	xor	r15d, ebp
+	xor	r15d, edx
+	movzx	ecx, r15b
+	mov	dword ptr [rsp + r14 + 28], ecx
+	add	r14, 16
+	cmp	r14, 64
+	jne	Lbit_sys_BB15_67
+Lbit_sys_BB15_68:                              #   in Loop: Header=BB15_53 Depth=2
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB15_69:                              #   Parent Loop BB15_50 Depth=1
+                                        #     Parent Loop BB15_53 Depth=2
+                                        # =>    This Inner Loop Header: Depth=3
+	movzx	edx, byte ptr [r11 + rcx]
+	xor	dword ptr [rsp + 4*rcx + 16], edx
+	inc	rcx
+	cmp	rcx, 16
+	jne	Lbit_sys_BB15_69
+# %bb.70:                               #   in Loop: Header=BB15_53 Depth=2
+	inc	r10
+	add	r11, 16
+	cmp	r10, 15
+	jne	Lbit_sys_BB15_53
+# %bb.71:                               #   in Loop: Header=BB15_50 Depth=1
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB15_72:                              #   Parent Loop BB15_50 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	movzx	edx, byte ptr [rsp + 4*rcx + 16]
+	mov	byte ptr [rsp + rcx + 112], dl
+	inc	rcx
+	cmp	rcx, 16
+	jne	Lbit_sys_BB15_72
+# %bb.73:                               #   in Loop: Header=BB15_50 Depth=1
+	xor	ecx, ecx
+	mov	r13, qword ptr [rsp + 104]      # 8-byte Reload
+	mov	r10, qword ptr [rsp + 8]        # 8-byte Reload
+	.p2align	4
+Lbit_sys_BB15_74:                              #   Parent Loop BB15_50 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	mov	byte ptr [rsp + rcx + 16], 0
+	inc	rcx
+	cmp	rcx, 64
+	jne	Lbit_sys_BB15_74
+# %bb.75:                               #   in Loop: Header=BB15_50 Depth=1
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB15_76:                              #   Parent Loop BB15_50 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	mov	byte ptr [rsp + rcx + 128], 0
+	inc	rcx
+	cmp	rcx, 64
+	jne	Lbit_sys_BB15_76
+# %bb.77:                               #   in Loop: Header=BB15_50 Depth=1
+	cmp	r9, r8
+	je	Lbit_sys_BB15_80
+# %bb.78:                               #   in Loop: Header=BB15_50 Depth=1
+	lea	rcx, [r9 + rax]
+	cmp	rcx, 1
+	adc	r9, rax
+	cmp	r9, 16
+	mov	ecx, 16
+	cmovae	r9, rcx
+	xor	ecx, ecx
+	.p2align	4
+Lbit_sys_BB15_79:                              #   Parent Loop BB15_50 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	mov	rdx, qword ptr [r10]
+	add	rdx, r8
+	movzx	edi, byte ptr [rsp + rcx + 112]
+	xor	dil, byte ptr [rcx + rdx]
+	mov	rdx, qword ptr [r13]
+	add	rdx, r8
+	mov	byte ptr [rcx + rdx], dil
+	inc	rcx
+	cmp	r9, rcx
+	jne	Lbit_sys_BB15_79
+Lbit_sys_BB15_80:                              #   in Loop: Header=BB15_50 Depth=1
+	mov	ecx, 15
+	.p2align	4
+Lbit_sys_BB15_81:                              #   Parent Loop BB15_50 Depth=1
+                                        # =>  This Inner Loop Header: Depth=2
+	mov	edi, ecx
+	add	ecx, -1
+	setb	dl
+	inc	byte ptr [rsp + rdi + 80]
+	jne	Lbit_sys_BB15_83
+# %bb.82:                               #   in Loop: Header=BB15_81 Depth=2
+	test	dl, dl
+	jne	Lbit_sys_BB15_81
+	jmp	Lbit_sys_BB15_83
+Lbit_sys_BB15_84:
+	xor	eax, eax
+	.p2align	4
+Lbit_sys_BB15_85:                              # =>This Inner Loop Header: Depth=1
+	mov	byte ptr [rsp + rax + 192], 0
+	inc	rax
+	cmp	rax, 240
+	jne	Lbit_sys_BB15_85
+# %bb.86:
+	xor	eax, eax
+	.p2align	4
+Lbit_sys_BB15_87:                              # =>This Inner Loop Header: Depth=1
+	mov	byte ptr [rsp + rax + 80], 0
+	inc	rax
+	cmp	rax, 16
+	jne	Lbit_sys_BB15_87
+# %bb.88:
+	xor	eax, eax
+	.p2align	4
+Lbit_sys_BB15_89:                              # =>This Inner Loop Header: Depth=1
+	mov	byte ptr [rsp + rax + 112], 0
+	inc	rax
+	cmp	rax, 16
+	jne	Lbit_sys_BB15_89
+Lbit_sys_BB15_90:
+	mov	rax, r13
+	add	rsp, 440
+	pop	rbx
+	pop	r12
+	pop	r13
+	pop	r14
+	pop	r15
+	pop	rbp
+	ret
+Lbit_sys_BB15_91:
+	mov	edi, 1
+	mov	rbx, rcx
+	call	_bit_set_errcode@PLT
+	lea	rdi, [rip + Lbit_sys_str.28]
+	mov	rsi, rbx
+	call	_bit_die@PLT
+Lbit_sys_BB15_92:
+	mov	edi, 1
+	mov	rbx, rcx
+	call	_bit_set_errcode@PLT
+	lea	rdi, [rip + Lbit_sys_str.29]
+	mov	rsi, rbx
+	call	_bit_die@PLT
+Lbit_sys_func_end15:
+	.size	_bit_sys_aes256_ctr, Lbit_sys_func_end15-_bit_sys_aes256_ctr
                                         # -- End function
 	.type	Lbit_sys_str,@object                  # @.str
 	.section	.rodata.str1.1,"aMS",@progbits,1
@@ -2054,59 +2969,69 @@ Lbit_sys_str.27:
 	.type	_bit_sys_private_symbols,@object                 # @_bit_sys_private_symbols
 	.local	_bit_sys_private_symbols
 	.comm	_bit_sys_private_symbols,8,8
+	.type	Lbit_sys_str.28,@object               # @.str.28
+Lbit_sys_str.28:
+	.asciz	"aes256_ctr key must be exactly 32 bytes"
+	.size	Lbit_sys_str.28, 40
+
+	.type	Lbit_sys_str.29,@object               # @.str.29
+Lbit_sys_str.29:
+	.asciz	"aes256_ctr iv must be exactly 16 bytes"
+	.size	Lbit_sys_str.29, 39
+
 	.type	_bit_sys_private_entry_capacity,@object          # @_bit_sys_private_entry_capacity
 	.local	_bit_sys_private_entry_capacity
 	.comm	_bit_sys_private_entry_capacity,8,8
 	.type	_bit_sys_private_entries,@object                 # @_bit_sys_private_entries
 	.local	_bit_sys_private_entries
 	.comm	_bit_sys_private_entries,8,8
-	.type	Lbit_sys_str.28,@object               # @.str.28
-Lbit_sys_str.28:
-	.asciz	"bytes size exceeds the signed size limit"
-	.size	Lbit_sys_str.28, 41
-
-	.type	Lbit_sys_str.29,@object               # @.str.29
-Lbit_sys_str.29:
-	.asciz	"cannot allocate bytes header"
-	.size	Lbit_sys_str.29, 29
-
 	.type	Lbit_sys_str.30,@object               # @.str.30
 Lbit_sys_str.30:
-	.asciz	"cannot allocate bytes data"
-	.size	Lbit_sys_str.30, 27
+	.asciz	"bytes size exceeds the signed size limit"
+	.size	Lbit_sys_str.30, 41
 
 	.type	Lbit_sys_str.31,@object               # @.str.31
 Lbit_sys_str.31:
-	.asciz	"encoded text is too large"
-	.size	Lbit_sys_str.31, 26
+	.asciz	"cannot allocate bytes header"
+	.size	Lbit_sys_str.31, 29
 
 	.type	Lbit_sys_str.32,@object               # @.str.32
 Lbit_sys_str.32:
-	.asciz	"cannot allocate encoded text"
-	.size	Lbit_sys_str.32, 29
+	.asciz	"cannot allocate bytes data"
+	.size	Lbit_sys_str.32, 27
 
 	.type	Lbit_sys_str.33,@object               # @.str.33
 Lbit_sys_str.33:
+	.asciz	"encoded text is too large"
+	.size	Lbit_sys_str.33, 26
+
+	.type	Lbit_sys_str.34,@object               # @.str.34
+Lbit_sys_str.34:
+	.asciz	"cannot allocate encoded text"
+	.size	Lbit_sys_str.34, 29
+
+	.type	Lbit_sys_str.35,@object               # @.str.35
+Lbit_sys_str.35:
 	.asciz	"cannot release executable memory"
-	.size	Lbit_sys_str.33, 33
+	.size	Lbit_sys_str.35, 33
 
 	.type	_bit_sys_private_entry_count,@object             # @_bit_sys_private_entry_count
 	.local	_bit_sys_private_entry_count
 	.comm	_bit_sys_private_entry_count,8,8
-	.type	Lbit_sys_str.34,@object               # @.str.34
-Lbit_sys_str.34:
+	.type	Lbit_sys_str.36,@object               # @.str.36
+Lbit_sys_str.36:
 	.asciz	"cannot allocate native library name"
-	.size	Lbit_sys_str.34, 36
+	.size	Lbit_sys_str.36, 36
 
-	.type	Lbit_sys_str.35,@object               # @.str.35
-Lbit_sys_str.35:
+	.type	Lbit_sys_str.37,@object               # @.str.37
+Lbit_sys_str.37:
 	.asciz	"cannot allocate native library cache"
-	.size	Lbit_sys_str.35, 37
+	.size	Lbit_sys_str.37, 37
 
-	.type	Lbit_sys_str.38,@object               # @.str.38
-Lbit_sys_str.38:
+	.type	Lbit_sys_str.40,@object               # @.str.40
+Lbit_sys_str.40:
 	.asciz	"cannot load native library"
-	.size	Lbit_sys_str.38, 27
+	.size	Lbit_sys_str.40, 27
 
 	.type	_bit_sys_private_libraries,@object               # @_bit_sys_private_libraries
 	.local	_bit_sys_private_libraries

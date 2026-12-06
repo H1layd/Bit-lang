@@ -1716,3 +1716,35 @@ library filename containing spaces and `!`, checks signed 64-bit results and
 omitted zero arguments. Initial self-build median: 19.009 → 20.798 s; samples
 18.615..21.354 s and mem >> used 455966720..561168384 bytes. A paired baseline
 comparison is required at final integration because the samples are noisy.
+
+### AES-256-CTR (unreleased)
+
+`bytes encrypted = data >> aes256_ctr(key, iv);` borrows three bytes buffers and
+returns a new, independently owned buffer of the same length as data. Apply the
+same operation with the same key/IV to decrypt. The key must be 32 bytes and IV
+16 bytes. Empty and partial-block inputs work; inputs are not modified. Free the
+result and the inputs after their respective last uses.
+
+The counter is the full 128-bit IV, incremented big-endian modulo 2^128, matching
+OpenSSL's AES-256-CTR. The implementation is portable scalar code, with no external
+program or cryptographic-library dependency. It computes the S-box rather than
+using secret-indexed lookup tables. This implementation has vector/oracle tests,
+not an independent side-channel audit. Errors use recover: 1 invalid lengths/size,
+3 allocation failure.
+
+CTR provides confidentiality only. Counter blocks must never repeat under one
+key, including overlapping ranges in separate messages. Keep the IV with the
+ciphertext. Use HMAC (for example the hash package) with a separate MAC key in
+**encrypt-then-MAC** order: authenticate the IV, ciphertext and relevant context,
+verify the tag before accepting/decrypting the message. CTR alone cannot detect
+modified ciphertext or a wrong key.
+
+References: [NIST SP 800-38A, F.5.5](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-38a.pdf#page=64),
+[OpenSSL enc](https://docs.openssl.org/master/man1/openssl-enc/).
+
+Validation: all four native targets passed NIST F.5.5, lengths 0..70, full counter
+carry/wrap, 32 deterministic random OpenSSL comparisons and a 65537-byte roundtrip.
+Wrong key/IV lengths, empty input and concurrent calls are covered. Initial
+three-run AES self-build median: 18.162 s / 569589760 bytes, versus the previous
+20.798 s / 498515968 bytes; individual samples overlap and memory varies. The
+final paired baseline comparison is authoritative for the whole feature set.

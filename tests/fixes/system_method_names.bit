@@ -1,0 +1,14 @@
+fn check(bool ok) { if not ok { do(term >> fail("system method name regression")); } }
+fn call(num n,num extra) { return n+extra; }
+fn seal(num n) { return n+1; }
+fn jit(num n) { return n+2; }
+fn b64(num n) { return n+3; }
+fn unhex(num n) { return n+4; }
+fn unb64(num n) { return n+5; }
+fn aes256_ctr(num n) { return n+6; }
+host {
+    do(check((1 >> call(2))==3));do(check((1 >> seal)==2));do(check((1 >> jit)==3));
+    do(check((1 >> b64)==4));do(check((1 >> unhex)==5));do(check((1 >> unb64)==6));
+    do(check((1 >> aes256_ctr)==7));
+    print("system method names preserve user methods");
+}

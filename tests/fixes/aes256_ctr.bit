@@ -1,0 +1,63 @@
+fn check(bool ok) { if not ok { do(term >> fail("aes256_ctr regression")); } }
+fn bad(bytes data, bytes key, bytes iv) {
+    bool caught = false;
+    recover { bytes r = data >> aes256_ctr(key, iv); do(r >> free); } else { do(caught >> ch((term >> error_code) == 1)); }
+    do(check(caught));
+}
+fn thread_vector() {
+    bytes key="603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4" >> unhex;
+    bytes iv="f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff" >> unhex;
+    bytes data="6bc1bee22e409f96e93d7e117393172a" >> unhex;
+    bytes result=data >> aes256_ctr(key,iv);
+    do(check((result >> hex)=="601ec313775789a5b7a7f504bbf3d228"));
+    do(key >> free);do(iv >> free);do(data >> free);do(result >> free);
+}
+host {
+    bool oracle = term >> args >> has("--oracle");
+    bytes key = "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4" >> unhex;
+    bytes iv = "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff" >> unhex;
+    bytes plain = ("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51" +
+                   "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710") >> unhex;
+    bytes want = ("601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c5" +
+                  "2b0930daa23de94ce87017ba2d84988ddfc9c58db67aada613c2dd08457941a6") >> unhex;
+    bytes got = plain >> aes256_ctr(key, iv);
+    do(check((got >> hex) == (want >> hex)));
+    bytes back = got >> aes256_ctr(key, iv);
+    do(check((back >> hex) == (plain >> hex)));
+    do(got >> free); do(back >> free);
+    bytes shortkey = mem >> take(31);
+    bytes shortiv = mem >> take(15);
+    do(bad(plain, shortkey, iv)); do(bad(plain, key, shortiv));
+    bytes carry = "00000000000000000000000000000000000000000000000000000000000000000000000000000000" >> unhex;
+    bytes top = "ffffffffffffffffffffffffffffffff" >> unhex;
+    bytes c1 = carry >> aes256_ctr(key, top);
+    do(check(c1 >> sz == 40));
+    if oracle { print("carry|{carry >> hex}|{c1 >> hex}"); }
+    do(c1 >> free);
+    bytes longkey=mem >> take(33), longiv=mem >> take(17);
+    do(bad(plain,longkey,iv));do(bad(plain,key,longiv));
+    bytes empty=mem >> take(0), empty_cipher=empty >> aes256_ctr(key,iv);
+    do(check(empty_cipher >> sz==0));do(empty >> free);do(empty_cipher >> free);
+    bytes large=mem >> take(65537);
+    for i in 0:65536 { do(large >> set(i,i%256)); }
+    bytes large_cipher=large >> aes256_ctr(key,iv), large_back=large_cipher >> aes256_ctr(key,iv);
+    do(check((large >> hex)==(large_back >> hex)));
+    do(check((iv >> hex)=="f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"));
+    do(large >> free);do(large_cipher >> free);do(large_back >> free);
+    do(longkey >> free);do(longiv >> free);
+    if oracle {
+        for n in 0:70 {
+            bytes raw = mem >> take(n);
+            for i in 0:n-1 { if i >= 0 and i < raw >> sz { do(raw >> set(i, (i * 37 + n * 5) % 256)); } }
+            bytes enc = raw >> aes256_ctr(key, iv);
+            print("{n}|{raw >> hex}|{enc >> hex}");
+            do(raw >> free); do(enc >> free);
+        }
+    }
+    do(key >> free);do(iv >> free);do(plain >> free);do(want >> free);
+    do(shortkey >> free);do(shortiv >> free);do(carry >> free);do(top >> free);
+    thread first { do(thread_vector()); }
+    thread second { do(thread_vector()); }
+    do(first >> wait);do(second >> wait);
+    print("aes256_ctr passed");
+}

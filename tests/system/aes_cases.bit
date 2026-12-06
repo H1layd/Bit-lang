@@ -1,0 +1,15 @@
+fn check(bool ok) { if not ok { do(term >> fail("AES random oracle regression")); } }
+host {
+    file cases=term >> args >> get(0,"");
+    for row in cases >> lines {
+        mas parts=row >> split("|");
+        bytes key=(parts >> get(0,"")) >> unhex;
+        bytes iv=(parts >> get(1,"")) >> unhex;
+        bytes data=(parts >> get(2,"")) >> unhex;
+        bytes cipher=data >> aes256_ctr(key,iv);
+        bytes plain=cipher >> aes256_ctr(key,iv);
+        do(check((plain >> hex)==(data >> hex)));
+        print(cipher >> hex);
+        do(key >> free);do(iv >> free);do(data >> free);do(cipher >> free);do(plain >> free);
+    }
+}

@@ -230,3 +230,14 @@ native release function when required by that API. The internal library/symbol
 cache retains one entry per distinct successful name; failed symbol lookups do
 not add entries, and failed load paths release temporary allocations before
 recover. Library handles remain loaded to keep cached function pointers valid.
+
+### AES buffers (unreleased)
+
+`data >> aes256_ctr(key, iv)` does not consume any input. The output is a new
+manually freed bytes buffer, including for empty input, with the same ownership
+checks as random bytes. Invalid key/IV lengths are checked before output allocation.
+Crypto state is local to each call; there is no shared key schedule or key cache.
+Temporary key-schedule, counter and block-state arrays are overwritten through
+volatile stores on normal return. This does not guarantee erasure of compiler
+registers, all copies, source strings or caller-owned key/data buffers. Ordinary
+bytes free does not promise secure erasure.

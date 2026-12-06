@@ -340,3 +340,64 @@ I ABI bit_sys_oscall(const char *target,const I *v,I line){
     }
     return function(v[0],v[1],v[2],v[3],v[4],v[5]);
 }
+
+/* AES-256-CTR (FIPS 197 / NIST SP 800-38A). The S-box is computed by field
+ * inversion with data-independent control flow, so there are no secret-indexed
+ * tables. The 16-byte counter block is incremented big-endian over all 128 bits. */
+static void aes_wipe(void *memory,Size length){volatile unsigned char *p=memory;while(length--)*p++=0;}
+static unsigned aes_xt(unsigned x){return ((x<<1)^((x>>7)*0x1b))&255u;}
+static unsigned aes_mul(unsigned a,unsigned b){
+    unsigned r=0;for(int i=0;i<8;i++){r^=a*(b&1u);a=aes_xt(a);b>>=1;}return r;
+}
+static unsigned aes_rotl(unsigned x,int n){return ((x<<n)|(x>>(8-n)))&255u;}
+static unsigned aes_sub(unsigned x){
+    unsigned r=1,p=x;for(int i=0;i<7;i++){p=aes_mul(p,p);r=aes_mul(r,p);}
+    return (r^aes_rotl(r,1)^aes_rotl(r,2)^aes_rotl(r,3)^aes_rotl(r,4)^0x63u)&255u;
+}
+static void aes_expand(const unsigned char *key,unsigned char *rk){
+    for(int i=0;i<32;i++)rk[i]=key[i];unsigned rcon=1;
+    for(int i=8;i<60;i++){
+        unsigned t[4]={rk[4*i-4],rk[4*i-3],rk[4*i-2],rk[4*i-1]};
+        if(i%8==0){unsigned x=t[0];t[0]=aes_sub(t[1])^rcon;t[1]=aes_sub(t[2]);t[2]=aes_sub(t[3]);t[3]=aes_sub(x);rcon=aes_xt(rcon);}
+        else if(i%8==4){for(int j=0;j<4;j++)t[j]=aes_sub(t[j]);}
+        for(int j=0;j<4;j++)rk[4*i+j]=(unsigned char)((unsigned)rk[4*(i-8)+j]^t[j]);
+        aes_wipe(t,sizeof(t));
+    }
+}
+static void aes_block(const unsigned char *rk,const unsigned char *in,unsigned char *out){
+    unsigned s[16],t[16];
+    for(int i=0;i<16;i++)s[i]=(unsigned)in[i]^rk[i];
+    for(int round=1;round<=14;round++){
+        for(int i=0;i<16;i++)t[i]=aes_sub(s[i]);
+        for(int c=0;c<4;c++)for(int r=0;r<4;r++)s[r+4*c]=t[r+4*((c+r)&3)];
+        if(round<14){
+            for(int c=0;c<4;c++){
+                unsigned a0=s[4*c],a1=s[4*c+1],a2=s[4*c+2],a3=s[4*c+3];
+                s[4*c]=(aes_xt(a0)^aes_xt(a1)^a1^a2^a3)&255u;
+                s[4*c+1]=(a0^aes_xt(a1)^aes_xt(a2)^a2^a3)&255u;
+                s[4*c+2]=(a0^a1^aes_xt(a2)^aes_xt(a3)^a3)&255u;
+                s[4*c+3]=(aes_xt(a0)^a0^a1^a2^aes_xt(a3))&255u;
+            }
+        }
+        for(int i=0;i<16;i++)s[i]^=(unsigned)rk[16*round+i];
+    }
+    for(int i=0;i<16;i++)out[i]=(unsigned char)s[i];
+    aes_wipe(s,sizeof(s));aes_wipe(t,sizeof(t));
+}
+Bytes *bit_sys_aes256_ctr(Bytes *,Bytes *,Bytes *,I) NAME(bit_sys_aes256_ctr) ABI;
+Bytes *ABI bit_sys_aes256_ctr(Bytes *data,Bytes *key,Bytes *iv,I line){
+    if(key->length!=32)fail("aes256_ctr key must be exactly 32 bytes",1,line);
+    if(iv->length!=16)fail("aes256_ctr iv must be exactly 16 bytes",1,line);
+    Bytes *out=owned_bytes(data->length,line);
+    if(!data->length)return out;
+    unsigned char rk[240],counter[16],stream[16];aes_expand(key->data,rk);
+    for(int i=0;i<16;i++)counter[i]=iv->data[i];
+    for(U at=0;at<data->length;at+=16){
+        aes_block(rk,counter,stream);U left=data->length-at;if(left>16)left=16;
+        for(U i=0;i<left;i++)out->data[at+i]=(unsigned char)(data->data[at+i]^stream[i]);
+        for(int i=15;i>=0;i--){if(++counter[i])break;}
+    }
+    aes_wipe(rk,sizeof(rk));aes_wipe(counter,sizeof(counter));aes_wipe(stream,sizeof(stream));
+    return out;
+}
+

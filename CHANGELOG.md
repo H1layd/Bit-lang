@@ -4,6 +4,8 @@
 
 ## Unreleased — system primitives
 
+- Add portable AES-256-CTR as data >> aes256_ctr(key, iv), with NIST/OpenSSL vectors, partial blocks, counter carry, explicit ownership and temporary-state wiping. New method names preserve user methods on unrelated types.
+
 - Add os >> call with up to six native integer arguments, UTF-8 library paths, locked library/function caches and recoverable loader errors. Balance duplicate Windows entropy-library references.
 
 - Add fixed-size JIT buffers, one-way RX sealing and calls using each target's native integer ABI. Writes to sealed buffers fail through recover; Windows reserves 32 bytes of shadow space.
