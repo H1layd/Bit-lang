@@ -1,0 +1,48 @@
+# Preemption: two tasks loop forever and never give up the processor; the timer handler takes
+# it from them. A context is a frame address: the handler stores the interrupted frame and
+# continues another one with cpu >> resume. Contexts: [0] main, [8] task A, [16] task B.
+num cells = 0;
+num current = 0;
+num ticks = 0;
+num count_a = 0;
+num count_b = 0;
+
+fn task_a() {
+    while count_a >= 0 { do(count_a >> ch(count_a + 1)); }
+}
+
+fn task_b() {
+    while count_b >= 0 { do(count_b >> ch(count_b + 1)); }
+}
+
+fn tick(num vector, num error, num frame) {
+    do(ticks >> ch(ticks + 1));
+    do(cpu >> outb(32, 32));
+    do(mem >> write(cells + current * 8, frame));
+    do(current >> ch((current + 1) % 3));
+    do(cpu >> resume(mem >> read(cells + current * 8)));
+}
+
+host {
+    bytes table = mem >> take(64);
+    bytes stack_a = mem >> take(16384);
+    bytes stack_b = mem >> take(16384);
+    do(cells >> ch(table >> addr));
+    do(mem >> write(cells + 8, cpu >> stack(stack_a >> addr + 16384, task_a)));
+    do(mem >> write(cells + 16, cpu >> stack(stack_b >> addr + 16384, task_b)));
+    # interrupt controller on vectors 32..47, timer only, about 100 Hz
+    do(cpu >> outb(32, 17)); do(cpu >> outb(160, 17));
+    do(cpu >> outb(33, 32)); do(cpu >> outb(161, 40));
+    do(cpu >> outb(33, 4)); do(cpu >> outb(161, 2));
+    do(cpu >> outb(33, 1)); do(cpu >> outb(161, 1));
+    do(cpu >> outb(33, 254)); do(cpu >> outb(161, 255));
+    do(cpu >> outb(67, 54));
+    do(cpu >> outb(64, 156)); do(cpu >> outb(64, 46));
+    do(cpu >> on(32, tick));
+    do(cpu >> irq_on);
+    while ticks < 30 { do(cpu >> halt); }
+    do(cpu >> irq_off);
+    print("timer ticks: {ticks}");
+    print("task A ran without yielding: {count_a > 0}");
+    print("task B ran without yielding: {count_b > 0}");
+}

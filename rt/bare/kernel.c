@@ -216,7 +216,8 @@ static Gate idt[256] __attribute__((aligned(16)));
 static void *handlers[257];                               /* 0..255 interrupt vectors, 256 = the syscall instruction */
 static int idt_ready;
 static I call_handler(void *fnvalue,I vector,I error,I frame){
-    I r;__asm__ volatile("mov r10, %1\n\tmov r11, [r10]\n\tcall r11":"=a"(r):"r"(fnvalue),"D"(vector),"S"(error),"d"(frame):"r10","r11","rcx","r8","r9","memory");
+    /* The bit function may change every caller-saved register, the argument registers included. */
+    I r;__asm__ volatile("mov r10, %4\n\tmov r11, [r10]\n\tcall r11":"=a"(r),"+D"(vector),"+S"(error),"+d"(frame):"r"(fnvalue):"r10","r11","rcx","r8","r9","memory","cc");
     return r;
 }
 static void idt_install(void){
@@ -229,7 +230,6 @@ static void idt_install(void){
 }
 /* syscall from ring 3: switch to the kernel stack and build the same frame an interrupt would,
  * so one handler shape serves both; the return goes through iretq like any interrupt. */
-U bare_kernel_rsp __attribute__((used));U bare_user_rsp __attribute__((used));
 __asm__(
 ".text\n"
 ".globl bare_syscall_entry\n"
@@ -263,14 +263,24 @@ void bit_cpu_on(I vector,void *handler){
         wrmsr(0xC0000080,rdmsr(0xC0000080)|1);             /* EFER.SCE */
     }
 }
-void bare_interrupt(Frame *f){
+/* A context is the address of a saved frame; 512 bytes below it lie the saved SSE registers.
+ * Interrupts, syscall, cpu >> swap and cpu >> stack all make the same shape. */
+static U resume_next;static int handler_depth;
+static U bare_kernel_stack_for(U frame);
+U bare_interrupt(Frame *f){
     void *h=handlers[f->vector<=256?f->vector:0];
-    if(h){call_handler(h,(I)f->vector,(I)f->error,(I)f);return;}
+    if(h){
+        U saved=resume_next;resume_next=0;handler_depth++;
+        call_handler(h,(I)f->vector,(I)f->error,(I)f);
+        handler_depth--;U next=resume_next;resume_next=saved;
+        return next?bare_kernel_stack_for(next):(U)f;
+    }
     char line[160];Size n=0;
     I cr2=0;if(f->vector==14)__asm__ volatile(".byte 0x0f,0x20,0xd0":"=a"(cr2));                       /* mov rax, cr2 */
     n=snprintf(line,sizeof line,"\nUnhandled interrupt %lld (error %lld) at 0x%llx, page-fault address 0x%llx\n",(I)f->vector,(I)f->error,f->rip,(U)cr2);
     serial_write(line,n<sizeof line?n:sizeof line-1);
     exit(255);
+    return (U)f;
 }
 
 /* Width-specific entry points used by the compiler (cpu >> inb/inw/inl, outb/outw/outl; mem >> read/read8/read32 ...). */
@@ -287,16 +297,54 @@ void bit_mem_write8(I,I) NAME(bit_mem_write8);void bit_mem_write8(I a,I v){bit_m
 void bit_mem_write32(I,I) NAME(bit_mem_write32);void bit_mem_write32(I a,I v){bit_mem_write(a,4,v);}
 void bit_mem_write64(I,I) NAME(bit_mem_write64);void bit_mem_write64(I a,I v){bit_mem_write(a,8,v);}
 
-/* ---- tasks: cooperative context switch ---- */
+/* ---- tasks: contexts are frames (see bare_interrupt) ---- */
+typedef struct{u32 reserved0;U rsp0,rsp1,rsp2;U reserved1;U ist[7];U reserved2;u16 reserved3;u16 iomap;}__attribute__((packed)) Tss;
+static Tss tss;
+U bare_kernel_rsp __attribute__((used));U bare_user_rsp __attribute__((used));
+/* Continuing a ring 3 frame: its interrupts and syscalls must land on the kernel stack it sits on. */
+static U bare_kernel_stack_for(U frame){
+    Frame *f=(Frame *)frame;
+    if((f->cs&3)==3){tss.rsp0=frame+sizeof(Frame);bare_kernel_rsp=tss.rsp0;}
+    return frame;
+}
+/* swap keeps interrupts as they are: the next context runs with the caller's interrupt flag. */
+U bare_swap_to(U next,U flags){
+    Frame *f=(Frame *)next;f->rflags=(f->rflags&~(U)0x200)|(flags&0x200);
+    return bare_kernel_stack_for(next);
+}
 __asm__(
 ".text\n"
+".globl bare_frame_return\n"
+"bare_frame_return:\n"
+"    lea rsp, [rax - 512]\n"
+"    .byte 0x48,0x0f,0xae,0x0c,0x24\n"            /* fxrstor64 [rsp] */
+"    add rsp, 512\n"
+"    pop r15\n    pop r14\n    pop r13\n    pop r12\n    pop r11\n    pop r10\n    pop r9\n    pop r8\n"
+"    pop rdi\n    pop rsi\n    pop rbp\n    pop rbx\n    pop rdx\n    pop rcx\n    pop rax\n"
+"    add rsp, 16\n"
+"    iretq\n"
 ".globl _bit_cpu_swap\n"
-"_bit_cpu_swap:\n"
-"    push rbp\n    push rbx\n    push r12\n    push r13\n    push r14\n    push r15\n"
-"    mov [rdi], rsp\n"
-"    mov rsp, rsi\n"
-"    pop r15\n    pop r14\n    pop r13\n    pop r12\n    pop rbx\n    pop rbp\n"
-"    ret\n"
+"_bit_cpu_swap:\n"                                 /* rdi = where to save this context, rsi = context to continue */
+"    pop rcx\n"                                    /* return address; rsp is now 16-byte aligned */
+"    mov rdx, rsp\n"
+"    push 16\n"
+"    push rdx\n"
+"    .byte 0x9c\n"                                 /* pushfq */
+"    cli\n"
+"    push 8\n"
+"    push rcx\n"
+"    push 0\n"
+"    push 0\n"
+"    push rax\n    push rcx\n    push rdx\n    push rbx\n    push rbp\n    push rsi\n    push rdi\n"
+"    push r8\n    push r9\n    push r10\n    push r11\n    push r12\n    push r13\n    push r14\n    push r15\n"
+"    sub rsp, 512\n"
+"    .byte 0x48,0x0f,0xae,0x04,0x24\n"            /* fxsave64 [rsp] */
+"    lea rax, [rsp + 512]\n"
+"    mov [rdi], rax\n"
+"    mov rdi, rsi\n"
+"    mov rsi, [rax + 152]\n"                       /* our flags, saved above */
+"    call bare_swap_to\n"
+"    jmp bare_frame_return\n"
 ".globl bare_task_entry\n"
 "bare_task_entry:\n"
 "    sub rsp, 8\n"
@@ -310,17 +358,25 @@ void bare_task_done(void){
     exit(1);
 }
 extern void bare_task_entry(void) __attribute__((visibility("hidden")));
+/* A new task: its frame sits at the top of the stack, its saved SSE state below it, and the
+ * function's own stack below that. It starts with interrupts on when continued from a handler. */
 I bit_cpu_stack(I,void *) NAME(bit_cpu_stack);
 I bit_cpu_stack(I top,void *fn){
-    U *base=(U *)((U)(top&~(I)15)-64);
-    base[0]=0;base[1]=0;base[2]=0;base[3]=(U)fn;base[4]=0;base[5]=0;      /* r15 r14 r13 r12(function value) rbx rbp */
-    base[6]=(U)bare_task_entry;base[7]=0;return (I)base;
+    U frame=((U)top&~(U)15)-sizeof(Frame);
+    u8 *sse=(u8 *)(frame-512);memset(sse,0,512);
+    *(u16 *)sse=0x37f;*(u32 *)(sse+24)=0x1f80;                                  /* default x87 control word and MXCSR */
+    Frame *f=(Frame *)frame;memset(f,0,sizeof(Frame));
+    f->r12=(U)fn;f->rip=(U)bare_task_entry;f->cs=8;f->rflags=0x202;f->rsp=frame-512-8;f->ss=16;
+    return (I)frame;
+}
+void bit_cpu_resume(I) NAME(bit_cpu_resume);
+void bit_cpu_resume(I frame){
+    if(!handler_depth){char msg[]="\ncpu >> resume works only inside an interrupt handler; halting.\n";serial_write(msg,sizeof msg-1);exit(1);}
+    resume_next=(U)frame;
 }
 
 /* ---- user mode: GDT with ring 3 segments, TSS, int 0x80 gate, jump to ring 3 ---- */
-typedef struct{u32 reserved0;U rsp0,rsp1,rsp2;U reserved1;U ist[7];U reserved2;u16 reserved3;u16 iomap;}__attribute__((packed)) Tss;
 static U gdt_table[8] __attribute__((aligned(16)));
-static Tss tss;
 void bit_cpu_user_init(I) NAME(bit_cpu_user_init);
 void bit_cpu_user_init(I kernel_stack){
     if(!idt_ready)idt_install();

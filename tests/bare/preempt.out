@@ -1,0 +1,3 @@
+timer ticks: 30
+task A ran without yielding: true
+task B ran without yielding: true

@@ -17,23 +17,71 @@ bare_syscall_entry:
 	push	0
 	push	256
 	jmp	bare_isr_common
-	.globl	_bit_cpu_swap
-_bit_cpu_swap:
-	push	rbp
-	push	rbx
-	push	r12
-	push	r13
-	push	r14
-	push	r15
-	mov	qword ptr [rdi], rsp
-	mov	rsp, rsi
+	.globl	bare_frame_return
+bare_frame_return:
+	lea	rsp, [rax - 512]
+	.byte	72
+	.byte	15
+	.byte	174
+	.byte	12
+	.byte	36
+	add	rsp, 512
 	pop	r15
 	pop	r14
 	pop	r13
 	pop	r12
-	pop	rbx
+	pop	r11
+	pop	r10
+	pop	r9
+	pop	r8
+	pop	rdi
+	pop	rsi
 	pop	rbp
-	ret
+	pop	rbx
+	pop	rdx
+	pop	rcx
+	pop	rax
+	add	rsp, 16
+	iretq
+	.globl	_bit_cpu_swap
+_bit_cpu_swap:
+	pop	rcx
+	mov	rdx, rsp
+	push	16
+	push	rdx
+	.byte	156
+	cli
+	push	8
+	push	rcx
+	push	0
+	push	0
+	push	rax
+	push	rcx
+	push	rdx
+	push	rbx
+	push	rbp
+	push	rsi
+	push	rdi
+	push	r8
+	push	r9
+	push	r10
+	push	r11
+	push	r12
+	push	r13
+	push	r14
+	push	r15
+	sub	rsp, 512
+	.byte	72
+	.byte	15
+	.byte	174
+	.byte	4
+	.byte	36
+	lea	rax, [rsp + 512]
+	mov	qword ptr [rdi], rax
+	mov	rdi, rsi
+	mov	rsi, qword ptr [rax + 152]
+	call	bare_swap_to
+	jmp	bare_frame_return
 	.globl	bare_task_entry
 bare_task_entry:
 	sub	rsp, 8
@@ -2823,7 +2871,10 @@ Lbit_bare_func_end45:
 	.type	bare_interrupt,@function
 bare_interrupt:                         # @bare_interrupt
 # %bb.0:
-	mov	rdx, rdi
+	push	r14
+	push	rbx
+	sub	rsp, 184
+	mov	rbx, rdi
 	mov	rdi, qword ptr [rdi + 120]
 	xor	eax, eax
 	cmp	rdi, 257
@@ -2831,9 +2882,13 @@ bare_interrupt:                         # @bare_interrupt
 	lea	rcx, [rip + _bit_bare_private_handlers]
 	mov	rax, qword ptr [rcx + 8*rax]
 	test	rax, rax
-	je	Lbit_bare_BB46_1
-# %bb.6:
-	mov	rsi, qword ptr [rdx + 128]
+	je	Lbit_bare_BB46_6
+# %bb.1:
+	mov	r14, qword ptr [rip + _bit_bare_private_resume_next]
+	mov	qword ptr [rip + _bit_bare_private_resume_next], 0
+	inc	dword ptr [rip + _bit_bare_private_handler_depth]
+	mov	rsi, qword ptr [rbx + 128]
+	mov	rdx, rbx
 	#APP
 
 	mov	r10, rax
@@ -2841,11 +2896,25 @@ bare_interrupt:                         # @bare_interrupt
 	call	r11
 
 	#NO_APP
-	ret
-Lbit_bare_BB46_1:
-	cmp	rdi, 14
-	jne	Lbit_bare_BB46_2
+	dec	dword ptr [rip + _bit_bare_private_handler_depth]
+	mov	rax, qword ptr [rip + _bit_bare_private_resume_next]
+	mov	qword ptr [rip + _bit_bare_private_resume_next], r14
+	test	rax, rax
+	je	Lbit_bare_BB46_2
 # %bb.3:
+	mov	ecx, dword ptr [rax + 144]
+	not	ecx
+	test	cl, 3
+	jne	Lbit_bare_BB46_5
+# %bb.4:
+	lea	rcx, [rax + 176]
+	mov	qword ptr [rip + _bit_bare_private_tss+4], rcx
+	mov	qword ptr [rip + bare_kernel_rsp], rcx
+	jmp	Lbit_bare_BB46_5
+Lbit_bare_BB46_6:
+	cmp	rdi, 14
+	jne	Lbit_bare_BB46_7
+# %bb.8:
 	#APP
 
 	.byte	15
@@ -2853,15 +2922,20 @@ Lbit_bare_BB46_1:
 	.byte	208
 
 	#NO_APP
-	jmp	Lbit_bare_BB46_4
+	jmp	Lbit_bare_BB46_9
 Lbit_bare_BB46_2:
+	mov	rax, rbx
+Lbit_bare_BB46_5:
+	add	rsp, 184
+	pop	rbx
+	pop	r14
+	ret
+Lbit_bare_BB46_7:
 	xor	eax, eax
-Lbit_bare_BB46_4:
-	push	rbx
-	sub	rsp, 176
-	mov	rcx, qword ptr [rdx + 120]
-	mov	r8, qword ptr [rdx + 128]
-	mov	r9, qword ptr [rdx + 136]
+Lbit_bare_BB46_9:
+	mov	rcx, qword ptr [rbx + 120]
+	mov	r8, qword ptr [rbx + 128]
+	mov	r9, qword ptr [rbx + 136]
 	mov	qword ptr [rsp], rax
 	lea	rdx, [rip + Lbit_bare_str]
 	lea	rbx, [rsp + 16]
@@ -2901,17 +2975,15 @@ Lbit_bare_BB46_4:
 	out	dx, ax
 
 	#NO_APP
-	add	rsp, 176
-	pop	rbx
 	.p2align	4
-Lbit_bare_BB46_5:                               # =>This Inner Loop Header: Depth=1
+Lbit_bare_BB46_10:                              # =>This Inner Loop Header: Depth=1
 	#APP
 
 	cli
 	hlt
 
 	#NO_APP
-	jmp	Lbit_bare_BB46_5
+	jmp	Lbit_bare_BB46_10
 Lbit_bare_func_end46:
 	.size	bare_interrupt, Lbit_bare_func_end46-bare_interrupt
                                         # -- End function
@@ -3098,6 +3170,30 @@ _bit_mem_write64:                       # @_bit_mem_write64
 Lbit_bare_func_end58:
 	.size	_bit_mem_write64, Lbit_bare_func_end58-_bit_mem_write64
                                         # -- End function
+	.globl	bare_swap_to                    # -- Begin function bare_swap_to
+	.p2align	4
+	.type	bare_swap_to,@function
+bare_swap_to:                           # @bare_swap_to
+# %bb.0:
+	mov	rax, rdi
+	mov	rcx, -513
+	and	rcx, qword ptr [rdi + 152]
+	and	esi, 512
+	or	rsi, rcx
+	mov	qword ptr [rdi + 152], rsi
+	mov	ecx, dword ptr [rdi + 144]
+	not	ecx
+	test	cl, 3
+	jne	Lbit_bare_BB59_2
+# %bb.1:
+	lea	rcx, [rax + 176]
+	mov	qword ptr [rip + _bit_bare_private_tss+4], rcx
+	mov	qword ptr [rip + bare_kernel_rsp], rcx
+Lbit_bare_BB59_2:
+	ret
+Lbit_bare_func_end59:
+	.size	bare_swap_to, Lbit_bare_func_end59-bare_swap_to
+                                        # -- End function
 	.globl	bare_task_done                  # -- Begin function bare_task_done
 	.p2align	4
 	.type	bare_task_done,@function
@@ -3135,16 +3231,16 @@ bare_task_done:                         # @bare_task_done
 
 	#NO_APP
 	.p2align	4
-Lbit_bare_BB59_1:                               # =>This Inner Loop Header: Depth=1
+Lbit_bare_BB60_1:                               # =>This Inner Loop Header: Depth=1
 	#APP
 
 	cli
 	hlt
 
 	#NO_APP
-	jmp	Lbit_bare_BB59_1
-Lbit_bare_func_end59:
-	.size	bare_task_done, Lbit_bare_func_end59-bare_task_done
+	jmp	Lbit_bare_BB60_1
+Lbit_bare_func_end60:
+	.size	bare_task_done, Lbit_bare_func_end60-bare_task_done
                                         # -- End function
 	.globl	_bit_cpu_stack                  # -- Begin function _bit_cpu_stack
 	.p2align	4
@@ -3152,19 +3248,91 @@ Lbit_bare_func_end59:
 _bit_cpu_stack:                         # @_bit_cpu_stack
 # %bb.0:
 	and	rdi, -16
-	lea	rax, [rdi - 64]
-	mov	qword ptr [rdi - 64], 0
-	mov	qword ptr [rdi - 56], 0
-	mov	qword ptr [rdi - 48], 0
-	mov	qword ptr [rdi - 40], rsi
-	mov	qword ptr [rdi - 32], 0
-	mov	qword ptr [rdi - 24], 0
+	xor	eax, eax
+	.p2align	4
+Lbit_bare_BB61_1:                               # =>This Inner Loop Header: Depth=1
+	mov	byte ptr [rdi + rax - 688], 0
+	inc	rax
+	cmp	rax, 512
+	jne	Lbit_bare_BB61_1
+# %bb.2:
+	lea	rax, [rdi - 176]
+	mov	word ptr [rdi - 688], 895
+	mov	dword ptr [rdi - 664], 8064
+	xor	ecx, ecx
+	.p2align	4
+Lbit_bare_BB61_3:                               # =>This Inner Loop Header: Depth=1
+	mov	byte ptr [rax + rcx], 0
+	inc	rcx
+	cmp	rcx, 176
+	jne	Lbit_bare_BB61_3
+# %bb.4:
+	mov	qword ptr [rdi - 152], rsi
 	lea	rcx, [rip + bare_task_entry]
+	mov	qword ptr [rdi - 40], rcx
+	mov	qword ptr [rdi - 32], 8
+	mov	qword ptr [rdi - 24], 514
+	lea	rcx, [rdi - 696]
 	mov	qword ptr [rdi - 16], rcx
-	mov	qword ptr [rdi - 8], 0
+	mov	qword ptr [rdi - 8], 16
 	ret
-Lbit_bare_func_end60:
-	.size	_bit_cpu_stack, Lbit_bare_func_end60-_bit_cpu_stack
+Lbit_bare_func_end61:
+	.size	_bit_cpu_stack, Lbit_bare_func_end61-_bit_cpu_stack
+                                        # -- End function
+	.globl	_bit_cpu_resume                 # -- Begin function _bit_cpu_resume
+	.p2align	4
+	.type	_bit_cpu_resume,@function
+_bit_cpu_resume:                        # @_bit_cpu_resume
+# %bb.0:
+	cmp	dword ptr [rip + _bit_bare_private_handler_depth], 0
+	je	Lbit_bare_BB62_1
+# %bb.3:
+	mov	qword ptr [rip + _bit_bare_private_resume_next], rdi
+	ret
+Lbit_bare_BB62_1:
+	push	rax
+	lea	rdi, [rip + Lbit_bare_const._bit_cpu_resume.msg]
+	mov	esi, 64
+	call	_bit_bare_private_serial_write
+	mov	al, 1
+	mov	dx, 244
+	#APP
+
+	out	dx, al
+
+	#NO_APP
+	mov	ax, 8192
+	mov	dx, 1540
+	#APP
+
+	out	dx, ax
+
+	#NO_APP
+	mov	dx, -20476
+	#APP
+
+	out	dx, ax
+
+	#NO_APP
+	mov	ax, 13312
+	mov	dx, 16388
+	#APP
+
+	out	dx, ax
+
+	#NO_APP
+	add	rsp, 8
+	.p2align	4
+Lbit_bare_BB62_2:                               # =>This Inner Loop Header: Depth=1
+	#APP
+
+	cli
+	hlt
+
+	#NO_APP
+	jmp	Lbit_bare_BB62_2
+Lbit_bare_func_end62:
+	.size	_bit_cpu_resume, Lbit_bare_func_end62-_bit_cpu_resume
                                         # -- End function
 	.globl	_bit_cpu_user_init              # -- Begin function _bit_cpu_user_init
 	.p2align	4
@@ -3173,13 +3341,13 @@ _bit_cpu_user_init:                     # @_bit_cpu_user_init
 # %bb.0:
 	mov	rax, rdi
 	cmp	byte ptr [rip + _bit_bare_private_idt_ready], 0
-	jne	Lbit_bare_BB61_4
+	jne	Lbit_bare_BB63_4
 # %bb.1:
 	xor	edx, edx
 	lea	rsi, [rip + bare_isr_table]
 	lea	rcx, [rip + _bit_bare_private_idt]
 	.p2align	4
-Lbit_bare_BB61_2:                               # =>This Inner Loop Header: Depth=1
+Lbit_bare_BB63_2:                               # =>This Inner Loop Header: Depth=1
 	mov	rdi, qword ptr [rdx + rsi]
 	mov	word ptr [rcx + 2*rdx], di
 	mov	dword ptr [rcx + 2*rdx + 2], -1912602616
@@ -3191,7 +3359,7 @@ Lbit_bare_BB61_2:                               # =>This Inner Loop Header: Dept
 	mov	dword ptr [rcx + 2*rdx + 12], 0
 	add	rdx, 8
 	cmp	rdx, 2048
-	jne	Lbit_bare_BB61_2
+	jne	Lbit_bare_BB63_2
 # %bb.3:
 	mov	word ptr [rip + _bit_bare_private_idt_install.p], 4095
 	lea	rdi, [rip + _bit_bare_private_idt_install.p]
@@ -3204,7 +3372,7 @@ Lbit_bare_BB61_2:                               # =>This Inner Loop Header: Dept
 
 	#NO_APP
 	mov	byte ptr [rip + _bit_bare_private_idt_ready], 1
-Lbit_bare_BB61_4:
+Lbit_bare_BB63_4:
 	and	rax, -16
 	mov	qword ptr [rip + _bit_bare_private_tss+4], rax
 	lea	rcx, [rip + _bit_bare_private_tss]
@@ -3253,8 +3421,8 @@ Lbit_bare_BB61_4:
 	#NO_APP
 	mov	byte ptr [rip + _bit_bare_private_idt+2053], -18
 	ret
-Lbit_bare_func_end61:
-	.size	_bit_cpu_user_init, Lbit_bare_func_end61-_bit_cpu_user_init
+Lbit_bare_func_end63:
+	.size	_bit_cpu_user_init, Lbit_bare_func_end63-_bit_cpu_user_init
                                         # -- End function
 	.globl	_bit_cpu_user                   # -- Begin function _bit_cpu_user
 	.p2align	4
@@ -3273,8 +3441,8 @@ _bit_cpu_user:                          # @_bit_cpu_user
 
 	#NO_APP
 	ret
-Lbit_bare_func_end62:
-	.size	_bit_cpu_user, Lbit_bare_func_end62-_bit_cpu_user
+Lbit_bare_func_end64:
+	.size	_bit_cpu_user, Lbit_bare_func_end64-_bit_cpu_user
                                         # -- End function
 	.globl	_bit_mem_regions                # -- Begin function _bit_mem_regions
 	.p2align	4
@@ -3293,11 +3461,11 @@ _bit_mem_regions:                       # @_bit_mem_regions
 	mov	r14, rax
 	mov	eax, dword ptr [1536]
 	test	rax, rax
-	je	Lbit_bare_BB63_5
+	je	Lbit_bare_BB65_5
 # %bb.1:
 	test	dword ptr [rax], 64
-	jne	Lbit_bare_BB63_2
-Lbit_bare_BB63_5:
+	jne	Lbit_bare_BB65_2
+Lbit_bare_BB65_5:
 	mov	eax, dword ptr [1544]
 	test	eax, eax
 	mov	ecx, 15360
@@ -3311,7 +3479,7 @@ Lbit_bare_BB63_5:
 	mov	ecx, 1
 	mov	r8, rbx
 	call	_bit_bare_private_region_add
-Lbit_bare_BB63_6:
+Lbit_bare_BB65_6:
 	mov	rax, r14
 	pop	rbx
 	pop	r12
@@ -3319,14 +3487,14 @@ Lbit_bare_BB63_6:
 	pop	r15
 	pop	rbp
 	ret
-Lbit_bare_BB63_2:
+Lbit_bare_BB65_2:
 	mov	ebp, dword ptr [rax + 44]
 	mov	r15d, dword ptr [rax + 48]
 	add	ebp, r15d
 	cmp	r15d, ebp
-	jae	Lbit_bare_BB63_6
+	jae	Lbit_bare_BB65_6
 	.p2align	4
-Lbit_bare_BB63_4:                               # =>This Inner Loop Header: Depth=1
+Lbit_bare_BB65_4:                               # =>This Inner Loop Header: Depth=1
 	mov	eax, r15d
 	mov	r12d, dword ptr [rax]
 	mov	rsi, qword ptr [rax + 4]
@@ -3338,10 +3506,10 @@ Lbit_bare_BB63_4:                               # =>This Inner Loop Header: Dept
 	add	r15d, r12d
 	add	r15d, 4
 	cmp	r15d, ebp
-	jb	Lbit_bare_BB63_4
-	jmp	Lbit_bare_BB63_6
-Lbit_bare_func_end63:
-	.size	_bit_mem_regions, Lbit_bare_func_end63-_bit_mem_regions
+	jb	Lbit_bare_BB65_4
+	jmp	Lbit_bare_BB65_6
+Lbit_bare_func_end65:
+	.size	_bit_mem_regions, Lbit_bare_func_end65-_bit_mem_regions
                                         # -- End function
 	.p2align	4                               # -- Begin function _bit_bare_private_region_add
 	.type	_bit_bare_private_region_add,@function
@@ -3356,10 +3524,10 @@ _bit_bare_private_region_add:                             # @_bit_bare_private_r
 	mov	ebp, ecx
 	mov	r14, rdx
 	cmp	ecx, 1
-	jne	Lbit_bare_BB64_5
+	jne	Lbit_bare_BB66_5
 # %bb.1:
 	cmp	qword ptr [rip + _bit_bare_private_heap_first], 0
-	jne	Lbit_bare_BB64_3
+	jne	Lbit_bare_BB66_3
 # %bb.2:
 	lea	rax, [rip + bare_heap_start+15]
 	and	rax, -16
@@ -3387,18 +3555,18 @@ _bit_bare_private_region_add:                             # @_bit_bare_private_r
 	mov	qword ptr [rax], rcx
 	mov	qword ptr [rax + 8], 0
 	mov	dword ptr [rax + 16], 1
-Lbit_bare_BB64_3:
+Lbit_bare_BB66_3:
 	lea	rcx, [r14 + rsi]
 	mov	rax, qword ptr [rip + _bit_bare_private_heap_end]
 	sub	rcx, rax
-	jbe	Lbit_bare_BB64_6
+	jbe	Lbit_bare_BB66_6
 # %bb.4:
 	cmp	rsi, rax
 	cmovb	r14, rcx
 	cmovbe	rsi, rax
-Lbit_bare_BB64_5:
+Lbit_bare_BB66_5:
 	test	r14, r14
-	je	Lbit_bare_BB64_6
+	je	Lbit_bare_BB66_6
 # %bb.7:
 	mov	r15, rdi
 	mov	rdx, rbx
@@ -3416,15 +3584,15 @@ Lbit_bare_BB64_5:
 	pop	r15
 	pop	rbp
 	jmp	_bit_mas_add@PLT                # TAILCALL
-Lbit_bare_BB64_6:
+Lbit_bare_BB66_6:
 	add	rsp, 8
 	pop	rbx
 	pop	r14
 	pop	r15
 	pop	rbp
 	ret
-Lbit_bare_func_end64:
-	.size	_bit_bare_private_region_add, Lbit_bare_func_end64-_bit_bare_private_region_add
+Lbit_bare_func_end66:
+	.size	_bit_bare_private_region_add, Lbit_bare_func_end66-_bit_bare_private_region_add
                                         # -- End function
 	.type	_bit_bare_private_bare_errno,@object              # @_bit_bare_private_bare_errno
 	.local	_bit_bare_private_bare_errno
@@ -3438,6 +3606,12 @@ Lbit_bare_func_end64:
 	.type	_bit_bare_private_handlers,@object                # @_bit_bare_private_handlers
 	.local	_bit_bare_private_handlers
 	.comm	_bit_bare_private_handlers,2056,16
+	.type	_bit_bare_private_resume_next,@object             # @_bit_bare_private_resume_next
+	.local	_bit_bare_private_resume_next
+	.comm	_bit_bare_private_resume_next,8,8
+	.type	_bit_bare_private_handler_depth,@object           # @_bit_bare_private_handler_depth
+	.local	_bit_bare_private_handler_depth
+	.comm	_bit_bare_private_handler_depth,4,4
 	.type	Lbit_bare_str,@object                  # @.str
 	.section	.rodata.str1.1,"aMS",@progbits,1
 Lbit_bare_str:
@@ -3450,6 +3624,12 @@ Lbit_bare_str:
 Lbit_bare_const.bare_task_done.msg:
 	.asciz	"\nA task function returned; halting.\n"
 	.size	Lbit_bare_const.bare_task_done.msg, 37
+
+	.type	Lbit_bare_const._bit_cpu_resume.msg,@object # @__const._bit_cpu_resume.msg
+	.p2align	4, 0x0
+Lbit_bare_const._bit_cpu_resume.msg:
+	.asciz	"\ncpu >> resume works only inside an interrupt handler; halting.\n"
+	.size	Lbit_bare_const._bit_cpu_resume.msg, 65
 
 	.type	_bit_bare_private_tss,@object                     # @_bit_bare_private_tss
 	.local	_bit_bare_private_tss
@@ -4535,31 +4715,12 @@ bare_isr_common:
     push r13
     push r14
     push r15
-    mov rbx, rsp
     sub rsp, 512
     .byte 0x48,0x0f,0xae,0x04,0x24   # fxsave64 [rsp]
-    mov rdi, rbx
+    lea rdi, [rsp + 512]
     cld
     call bare_interrupt
-    .byte 0x48,0x0f,0xae,0x0c,0x24   # fxrstor64 [rsp]
-    mov rsp, rbx
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop rdi
-    pop rsi
-    pop rbp
-    pop rbx
-    pop rdx
-    pop rcx
-    pop rax
-    add rsp, 16
-    iretq
+    jmp bare_frame_return
 .data
 .p2align 3
 .globl bare_isr_table

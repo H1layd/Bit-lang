@@ -38,12 +38,18 @@ def main():
     print("bare: image has a valid multiboot header; unsupported features, wrong handlers and hosted use are rejected")
     if not shutil.which("qemu-system-x86_64"):
         print("qemu-system-x86_64 not found: boot tests skipped"); return
-    for kernel in ("hello", "features", "timer", "paging", "tasks", "user", "syscall", "regions", "sse"):
+    for kernel in ("hello", "features", "timer", "paging", "tasks", "user", "syscall", "regions", "sse", "pages", "preempt", "processes"):
         r = subprocess.run([compiler, "run", str(ROOT / f"examples/kernel/{kernel}.bit"), "--os", "bare"],
                            capture_output=True, encoding="utf-8", timeout=120)
         expected = (ROOT / f"tests/bare/{kernel}.out").read_text(encoding="utf-8")
         assert r.returncode == 0 and r.stdout.replace("\r\n", "\n") == expected, (kernel, r.returncode, r.stdout, r.stderr)
         print(f"bare: kernel {kernel} booted in QEMU and printed the expected output")
+    with tempfile.TemporaryDirectory(prefix="bit kernel ") as name:
+        outside = Path(name) / "outside.bit"
+        outside.write_text("host { do(cpu >> resume(0)); }\n")
+        r = subprocess.run([compiler, "run", str(outside), "--os", "bare"], capture_output=True, encoding="utf-8", timeout=120)
+        assert r.returncode == 1 and "resume works only inside an interrupt handler" in r.stdout, (r.returncode, r.stdout, r.stderr)
+    print("bare: cpu >> resume outside a handler stops the machine with a message")
 
 
 if __name__ == "__main__":

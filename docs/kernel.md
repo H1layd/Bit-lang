@@ -122,14 +122,33 @@ while i + 2 < r >> sz {
 
 | | |
 |---|---|
-| `cpu >> stack(top, function)` | prepare a stack for a task that will run `function`; returns the value to switch to |
-| `do(cpu >> swap(save_at, next))` | save the current stack pointer at address `save_at` and continue the task `next` |
+| `cpu >> stack(top, function)` | a new task that will run `function` on the stack ending at `top`; returns its context |
+| `do(cpu >> swap(save_at, next))` | store the current context at address `save_at` and continue the context `next` |
+| `do(cpu >> resume(next))` | in an interrupt handler: when the handler ends, continue the context `next` instead of the interrupted one |
 | `do(cpu >> user_init(kernel_stack_top))` | install a GDT with ring 3 segments and a TSS; `int 0x80` becomes callable from user mode; interrupts and `syscall` from ring 3 run on this stack |
 | `do(cpu >> user(address, stack_top))` | jump to ring 3 at `address` with the given stack |
 
-`swap` is a cooperative switch: the saved pointers live in memory you choose (cells of a
-`mem >> take` buffer), and a scheduler is ordinary bit code that picks the next one
-(`examples/kernel/tasks.bit`). A task function that returns ends the machine.
+A context is one number: the address of a saved frame (the table below), with the SSE
+registers saved in the 512 bytes under it. A handler's `frame` argument is the context of
+the interrupted code, `cpu >> stack` makes one for a new task, and `swap` saves the current
+code as one, so all three mix: a task interrupted by the timer can be continued with
+`swap`, and a task that called `swap` can be continued by `resume`. The contexts live in
+memory you choose (cells of a `mem >> take` buffer), and the scheduler is ordinary bit code
+that picks the next one.
+
+`swap` is cooperative (`examples/kernel/tasks.bit`) and never changes whether interrupts
+are on: the next context runs with the caller's setting. `resume` is preemption: a timer
+handler stores `frame`, picks another context and resumes it (`examples/kernel/preempt.bit`);
+a context continued this way gets back its own interrupt setting, so a new task from
+`cpu >> stack` starts with interrupts on. `resume` outside a handler stops the machine with
+a message. A task function that returns ends the machine.
+
+A ring 3 program is a context too: take a new task's frame and turn it into a user one by
+writing `rip`, `cs` 35, `rflags` 514, `rsp` and `ss` 27 into it. Its frame sits at the top
+of the stack given to `cpu >> stack`, and that stack becomes the program's kernel stack:
+whenever such a context is continued, its interrupts and `syscall`s land there. Switching
+`cpu >> set_cr3` before `resume` gives every program its own address space
+(`examples/kernel/processes.bit`).
 
 A handler receives `(vector, error, frame)`; `frame` is the address of the registers saved
 by the interrupt, readable and writable with `mem >> read`/`write`:
@@ -168,7 +187,10 @@ and runs a program that calls the kernel twice with `int 0x80`,
 the interrupt controller, a timer interrupt handled by a bit function) and
 `paging.bit` (new page tables, one physical page at two virtual addresses), `tasks.bit` (two tasks switching stacks), `user.bit` (a ring 3 program making system calls with
 `int 0x80`), `syscall.bit` (the same with the `syscall` instruction), `regions.bit` (the
-physical memory map) and `sse.bit` (`dec` arithmetic in a timer handler).
+physical memory map), `sse.bit` (`dec` arithmetic in a timer handler), `pages.bit` (a
+physical page allocator), `preempt.bit` (two tasks that never yield, switched by the timer)
+and `processes.bit` (two ring 3 programs in their own address spaces at the same virtual
+address, preempted by the timer, calling the kernel with `syscall`).
 `python3 tools/test_bare_kernel.py` builds and boots all of them.
 
 ## How it is built

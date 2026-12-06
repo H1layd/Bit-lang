@@ -1,0 +1,5 @@
+starting two processes
+process 1 calls: 3
+process 2 calls: 3
+each saw only its own memory: true
+the timer switched between processes: true

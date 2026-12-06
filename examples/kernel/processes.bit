@@ -1,0 +1,140 @@
+# Processes: two ring 3 programs, each in its own address space, preempted by the timer.
+# Both run at virtual address 0x40000000, but each has its own page tables mapping it to its
+# own 2 MiB of physical memory. Each program stores its number at 0x40100000 and keeps
+# reporting what it finds there with the syscall instruction; if the two address spaces
+# leaked into each other, a program would see the other's number.
+# Cells: [0] main, [8] process 1, [16] process 2 contexts; [32], [40] alive flags.
+# Tables: [0] the kernel's page tables, [8], [16] the processes'.
+num cells = 0;
+num tables = 0;
+num current = 0;
+num alive = 0;
+num calls_1 = 0;
+num calls_2 = 0;
+num mixed = 0;
+num switches = 0;
+
+fn aligned(num address, num size) { return (address + size - 1) / size * size; }
+
+fn page() {
+    bytes b = mem >> take(8192);
+    num at = aligned(b >> addr, 4096);
+    for i in 0:511 { do(mem >> write(at + i * 8, 0)); }
+    return at;
+}
+
+fn unused() { }
+
+# The context of a ring 3 program: a kernel task frame turned into a user one.
+fn user_frame(num kernel_stack_top, num rip, num rsp) {
+    num f = cpu >> stack(kernel_stack_top, unused);
+    do(mem >> write(f + 136, rip));
+    do(mem >> write(f + 144, 35));
+    do(mem >> write(f + 152, 514));
+    do(mem >> write(f + 160, rsp));
+    do(mem >> write(f + 168, 27));
+    return f;
+}
+
+fn next_process() {
+    for step in 1:2 {
+        num p = (current + step - 1) % 2 + 1;
+        if mem >> read(cells + 24 + p * 8) == 1 { return p; }
+    }
+    return 0;
+}
+
+fn switch_to(num p) {
+    do(current >> ch(p));
+    do(cpu >> set_cr3(mem >> read(tables + p * 8)));
+    do(cpu >> resume(mem >> read(cells + p * 8)));
+}
+
+fn tick(num vector, num error, num frame) {
+    do(cpu >> outb(32, 32));
+    do(mem >> write(cells + current * 8, frame));
+    num p = next_process();
+    if p == 0 { do(p >> ch(current)); }
+    if current != 0 and p != current { do(switches >> ch(switches + 1)); }
+    do(switch_to(p));
+}
+
+fn service(num vector, num error, num frame) {
+    num number = mem >> read(frame + 112);
+    if number == 1 {
+        if mem >> read(frame + 88) != current { do(mixed >> ch(mixed + 1)); }
+        if current == 1 { do(calls_1 >> ch(calls_1 + 1)); } else { do(calls_2 >> ch(calls_2 + 1)); }
+    } else {
+        do(mem >> write(cells + 24 + current * 8, 0));
+        do(alive >> ch(alive - 1));
+        do(switch_to(next_process()));
+    }
+}
+
+host {
+    bytes cell_buffer = mem >> take(64);
+    bytes table_buffer = mem >> take(24);
+    do(cells >> ch(cell_buffer >> addr));
+    do(tables >> ch(table_buffer >> addr));
+    do(mem >> write(tables, cpu >> cr3));
+    # the first GiB, shared by everyone (user-accessible here to keep the example short)
+    num low = page();
+    for i in 0:511 { do(mem >> write(low + i * 8, i * 2097152 + 135)); }
+    # two 2 MiB blocks of free physical memory
+    mas r = mem >> regions;
+    num block = 0;
+    num i = 0;
+    while i + 2 < r >> sz {
+        if block == 0 and r >> get(i + 2, 0) == 1 and r >> get(i + 1, 0) >= 3 * 2097152 {
+            do(block >> ch(aligned(r >> get(i, 0), 2097152)));
+        }
+        do(i >> ch(i + 3));
+    }
+    bytes kernel_stack = mem >> take(16384);
+    do(cpu >> user_init(kernel_stack >> addr + 16384));
+    for p in 1:2 {
+        num physical = block + (p - 1) * 2097152;
+        num pml4 = page();
+        num pdpt = page();
+        num pd = page();
+        do(mem >> write(pml4, pdpt + 7));
+        do(mem >> write(pdpt, low + 7));
+        do(mem >> write(pdpt + 8, pd + 7));
+        do(mem >> write(pd, physical + 135));
+        do(mem >> write(tables + p * 8, pml4));
+        # mov dword [0x40100000], p; mov r12d, 0
+        # again: mov eax, 1; mov ebx, [0x40100000]; syscall; busy wait; inc r12d; cmp r12d, 3; jne again
+        # mov eax, 2; syscall; jmp $
+        mas code = (199, 4, 37, 0, 0, 16, 64, p, 0, 0, 0, 65, 188, 0, 0, 0, 0,
+                    184, 1, 0, 0, 0, 139, 28, 37, 0, 0, 16, 64, 15, 5,
+                    185, 0, 225, 245, 5, 255, 201, 117, 252,
+                    65, 255, 196, 65, 131, 252, 3, 117, 224,
+                    184, 2, 0, 0, 0, 15, 5, 235, 254);
+        num k = 0;
+        for byte in code {
+            do(mem >> write8(physical + k, byte));
+            do(k >> ch(k + 1));
+        }
+        bytes process_stack = mem >> take(16384);
+        do(mem >> write(cells + p * 8, user_frame(process_stack >> addr + 16384, 1073741824, 1073741824 + 2097152)));
+        do(mem >> write(cells + 24 + p * 8, 1));
+    }
+    do(alive >> ch(2));
+    do(cpu >> on(256, service));
+    do(cpu >> outb(32, 17)); do(cpu >> outb(160, 17));
+    do(cpu >> outb(33, 32)); do(cpu >> outb(161, 40));
+    do(cpu >> outb(33, 4)); do(cpu >> outb(161, 2));
+    do(cpu >> outb(33, 1)); do(cpu >> outb(161, 1));
+    do(cpu >> outb(33, 254)); do(cpu >> outb(161, 255));
+    do(cpu >> outb(67, 54));
+    do(cpu >> outb(64, 156)); do(cpu >> outb(64, 46));
+    do(cpu >> on(32, tick));
+    print("starting two processes");
+    do(cpu >> irq_on);
+    while alive > 0 { do(cpu >> halt); }
+    do(cpu >> irq_off);
+    print("process 1 calls: {calls_1}");
+    print("process 2 calls: {calls_2}");
+    print("each saw only its own memory: {mixed == 0}");
+    print("the timer switched between processes: {switches > 0}");
+}
