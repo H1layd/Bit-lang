@@ -35,7 +35,7 @@ def make_commit(mirror, sha, mutate=None, garbage=False):
     stage = os.path.join(mirror, "stage", "Bit-lang-" + sha)
     shutil.rmtree(stage, ignore_errors=True)
     os.makedirs(stage)
-    for name in ("bitc.bit", "version.bit", "release.bit", "plugins.bit", "backend", "bootstrap", "bootstrap.sh", "bootstrap.ps1", "install.sh"):
+    for name in ("bitc.bit", "version.bit", "release.bit", "plugins.bit", "official", "backend", "bootstrap", "bootstrap.sh", "bootstrap.ps1", "install.sh"):
         if not os.path.exists(os.path.join(ROOT, name)):
             continue
         src = os.path.join(ROOT, name)

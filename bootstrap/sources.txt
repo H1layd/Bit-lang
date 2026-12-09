@@ -3,6 +3,7 @@ bitc.bit
 version.bit
 release.bit
 plugins.bit
+official/ui.bit
 backend/arm64_assemble.bit
 backend/arm64_encode.bit
 backend/assemble.bit

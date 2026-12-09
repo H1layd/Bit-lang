@@ -32,11 +32,12 @@ def main():
             print('native build:',osname,arch,'deterministic, no external helpers')
         # The optional window/font modules must also assemble without an SDK or
         # helper programs in an installed user's PATH. No GUI is opened in CI.
+        ui_compiler=Path(subprocess.run(['python3',str(ROOT/'tools'/'ui_compiler.py'),'--compiler',str(compiler)],capture_output=True,text=True,check=True).stdout.strip())
         gui=work/'native-ui.bit'
         gui.write_text('host { window w=ui_window("native UI",64,64); WindowFrame f=w >> poll; num h=ui_font_height("sans",18); do(w >> close); }\n')
         for osname,arch in [('macos','arm64'),('macos','x86_64'),('windows','x86_64')]:
             target=work/('ui-'+osname+'-'+arch+('.exe' if osname=='windows' else ''))
-            command=[compiler,'build',gui,'--os',osname,'--arch',arch,'-o',target]
+            command=[ui_compiler,'build',gui,'--os',osname,'--arch',arch,'-o',target]
             result=run(*command);assert result.returncode==0,(command,result.stdout,result.stderr)
             before=target.read_bytes();result=run(*command)
             assert result.returncode==0 and target.read_bytes()==before,('UI build changed bytes',osname,arch)

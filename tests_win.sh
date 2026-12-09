@@ -21,7 +21,8 @@ add() {  # id файл вход ожидаемое с_кодом
     if [ "$stack_check" = 1 ]; then
         python3 tools/build_windows_stack_checked.py "$2" "$W/$1.exe" >"$W/$1.build" 2>&1
     else
-        ./bitc build "$2" -o "$W/$1.exe" --os windows >"$W/$1.build" 2>&1
+        bc=./bitc; [ "$1" = fix_ui_fonts ] && bc="$(python3 tools/ui_compiler.py)"
+        "$bc" build "$2" -o "$W/$1.exe" --os windows >"$W/$1.build" 2>&1
     fi
     code=$?
     if [ "$code" != 0 ]; then

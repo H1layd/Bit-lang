@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = ["bitc.bit", "version.bit", "release.bit", "plugins.bit", "backend"]
+SOURCES = ["bitc.bit", "version.bit", "release.bit", "plugins.bit", "official", "backend"]
 PROGRAM = """host {
     print("{popcount(255)} {popcount(0)} {popcount(32767)}");
     print("{rotl(1, 3)} {rotr(8, 3)} {rotl(5, 0)}");
@@ -121,7 +121,23 @@ def main():
         expect(left == ["banner.bit", "cycles.bit", "list"], "no leftover files: " + str(left))
         expect("removed" in bit("minus", "banner"), "minus removes a patch")
         expect("hello from the banner plugin" not in bit(ok=False), "the original function is back")
-    print("plugins: plus, minus, patches, listing, confirmation and rollback checked")
+
+        # the official ui plugin carries the window and drawing runtime that the compiler core does not
+        window = work / "window.bit"
+        window.write_text('host { window w = ui_window("t", 100, 100); do(w >> close); }\n', encoding="utf-8")
+        targets = [("windows", "x86_64"), ("macos", "arm64"), ("macos", "x86_64")]
+        for target, arch in targets:
+            out = bit("build", str(window), "--os", target, "--arch", arch, "-o", str(work / "w.out"), ok=False)
+            expect("add the ui plugin with: bitc plus ui" in out, "windows need the ui plugin on " + target + ": " + out)
+        out = bit("plus", "--diff", "ui")
+        expect("plugin ui: module" in out, out)
+        expect("plugin ui installed" in bit("plus", "ui", "--yes"), "official ui plugin installs by name")
+        for target, arch in targets:
+            result = work / ("w-" + target + "-" + arch)
+            bit("build", str(window), "--os", target, "--arch", arch, "-o", str(result))
+            expect(result.exists() or result.with_suffix(".exe").exists(), "window program builds with the ui plugin on " + target)
+        expect("removed" in bit("minus", "ui"), "ui plugin can be removed")
+    print("plugins: plus, minus, patches, official ui, listing, confirmation and rollback checked")
 
 
 if __name__ == "__main__":

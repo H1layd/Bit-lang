@@ -22,6 +22,22 @@ name. Add `--yes` only in scripts. Only add plugins you trust.
 The sources are looked up in `$BIT_SOURCE`, otherwise in `~/.bit/src`. The new compiler replaces
 the one in `~/.bit/bin` (or the compiler built in the source folder).
 
+## Official plugins
+
+Plugins that ship with bit live in `official/` and are added by name:
+
+| Plugin | What it adds |
+|---|---|
+| `ui` | the window, drawing and DX11 runtime: `window`, `ui_window`, `use ui;` programs and DX11 overlays |
+
+```
+bitc plus ui
+```
+
+The compiler core does not carry this code. A program that opens a window without the plugin
+stops with `this program uses windows: add the ui plugin with: bitc plus ui`.
+`official/ui.bit` is generated from `rt/window` and `rt/dx11` by `tools/embed_rt.bit`; do not edit it.
+
 ## Writing a plugin
 
 A plugin is a bit file with five functions:

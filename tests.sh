@@ -32,10 +32,11 @@ for a in $ARCHES; do
     done
     for f in tests/fixes/*.bit; do
         n="${f%.bit}"; inp=/dev/null; [ -f "$n.in" ] && inp="$n.in"
+        bc=./bitc; [ "$(basename "$n")" = ui_fonts ] && bc="$(python3 tools/ui_compiler.py)"
         if [ "$(basename "$n")" = workenv ]; then
-            out=$(./bitc run "$f" --arch "$a" -- "$helper" < "$inp" 2>&1; echo "$? ")
+            out=$("$bc" run "$f" --arch "$a" -- "$helper" < "$inp" 2>&1; echo "$? ")
         else
-            out=$(./bitc run "$f" --arch "$a" < "$inp" 2>&1; echo "$? ")
+            out=$("$bc" run "$f" --arch "$a" < "$inp" 2>&1; echo "$? ")
         fi
         if [ "$out" = "$(cat "$n.out")" ]; then
             pass

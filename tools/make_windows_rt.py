@@ -5385,7 +5385,7 @@ lock_asm = open("rt/lock/windows.s").read()
 out += "\n" + lock_asm
 decimal_asm = open("rt/decimal/windows.s").read()
 out += "\n" + decimal_asm
-out += "\n" + open("rt/window/windows.s").read()
+# the window runtime (rt/window/windows.s) is shipped by the ui plugin, not by the core runtime
 out += "\n// BEGIN GENERATED COMPILER CLI\n" + open("rt/compiler_cli/x86_64-windows.s").read() + "// END GENERATED COMPILER CLI\n"
 open("rt/x86_64-windows.s", "w").write(out)
 

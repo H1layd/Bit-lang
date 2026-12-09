@@ -13,7 +13,7 @@ def main():
  env=dict(os.environ,BIT_LINKER='own',BIT_NO_UPDATE_CHECK='1')
  with tempfile.TemporaryDirectory(prefix='bit release ') as tmp:
   tree=Path(tmp)
-  for name in ['bitc.bit','release.bit','plugins.bit','backend']:
+  for name in ['bitc.bit','release.bit','plugins.bit','official','backend']:
    source=ROOT/name;target=tree/name
    if source.is_dir():shutil.copytree(source,target)
    else:shutil.copy2(source,target)
