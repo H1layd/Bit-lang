@@ -4,6 +4,8 @@
 
 ## Unreleased — system primitives
 
+- Let plugins replace functions of the compiler itself: a file with `# patches:` and `# compiler:` header lines swaps the named functions and keeps each original as `name_original`. A plugin made for another compiler version, two plugins replacing one function, or a missing function are refused before anything changes; `bitc plus --diff file.bit` shows what would be replaced. Example `banner` plugin and tests added.
+
 - Add compiler plugins: `bitc plus file.bit` adds functions with their own machine code, `bitc plus` lists them with sha256, `bitc minus name` removes one. The compiler rebuilds itself, verifies the result and keeps `bitc.old`; failures change nothing. Two example plugins (`bits`, `cycles`) and a sandbox test cover add, use, list, confirmation, rollback and removal. `plugins.bit` joins the source manifest.
 
 - Regenerate all four native seeds; add system-primitive CI/oracle coverage and record successful full macOS/Arch/Windows checks. Prefer and identify upstream OpenSSL in AES tests. TLS remains a separate documented stage with mandatory certificate/host validation.

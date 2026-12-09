@@ -10671,6 +10671,72 @@ fn plug_sha(string path) {
     return out;
 }
 
+# A plugin file that starts with "# patches: name name" and "# compiler: 0.1.9" replaces those functions
+# of the compiler. The original stays available as name_original().
+fn plug_header(string path, string key) {
+    file f = path;
+    string want = "# {key}:";
+    for line in split_lines(f >> read) {
+        string t = trim(line);
+        if starts(t, want) {
+            return trim(t >> bytes >> text(want >> sz, 1000000));
+        }
+    }
+    return "";
+}
+
+fn plug_kind(string path) {
+    if plug_header(path, "patches") != "" { return "patch"; }
+    return "module";
+}
+
+# writes bitc.patched.bit (the compiler with every patch applied); returns "" or an error text
+fn plug_patched(string tree, mas lines) {
+    file stale = tree + "/bitc.patched.bit";
+    if stale >> exists { do(stale >> remove); }
+    mas replaced = (string);
+    mas texts = (string);
+    for line in lines {
+        string n = nib_words(line) >> get(0, "");
+        string path = tree + "/plugins/{n}.bit";
+        if plug_kind(path) == "patch" {
+            string want = plug_header(path, "compiler");
+            if want != rel.number() { return "plugin {n} is made for compiler {want}, this one is {rel.number()}"; }
+            for fname in nib_words(plug_header(path, "patches")) {
+                if replaced >> has(fname) { return "two plugins replace {fname}"; }
+                do(replaced >> add(fname));
+            }
+            file pf = path;
+            do(texts >> add(pf >> read));
+        }
+    }
+    if replaced >> sz == 0 { return ""; }
+    file bf = tree + "/bitc.bit";
+    mas out = (string);
+    mas seen = (string);
+    for l in split_lines(bf >> read) {
+        string cur = l;
+        for fname in replaced {
+            string head = "fn {fname}(";
+            if starts(l, head) {
+                do(cur >> ch("fn {fname}_original(" + (l >> bytes >> text(head >> sz, 1000000))));
+                do(seen >> add(fname));
+            }
+        }
+        do(out >> add(cur));
+    }
+    for fname in replaced {
+        if not (seen >> has(fname)) { return "the compiler has no function {fname}"; }
+    }
+    for t in texts {
+        do(out >> add(""));
+        do(out >> add(t));
+    }
+    file pg = tree + "/bitc.patched.bit";
+    do(pg >> write((out >> join("\n")) + "\n"));
+    return "";
+}
+
 fn plug_list(string tree) { return nib_file_lines(tree + "/plugins/list"); }
 
 fn plug_save(string tree, mas lines) {
@@ -10686,12 +10752,14 @@ fn plug_save(string tree, mas lines) {
     string lb = ""; string sg = ""; string rs = ""; string ab = "";
     for line in lines {
         string n = nib_words(line) >> get(0, "");
-        do(uses >> ch(uses + "use \"plugins/{n}.bit\" as p_{n};\n"));
-        do(nm >> ch(nm + "    for item in p_{n}.names() {{ do(out >> add(item)); }}\n"));
-        do(lb >> ch(lb + "    if p_{n}.names() >> has(name) {{ return p_{n}.label(name); }}\n"));
-        do(sg >> ch(sg + "    if p_{n}.names() >> has(name) {{ return p_{n}.signature(name); }}\n"));
-        do(rs >> ch(rs + "    if p_{n}.names() >> has(name) {{ return p_{n}.result(name); }}\n"));
-        do(ab >> ch(ab + "    do(p_{n}.asm(os, used, out));\n"));
+        if plug_kind(tree + "/plugins/{n}.bit") == "module" {
+            do(uses >> ch(uses + "use \"plugins/{n}.bit\" as p_{n};\n"));
+            do(nm >> ch(nm + "    for item in p_{n}.names() {{ do(out >> add(item)); }}\n"));
+            do(lb >> ch(lb + "    if p_{n}.names() >> has(name) {{ return p_{n}.label(name); }}\n"));
+            do(sg >> ch(sg + "    if p_{n}.names() >> has(name) {{ return p_{n}.signature(name); }}\n"));
+            do(rs >> ch(rs + "    if p_{n}.names() >> has(name) {{ return p_{n}.result(name); }}\n"));
+            do(ab >> ch(ab + "    do(p_{n}.asm(os, used, out));\n"));
+        }
     }
     do(t >> ch(t + uses + "\nfn names() {{\n" + nm + "    return out;\n}}\n\n"));
     do(t >> ch(t + "fn label(string name) {{\n" + lb + "    return \"\";\n}}\n\n"));
@@ -10712,10 +10780,15 @@ fn plug_rebuild(string tree) {
     if not (probe >> exists) { do(installed >> ch(tree + "/bitc" + suffix)); }
     string mid = tree + "/bitc1" + suffix;
     string fin = tree + "/bitc.plus" + suffix;
-    mas b1 = (installed, "build", tree + "/bitc.bit", "-o", mid);
+    string perr = plug_patched(tree, plug_list(tree));
+    if perr != "" { return perr; }
+    string src = tree + "/bitc.bit";
+    file patched = tree + "/bitc.patched.bit";
+    if patched >> exists { do(src >> ch(tree + "/bitc.patched.bit")); }
+    mas b1 = (installed, "build", src, "-o", mid);
     string o1 = run_native_tool(b1);
     if term >> status != 0 { return "the compiler with these plugins did not build, nothing was changed:\n{o1}"; }
-    mas b2 = (mid, "build", tree + "/bitc.bit", "-o", fin);
+    mas b2 = (mid, "build", src, "-o", fin);
     string o2 = run_native_tool(b2);
     if term >> status != 0 { return "the new compiler did not rebuild itself, nothing was changed:\n{o2}"; }
     bool same = false;
@@ -10761,13 +10834,28 @@ fn plug_cli(mas args) {
     for line in lines { do(before >> add(line)); }
     string name = "";
     if cmd == "plus" {
+        bool diff = args >> get(1, "") == "--diff";
         string path = args >> get(1, "");
-        bool yes = args >> get(2, "") == "--yes";
+        if diff { do(path >> ch(args >> get(2, ""))); }
+        bool yes = args >> get(2, "") == "--yes" or args >> get(3, "") == "--yes";
         file src = path;
         if not (src >> exists) { do(stop("no such file: {path}")); }
         do(name >> ch(path >> replace("\\", "/") >> split("/") >> last("")));
         if ends(name, ".bit") { do(name >> ch(name >> bytes >> text(0, (name >> sz) - 4))); }
         if not plug_name_ok(name) { do(stop("plugin name {name}: use a-z, 0-9 and _, starting with a letter")); }
+        string kind = plug_kind(path);
+        if kind == "patch" and plug_header(path, "compiler") != rel.number() {
+            do(stop("plugin {name} is made for compiler {plug_header(path, "compiler")}, this one is {rel.number()}"));
+        }
+        if diff {
+            print("plugin {name}: {kind}");
+            if kind == "patch" {
+                for fname in nib_words(plug_header(path, "patches")) { print("  replaces {fname}; the original stays as {fname}_original"); }
+            } else {
+                print("  adds names to the compiler");
+            }
+            return;
+        }
         string sum = plug_sha(path);
         print("plugin {name}  sha256 {sum}");
         print("It runs inside the compiler. Only add plugins you trust.");
@@ -10825,7 +10913,7 @@ fn usage() {
     print("  bitc search [text]        find packages in the index");
     print("");
     print("  bitc --version [--verbose] language version (and build identity)");
-    print("  bitc plus file.bit       add a plugin to the compiler (bitc plus lists them)");
+    print("  bitc plus [--diff] file.bit  add a plugin to the compiler (bitc plus lists them)");
     print("  bitc minus name          remove a plugin");
     print("  bitc upgrade [--check]    install the newest bit from GitHub (--check only looks)");
     print("");

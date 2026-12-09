@@ -25,6 +25,11 @@ PROGRAM = """host {
 WANT = "8 0 15\n8 1 5\ncycles ok: true"
 
 
+def current_release():
+    text = (ROOT / "release.bit").read_text(encoding="utf-8")
+    return text.split('return "')[1].split('"')[0]
+
+
 def fail(message):
     print("plugin test FAILED:", message)
     sys.exit(1)
@@ -89,7 +94,26 @@ def main():
         expect(bit("plus").splitlines() == [listed[1]], "only cycles is left")
         expect("does not exist" in bit("run", str(program), ok=False), "removed functions are gone")
         bit("minus", "bits", ok=False)
-    print("plugins: plus, minus, listing, confirmation and rollback checked")
+
+        # a plugin that replaces a function of the compiler itself
+        banner = ROOT / "examples/plugins/banner.bit"
+        expect("replaces usage" in bit("plus", "--diff", str(banner)), "--diff shows what is replaced")
+        expect("plugin banner installed" in bit("plus", str(banner), "--yes"), "patch plugin installs")
+        shown = bit(ok=False)
+        expect(shown.startswith("hello from the banner plugin") and "bitc — compiler for the bit language" in shown, shown)
+        again = work / "second.bit"
+        again.write_text('# patches: usage\n# compiler: ' + current_release() + '\nfn usage() { }\n', encoding="utf-8")
+        expect("two plugins replace usage" in bit("plus", str(again), "--yes", ok=False), "two patches of one function")
+        old = work / "oldver.bit"
+        old.write_text("# patches: usage\n# compiler: 9.9.9\nfn usage() { }\n", encoding="utf-8")
+        expect("is made for compiler 9.9.9" in bit("plus", str(old), "--yes", ok=False), "wrong compiler version")
+        ghost = work / "ghost.bit"
+        ghost.write_text('# patches: no_such_function\n# compiler: ' + current_release() + '\nfn no_such_function() { }\n', encoding="utf-8")
+        expect("no function no_such_function" in bit("plus", str(ghost), "--yes", ok=False), "a function that does not exist")
+        expect("hello from the banner plugin" in bit(ok=False), "failed installs change nothing")
+        expect("removed" in bit("minus", "banner"), "minus removes a patch")
+        expect("hello from the banner plugin" not in bit(ok=False), "the original function is back")
+    print("plugins: plus, minus, patches, listing, confirmation and rollback checked")
 
 
 if __name__ == "__main__":

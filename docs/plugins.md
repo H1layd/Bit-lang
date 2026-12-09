@@ -42,7 +42,30 @@ Instructions the built-in assembler does not know can be written as raw words
 
 Plugin names use `a-z`, `0-9` and `_` and start with a letter. Two plugins cannot add the same name.
 
+## Replacing parts of the compiler
+
+A plugin may also replace functions of the compiler itself. Such a file starts with two header lines
+and then contains ordinary functions:
+
+```
+# patches: usage
+# compiler: 0.1.9
+
+fn usage() {
+    print("hello");
+    do(usage_original());
+}
+```
+
+`bitc plus` renames the compiler's own `usage` to `usage_original` and puts the plugin's version in
+its place, so the plugin can wrap the original or replace it completely. Other functions in the file
+are added to the compiler as helpers. `# compiler:` must equal the compiler's release number, so a
+plugin made for another version is refused. Two plugins cannot replace the same function, and a
+function that does not exist is an error. `bitc plus --diff file.bit` shows what a plugin would replace
+without installing it. A file is either this kind or the kind with `names()` above, not both.
+See `examples/plugins/banner.bit`.
+
 ## Limits
 
-Plugins add functions, not new types or methods. `bitc upgrade` installs the compiler from the
+Plugins that add functions do not add new types or methods. `bitc upgrade` installs the compiler from the
 published sources, which have no plugins: run `bitc plus` again afterwards.

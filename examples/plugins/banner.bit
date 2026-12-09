@@ -1,0 +1,10 @@
+# patches: usage
+# compiler: 0.1.9
+# banner.bit — a compiler plugin that replaces a function of the compiler itself.
+# The usual help is printed after one extra line: the original is still there as usage_original().
+# Add it with: bitc plus examples/plugins/banner.bit
+
+fn usage() {
+    print("hello from the banner plugin");
+    do(usage_original());
+}
