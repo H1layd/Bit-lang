@@ -1,0 +1,23 @@
+# cycles.bit — a compiler plugin: cycles() returns the processor's cycle counter.
+# Add it with: bitc plus examples/plugins/cycles.bit
+# The instructions are written as raw bytes because the built-in assembler does not know them:
+# rdtsc on x86-64 and, on arm64, the instruction `mrs x0, cntvct_el0` is written as its raw word.
+# Take two readings and subtract them to time a piece of code.
+
+fn names() {
+    mas out = ("cycles");
+    return out;
+}
+
+fn label(string name) { return "cycles"; }
+fn signature(string name) { return ""; }
+fn result(string name) { return "num"; }
+
+fn asm(string os, mas used, mas out) {
+    if not (used >> has("cycles")) { return; }
+    if os == "macos-arm" {
+        do(out >> add("_bit_cycles:\n	.long 0xd53be040\n	ret\n"));
+    } else {
+        do(out >> add("_bit_cycles:\n	.byte 0x0f, 0x31\n	shl rdx, 32\n	or rax, rdx\n	ret\n"));
+    }
+}

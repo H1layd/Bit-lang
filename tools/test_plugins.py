@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Check `bitc plus` / `bitc minus` in a sandbox: plugins are added, used, listed and removed.
+
+A copy of the compiler sources and a private BIT_HOME are used, so nothing real is changed.
+Runs on macOS and Linux (native Windows cannot run programs through `bitc run`).
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES = ["bitc.bit", "version.bit", "release.bit", "plugins.bit", "backend"]
+PROGRAM = """host {
+    print("{popcount(255)} {popcount(0)} {popcount(32767)}");
+    print("{rotl(1, 3)} {rotr(8, 3)} {rotl(5, 0)}");
+    num a = cycles();
+    num b = cycles();
+    print("cycles ok: {b >= a and a > 0}");
+}
+"""
+WANT = "8 0 15\n8 1 5\ncycles ok: true"
+
+
+def fail(message):
+    print("plugin test FAILED:", message)
+    sys.exit(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, default=ROOT / "bitc")
+    args = parser.parse_args()
+    compiler = args.compiler.resolve()
+    with tempfile.TemporaryDirectory(prefix="bit plugins ") as folder:
+        work = Path(folder)
+        home, tree = work / "home", work / "source tree"
+        (home / "bin").mkdir(parents=True)
+        tree.mkdir()
+        for name in SOURCES:
+            source = ROOT / name
+            if source.is_dir():
+                shutil.copytree(source, tree / name)
+            else:
+                shutil.copy2(source, tree / name)
+        shutil.copy2(compiler, home / "bin" / "bitc")
+        bitc = str(home / "bin" / "bitc")
+        env = dict(os.environ, BIT_HOME=str(home), BIT_SOURCE=str(tree))
+        program = work / "use.bit"
+        program.write_text(PROGRAM, encoding="utf-8")
+
+        def bit(*cmd, ok=True, stdin=None):
+            r = subprocess.run([bitc, *cmd], env=env, capture_output=True, text=True, input=stdin, timeout=900)
+            text = (r.stdout + r.stderr).strip()
+            if (r.returncode == 0) != ok:
+                fail(f"bitc {' '.join(cmd)} -> exit {r.returncode}: {text}")
+            return text
+
+        def expect(cond, what):
+            if not cond:
+                fail(what)
+
+        expect(bit("plus") == "no plugins", "starts empty")
+        expect("does not exist" in bit("run", str(program), ok=False), "functions are missing before plus")
+
+        bits, cycles = ROOT / "examples/plugins/bits.bit", ROOT / "examples/plugins/cycles.bit"
+        out = bit("plus", str(bits), stdin="wrong\n", ok=False)
+        expect("cancelled" in out and bit("plus") == "no plugins", "a wrong confirmation changes nothing: " + out)
+        out = bit("plus", str(bits), "--yes")
+        expect("sha256" in out and "plugin bits installed" in out, out)
+        expect("plugin cycles installed" in bit("plus", str(cycles), "--yes"), "second plugin")
+        listed = bit("plus").splitlines()
+        expect(len(listed) == 2 and listed[0].startswith("bits ") and listed[1].startswith("cycles "), str(listed))
+        expect(bit("run", str(program)) == WANT, "plugins work")
+        expect((home / "bin" / "bitc.old").exists(), "the previous compiler is kept")
+
+        broken = work / "broken.bit"
+        broken.write_text("fn names() { return 5; }\n", encoding="utf-8")
+        out = bit("plus", str(broken), "--yes", ok=False)
+        expect(bit("plus").splitlines() == listed, "a broken plugin does not change the list: " + out)
+        expect(bit("run", str(program)) == WANT, "the compiler still works after a broken plugin")
+        bit("plus", str(work / "Bad Name.bit"), "--yes", ok=False)
+        bit("plus", str(work / "missing.bit"), "--yes", ok=False)
+
+        expect("removed" in bit("minus", "bits"), "minus")
+        expect(bit("plus").splitlines() == [listed[1]], "only cycles is left")
+        expect("does not exist" in bit("run", str(program), ok=False), "removed functions are gone")
+        bit("minus", "bits", ok=False)
+    print("plugins: plus, minus, listing, confirmation and rollback checked")
+
+
+if __name__ == "__main__":
+    main()

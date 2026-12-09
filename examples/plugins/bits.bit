@@ -1,0 +1,42 @@
+# bits.bit — a compiler plugin: popcount(x), rotl(x, n), rotr(x, n).
+# Add it with: bitc plus examples/plugins/bits.bit
+# After that any program can call these three functions like built-in ones.
+
+fn names() {
+    mas out = ("popcount", "rotl", "rotr");
+    return out;
+}
+
+fn label(string name) { return name; }
+
+fn signature(string name) {
+    if name == "popcount" { return "num"; }
+    return "num,num";
+}
+
+fn result(string name) { return "num"; }
+
+# arguments arrive in x0, x1 (arm64) or rdi, rsi (x86-64); the answer goes back in x0 / rax
+fn asm(string os, mas used, mas out) {
+    if os == "macos-arm" {
+        if used >> has("popcount") {
+            do(out >> add("_bit_popcount:\n	mov x1, x0\n	mov x0, #0\n_bit_popcount_loop:\n	cbz x1, _bit_popcount_done\n	sub x2, x1, #1\n	and x1, x1, x2\n	add x0, x0, #1\n	b _bit_popcount_loop\n_bit_popcount_done:\n	ret\n"));
+        }
+        if used >> has("rotl") {
+            do(out >> add("_bit_rotl:\n	lsl x2, x0, x1\n	mov x3, #64\n	sub x3, x3, x1\n	lsr x0, x0, x3\n	orr x0, x0, x2\n	ret\n"));
+        }
+        if used >> has("rotr") {
+            do(out >> add("_bit_rotr:\n	lsr x2, x0, x1\n	mov x3, #64\n	sub x3, x3, x1\n	lsl x0, x0, x3\n	orr x0, x0, x2\n	ret\n"));
+        }
+    } else {
+        if used >> has("popcount") {
+            do(out >> add("_bit_popcount:\n	xor eax, eax\n_bit_popcount_loop:\n	test rdi, rdi\n	je _bit_popcount_done\n	mov rcx, rdi\n	sub rcx, 1\n	and rdi, rcx\n	add rax, 1\n	jmp _bit_popcount_loop\n_bit_popcount_done:\n	ret\n"));
+        }
+        if used >> has("rotl") {
+            do(out >> add("_bit_rotl:\n	mov rcx, rsi\n	mov rax, rdi\n	shl rax, cl\n	mov rdx, 64\n	sub rdx, rsi\n	mov rcx, rdx\n	shr rdi, cl\n	or rax, rdi\n	ret\n"));
+        }
+        if used >> has("rotr") {
+            do(out >> add("_bit_rotr:\n	mov rcx, rsi\n	mov rax, rdi\n	shr rax, cl\n	mov rdx, 64\n	sub rdx, rsi\n	mov rcx, rdx\n	shl rdi, cl\n	or rax, rdi\n	ret\n"));
+        }
+    }
+}

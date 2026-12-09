@@ -14,6 +14,7 @@ code examples and are maintained together.
 | [Language reference](language.md) | Syntax, types, methods and checks |
 | [Memory and resources](memory.md) | Sharing, cleanup, manual lifetimes |
 | [Packages](packages.md) | nibble and standard package APIs |
+| [Plugins](plugins.md) | compiler plugins: `bitc plus` / `bitc minus` |
 | [Channel contract](channels.md) | Blocking, close and ownership |
 | [External programs audit](external-programs.md) | Utilities versus OS libraries |
 | [Release readiness](release-readiness.md) | Validation and known limits |

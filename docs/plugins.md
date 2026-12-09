@@ -1,0 +1,48 @@
+# Compiler plugins
+
+[Русский](plugins.ru.md)
+
+A plugin adds names to the compiler itself: new functions with their own machine code.
+Programs then call them like built-in ones. Libraries (`use json;`) stay as they are;
+plugins are for things a library cannot do.
+
+```
+bitc plus examples/plugins/bits.bit     # add a plugin
+bitc plus                               # list plugins: name and sha256
+bitc minus bits                         # remove it
+```
+
+`plus` copies the file into the compiler sources, rebuilds the compiler with it, checks that
+the new compiler builds itself again with identical output, and only then replaces the running
+one. The previous compiler is kept as `bitc.old`. If anything fails, nothing is changed.
+
+A plugin runs **inside the compiler**, so `plus` prints its sha256 and asks you to type the plugin
+name. Add `--yes` only in scripts. Only add plugins you trust.
+
+The sources are looked up in `$BIT_SOURCE`, otherwise in `~/.bit/src`. The new compiler replaces
+the one in `~/.bit/bin` (or the compiler built in the source folder).
+
+## Writing a plugin
+
+A plugin is a bit file with five functions:
+
+| Function | Returns |
+|---|---|
+| `names()` | the names it adds, as a `mas` of strings |
+| `label(name)` | the assembly label that is called, without the `_bit_` prefix |
+| `signature(name)` | argument types separated by commas: `""`, `"num"`, `"num,num"`, `"string,num"` |
+| `result(name)` | the result type: `"num"`, `"string"`, `"void"` |
+| `asm(os, used, out)` | adds assembly lines to `out` for the names listed in `used` |
+
+`os` is `macos-arm`, `macos-x86`, `linux` or `windows`. Arguments arrive in `x0, x1, ...`
+(arm64) or `rdi, rsi, rdx, rcx, ...` (x86-64); the answer goes back in `x0` / `rax`.
+Only the names a program actually calls are listed in `used`, so unused plugins cost nothing.
+Instructions the built-in assembler does not know can be written as raw words
+(`.long`) or bytes (`.byte`). See `examples/plugins/`.
+
+Plugin names use `a-z`, `0-9` and `_` and start with a letter. Two plugins cannot add the same name.
+
+## Limits
+
+Plugins add functions, not new types or methods. `bitc upgrade` installs the compiler from the
+published sources, which have no plugins: run `bitc plus` again afterwards.

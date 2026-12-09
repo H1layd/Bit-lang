@@ -2,6 +2,7 @@ bit-sources-v1
 bitc.bit
 version.bit
 release.bit
+plugins.bit
 backend/arm64_assemble.bit
 backend/arm64_encode.bit
 backend/assemble.bit
