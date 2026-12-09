@@ -10797,18 +10797,20 @@ fn plug_rebuild(string tree) {
     mas smoke = (fin, "--version");
     string sr = run_native_tool(smoke);
     if term >> status != 0 { return "the new compiler does not start, nothing was changed:\n{sr}"; }
-    string fresh = installed + ".new";
+    string stem = installed;
+    if windows { do(stem >> ch(installed >> bytes >> text(0, (installed >> sz) - 4))); }
+    string fresh = stem + ".new" + suffix;
     recover {
         file built = fin;
         do(built >> copy(fresh));
         if _bitc_executable(fresh) != 0 { do(term >> fail("cannot make the new compiler executable")); }
         file now = installed;
         if now >> exists {
-            do(now >> copy(installed + ".old"));
+            do(now >> copy(stem + ".old" + suffix));
             if windows {
-                file gone = installed + ".replaced.exe";
+                file gone = stem + ".replaced.exe";
                 if gone >> exists { do(gone >> remove); }
-                do(now >> move(installed + ".replaced.exe"));
+                do(now >> move(stem + ".replaced.exe"));
             }
         }
         file nf = fresh;
@@ -10843,39 +10845,62 @@ fn plug_cli(mas args) {
         do(name >> ch(path >> replace("\\", "/") >> split("/") >> last("")));
         if ends(name, ".bit") { do(name >> ch(name >> bytes >> text(0, (name >> sz) - 4))); }
         if not plug_name_ok(name) { do(stop("plugin name {name}: use a-z, 0-9 and _, starting with a letter")); }
-        string kind = plug_kind(path);
-        if kind == "patch" and plug_header(path, "compiler") != rel.number() {
-            do(stop("plugin {name} is made for compiler {plug_header(path, "compiler")}, this one is {rel.number()}"));
+        # work on a private copy: what is shown, confirmed and installed is exactly this file
+        dir pd = tree + "/plugins";
+        do(pd >> make);
+        string pending = tree + "/plugins/{name}.pending";
+        file pf = pending;
+        do(src >> copy(pending));
+        string kind = plug_kind(pending);
+        if kind == "patch" and plug_header(pending, "compiler") != rel.number() {
+            string want = plug_header(pending, "compiler");
+            do(pf >> remove);
+            do(stop("plugin {name} is made for compiler {want}, this one is {rel.number()}"));
         }
         if diff {
             print("plugin {name}: {kind}");
             if kind == "patch" {
-                for fname in nib_words(plug_header(path, "patches")) { print("  replaces {fname}; the original stays as {fname}_original"); }
+                for fname in nib_words(plug_header(pending, "patches")) { print("  replaces {fname}; the original stays as {fname}_original"); }
             } else {
                 print("  adds names to the compiler");
             }
+            do(pf >> remove);
             return;
         }
-        string sum = plug_sha(path);
+        string sum = plug_sha(pending);
         print("plugin {name}  sha256 {sum}");
         print("It runs inside the compiler. Only add plugins you trust.");
         if not yes {
             print("Type the plugin name to continue:");
             string answer >> input;
-            if answer != name { do(stop("cancelled")); }
+            if answer != name {
+                do(pf >> remove);
+                do(stop("cancelled"));
+            }
         }
-        dir pd = tree + "/plugins";
-        do(pd >> make);
-        do(src >> copy(tree + "/plugins/{name}.bit"));
+        string target = tree + "/plugins/{name}.bit";
+        string spare = tree + "/plugins/{name}.previous";
+        file tf = target;
+        bool had = tf >> exists;
+        if had {
+            do(tf >> copy(spare));
+            do(tf >> remove);
+        }
+        do(pf >> move(target));
         mas kept = (string);
         for line in lines { if nib_words(line) >> get(0, "") != name { do(kept >> add(line)); } }
         do(kept >> add("{name} {sum}"));
         do(plug_save(tree, kept));
         string failed = plug_rebuild(tree);
+        file sf = spare;
         if failed != "" {
+            file bad = target;
+            if bad >> exists { do(bad >> remove); }
+            if had { do(sf >> move(target)); }
             do(plug_save(tree, before));
             do(stop(failed));
         }
+        if sf >> exists { do(sf >> remove); }
         print("plugin {name} installed; the previous compiler is kept as bitc.old");
         return;
     }
