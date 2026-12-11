@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Native images on all targets with build helper programs absent from PATH."""
-import argparse, os, platform, shutil, struct, subprocess, tempfile
+import argparse, os, platform, shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 
@@ -32,7 +32,7 @@ def main():
             print('native build:',osname,arch,'deterministic, no external helpers')
         # The optional window/font modules must also assemble without an SDK or
         # helper programs in an installed user's PATH. No GUI is opened in CI.
-        ui_compiler=Path(subprocess.run(['python3',str(ROOT/'tools'/'ui_compiler.py'),'--compiler',str(compiler)],capture_output=True,text=True,check=True).stdout.strip())
+        ui_compiler=Path(subprocess.run([sys.executable,str(ROOT/'tools'/'ui_compiler.py'),'--compiler',str(compiler)],capture_output=True,text=True,check=True).stdout.strip())
         gui=work/'native-ui.bit'
         gui.write_text('host { window w=ui_window("native UI",64,64); WindowFrame f=w >> poll; num h=ui_font_height("sans",18); do(w >> close); }\n')
         for osname,arch in [('macos','arm64'),('macos','x86_64'),('windows','x86_64')]:

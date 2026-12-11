@@ -14,11 +14,17 @@ def main():
  env=dict(os.environ,BIT_NO_UPDATE_CHECK='1',BIT_LINKER='own');cases=[];checked=0
  def normalized(data):return data.replace(b'\r\n',b'\n').rstrip(b'\n')
  if not a.prepared:
-  compiler=a.compiler.resolve()
+  compiler=a.compiler.resolve();ui_compiler=None
   def build(source,dest):
+   nonlocal ui_compiler
+   selected=compiler
+   if source.name=='ui_fonts.bit':
+    if ui_compiler is None:
+     ui_compiler=Path(subprocess.run([os.sys.executable,str(ROOT/'tools/ui_compiler.py'),'--compiler',str(compiler)],cwd=ROOT,env=env,capture_output=True,text=True,check=True).stdout.strip())
+    selected=ui_compiler
    try:shown=source.relative_to(ROOT).as_posix()
    except ValueError:shown=str(source)
-   return subprocess.run([compiler,'build',shown,'--os','windows','-o',str(dest)],cwd=ROOT,env=env,capture_output=True,timeout=120)
+   return subprocess.run([selected,'build',shown,'--os','windows','-o',str(dest)],cwd=ROOT,env=env,capture_output=True,timeout=120)
   for source,name in [(ROOT/'tests/windows/proc_target.bit','bit_proc_target.exe'),(ROOT/'tests/helpers/workenv_child.bit','bit_env_child.exe')]:
    r=build(source,folder/name)
    if r.returncode:raise RuntimeError(r.stdout+r.stderr)

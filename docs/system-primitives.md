@@ -1,8 +1,28 @@
 # System primitives: implementation and validation
 
-Unreleased work on branch `sysops`, checked on 6 December 2026. Bit remains
-0.1.9; no version bump, main merge or push was performed. The OS/kernel work in
-the other checkout was not modified or included.
+The original `sysops` implementation was checked on 6 December 2026 and is now
+included in `main`, before the compiler plugins and the move of windows into
+the official `ui` plugin (`2612004`). Bit remains 0.1.9. The measurements below
+describe the original implementation; they are not new measurements of the
+compiler with plugins. The OS/kernel work in the other checkout was not included.
+
+## Compatibility with compiler plugins
+
+`tools/test_sysops_plugins.py` installs `ui` into a private compiler and checks
+all five system primitives together. On window targets, the same native image
+also includes the window runtime; the check does not open a window. It compares
+repeated builds for all four targets with helper utilities absent from `PATH`,
+then executes the native targets. AES includes a known-answer vector.
+
+The Windows test compiler uses `.exe` filenames. The Windows regression runner
+selects that compiler for the font test, while keeping the core compiler for
+other tests. The original implementation and TLS status are unchanged.
+
+Rechecked on 10 December 2026 against `2612004`: macOS 460/0, Arch 253/0,
+Windows 121/0 plus 89 expected compile errors. The new integration check passed
+separately on all three hosts, in addition to those suite counts. Native
+self-builds converged byte for byte on all three hosts. This validation excludes
+the concurrent, unfinished plugin-preservation changes to `upgrade`.
 
 ## API
 

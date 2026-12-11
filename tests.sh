@@ -90,6 +90,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_raw_shell.py; then pass; else fail "raw strings and explicit shell"; fi
     if python3 tools/test_upgrade.py; then pass; else fail "installer and bitc upgrade"; fi
     if python3 tools/test_plugins.py; then pass; else fail "compiler plugins: bitc plus and minus"; fi
+    if python3 tools/test_sysops_plugins.py; then pass; else fail "system primitives with the ui plugin"; fi
     if python3 tools/test_ping_native.py; then pass; else fail "ping without an external program"; fi
     if python3 tools/test_socket_bytes.py; then pass; else fail "binary sockets"; fi
     if python3 tools/test_windows_socket_handles.py; then pass; else fail "Windows socket size"; fi
