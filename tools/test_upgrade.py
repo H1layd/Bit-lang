@@ -248,7 +248,45 @@ def main():
         check(r.returncode != 0, "a corrupt archive was not refused")
         check(sha_b in run(["bitc", "--version", "--verbose"], env).stdout, "a corrupt archive replaced the compiler")
         lang = os.path.join(home, ".bit", "lang")
-        check(not os.path.isdir(lang) or not os.listdir(lang), "failed upgrades left build folders in ~/.bit/lang")
+        check(not os.path.isdir(lang) or not os.listdir(lang), "failed upgrades left build folders in ~/.bit/lang: " + str(os.listdir(lang)))
+        # 5. plugins survive an upgrade: the new compiler is built with them again
+        plug_tree = os.path.join(tmp, "plugin tree")
+        os.makedirs(plug_tree)
+        for name in ("bitc.bit", "version.bit", "release.bit", "plugins.bit", "official", "backend"):
+            src = os.path.join(ROOT, name)
+            dst = os.path.join(plug_tree, name)
+            if os.path.isdir(src):
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+        penv = dict(env, BIT_SOURCE=plug_tree)
+        r = run([bitc, "plus", os.path.join(ROOT, "examples", "plugins", "bits.bit"), "--yes"], penv)
+        check(r.returncode == 0, "bitc plus failed:\n" + r.stdout + r.stderr)
+        program = os.path.join(tmp, "popcount.bit")
+        with open(program, "w") as f:
+            f.write('host { print("{popcount(255)}"); }\n')
+        r = run([bitc, "run", program], penv)
+        check(r.stdout.strip() == "8", "plugin does not work before upgrade: " + r.stdout + r.stderr)
+        sha_f = "f" * 40
+        make_commit(mirror, sha_f)
+        r = run([bitc, "upgrade"], penv)
+        check(r.returncode == 0 and "kept 1 plugin" in r.stdout, "upgrade with a plugin: " + r.stdout + r.stderr)
+        check(sha_f in run([bitc, "--version", "--verbose"], penv).stdout, "upgrade with a plugin did not install the new version")
+        r = run([bitc, "plus"], penv)
+        check(r.stdout.startswith("bits "), "the plugin list was lost by the upgrade: " + r.stdout)
+        r = run([bitc, "run", program], penv)
+        check(r.stdout.strip() == "8", "plugin lost after upgrade: " + r.stdout + r.stderr)
+        check(not os.path.isdir(lang) or not os.listdir(lang), "the upgrade with plugins left build folders")
+        # a plugin that no longer builds must not block the upgrade
+        with open(os.path.join(plug_tree, "plugins", "bits.bit"), "a") as f:
+            f.write("\nfn broken( { ;;;\n")
+        sha_g = "9" * 40
+        make_commit(mirror, sha_g)
+        r = run([bitc, "upgrade"], penv)
+        check(r.returncode == 0 and "without them" in r.stdout, "upgrade with a broken plugin: " + r.stdout + r.stderr)
+        check(sha_g in run([bitc, "--version", "--verbose"], penv).stdout, "upgrade with a broken plugin did not install")
+        check(run([bitc, "run", program], penv).returncode != 0, "the broken plugin should be gone")
+        check(not os.path.isdir(lang) or not os.listdir(lang), "the fallback upgrade left build folders")
         print("installer and bitc upgrade passed")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -4,6 +4,8 @@
 
 ## Unreleased — system primitives
 
+- `bitc upgrade` keeps your plugins: function plugins are carried into the new build and the compiler is installed with them. If it does not build with them it is installed without plugins and says so; plugins that replace compiler functions are left behind with a note. The upgrade test covers both cases.
+
 - Move the window, drawing and DX11 runtime out of the compiler into the official `ui` plugin (`bitc plus ui`). The core shrinks by about 450 KB of source; windows are linked only when a program uses them, on Windows too. A program that opens a window without the plugin gets a clear message. Assembly for windows on macOS (arm64, x86-64) is identical to before, on Windows it differs by one blank line.
 
 - Let plugins replace functions of the compiler itself: a file with `# patches:` and `# compiler:` header lines swaps the named functions and keeps each original as `name_original`. A plugin made for another compiler version, two plugins replacing one function, or a missing function are refused before anything changes; `bitc plus --diff file.bit` shows what would be replaced. Example `banner` plugin and tests added.

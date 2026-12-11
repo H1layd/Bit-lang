@@ -83,5 +83,7 @@ See `examples/plugins/banner.bit`.
 
 ## Limits
 
-Plugins that add functions do not add new types or methods. `bitc upgrade` installs the compiler from the
-published sources, which have no plugins: run `bitc plus` again afterwards.
+Plugins that add functions do not add new types or methods. `bitc upgrade` carries your
+function plugins over and builds the new compiler with them (it uses the source folder from `BIT_SOURCE`). If the new
+compiler does not build with them, it is installed without plugins and says so. Plugins that replace compiler
+functions fit one compiler version only: add them again with `bitc plus` after an upgrade.

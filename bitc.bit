@@ -11267,6 +11267,37 @@ fn lang_same_binary(string first,string second) {
     } else { do(left >> free); do(term >> fail(term >> error)); }
     return false;
 }
+# Plugins live in the source tree and an upgrade builds a fresh one, so the module plugins are
+# carried over. Patch plugins fit one compiler version only, they are left behind with a note.
+fn lang_plugins_carry(string tree) {
+    string old = term >> env("BIT_SOURCE");
+    if old == "" { do(old >> ch(nib_home() + "/src")); }
+    file marker = old + "/bitc.bit";
+    if not (marker >> exists) { return 0; }
+    mas keep = (string);
+    recover {
+        dir pd = tree + "/plugins";
+        do(pd >> make);
+        for line in plug_list(old) {
+            string n = nib_words(line) >> get(0, "");
+            file from = old + "/plugins/{n}.bit";
+            if n != "" and plug_name_ok(n) and from >> exists {
+                if plug_kind(old + "/plugins/{n}.bit") == "patch" {
+                    print("plugin {n} changes the compiler itself and was not carried over: add it again with bitc plus");
+                } else {
+                    do(from >> copy(tree + "/plugins/{n}.bit"));
+                    do(keep >> add(line));
+                }
+            }
+        }
+        if keep >> sz > 0 { do(plug_save(tree, keep)); }
+    } else {
+        print("plugins were not carried over: {term >> error}");
+        return 0;
+    }
+    return keep >> sz;
+}
+
 fn lang_upgrade(mas args) {
     bool windows=_bitc_host_os()=="windows";
     string suffix=""; if windows { do(suffix >> ch(".exe")); }
@@ -11346,8 +11377,23 @@ fn lang_upgrade(mas args) {
     do(lang_busy(tag,3,total,"self-build"));
     string intermediate=tree+"/bitc1"+suffix;
     string final_image=tree+"/bitc"+suffix;
+    file plain=tree+"/plugins.bit";
+    num carried=0;
+    if plain >> exists {
+        do(plain >> copy(tree+"/plugins.stub"));
+        do(carried >> ch(lang_plugins_carry(tree)));
+    }
     mas first_build=(seed,"build",tree+"/bitc.bit","-o",intermediate);
     string first_output=run_native_tool(first_build);
+    if term >> status!=0 and carried>0 {
+        print("the new compiler did not build with your plugins, upgrading without them:\n{first_output}");
+        file stub=tree+"/plugins.stub";
+        do(stub >> copy(tree+"/plugins.bit"));
+        dir gone=tree+"/plugins";
+        do(gone >> remove_all);
+        do(carried >> ch(0));
+        do(first_output >> ch(run_native_tool(first_build)));
+    }
     if term >> status!=0 { do(lang_fail("the new compiler did not build, the installed one is untouched:\n{first_output}",work)); }
     mas second_build=(intermediate,"build",tree+"/bitc.bit","-o",final_image);
     string second_output=run_native_tool(second_build);
@@ -11361,6 +11407,7 @@ fn lang_upgrade(mas args) {
         do(lang_fail("the new compiler built but does not report its version, the installed one is untouched:\n{sr}", work));
     }
     do(lang_say(tag, 3, total, "build", ""));
+    if carried > 0 { print("kept {carried} plugin(s)"); }
 
     do(lang_busy(tag, 4, total, "install"));
     string bin = home + "/bin";
