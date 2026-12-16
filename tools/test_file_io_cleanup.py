@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check file.load/save cleanup after deterministic glibc I/O failures."""
+"""Check binary and text file cleanup after deterministic glibc I/O failures."""
 import argparse
 import os
 from pathlib import Path
@@ -21,9 +21,19 @@ host {
         do(saved >> free);
         return;
     }
+    if mode == "text-ok" {
+        do(target >> write("abc") >> append("def"));
+        print(target >> read);
+        print(target >> sz);
+        return;
+    }
     bytes data = "0041ff" >> unhex;
     recover {
         if mode == "write" or mode == "write-close" { do(target >> save(data)); }
+        else if mode >> starts("text-read") { string text = target >> read; }
+        else if mode >> starts("size-") { num size = target >> sz; }
+        else if mode == "text-write" { do(target >> write("abc")); }
+        else if mode == "text-append" { do(target >> append("abc")); }
         else { bytes loaded = target >> load; do(loaded >> free); }
         print("unexpected success");
     } else { print("caught"); }
@@ -59,11 +69,35 @@ FILE *fopen(const char *path, const char *mode) {
 
 int fseek(FILE *file, long offset, int whence) {
     int (*next)(FILE *, long, int) = dlsym(RTLD_NEXT, "fseek");
-    if (file == target && fault && !strcmp(fault, "seek")) {
+    if (file == target && fault && (!strcmp(fault, "seek") || !strcmp(fault, "size-seek"))) {
         errno = EIO;
         return -1;
     }
     return next(file, offset, whence);
+}
+
+long ftell(FILE *file) {
+    long (*next)(FILE *) = dlsym(RTLD_NEXT, "ftell");
+    if (file == target && fault && !strcmp(fault, "size-tell")) {
+        errno = EIO;
+        return -1;
+    }
+    return next(file);
+}
+
+int ferror(FILE *file) {
+    int (*next)(FILE *) = dlsym(RTLD_NEXT, "ferror");
+    if (file == target && fault && !strcmp(fault, "text-read")) return 1;
+    return next(file);
+}
+
+int fputs(const char *text, FILE *file) {
+    int (*next)(const char *, FILE *) = dlsym(RTLD_NEXT, "fputs");
+    if (file == target && fault && (!strcmp(fault, "text-write") || !strcmp(fault, "text-append"))) {
+        errno = EIO;
+        return EOF;
+    }
+    return next(text, file);
 }
 
 size_t fread(void *buf, size_t size, size_t count, FILE *file) {
@@ -72,7 +106,9 @@ size_t fread(void *buf, size_t size, size_t count, FILE *file) {
         read_buffer = buf;
         return next(buf, size, count - 1, file);
     }
-    if (file == target && fault && !strcmp(fault, "read-close"))
+    // A final text read at EOF uses an interior pointer, not the allocation base.
+    if (file == target && fault && !read_buffer &&
+        (!strcmp(fault, "read-close") || !strncmp(fault, "text-read", 9)))
         read_buffer = buf;
     return next(buf, size, count, file);
 }
@@ -92,7 +128,7 @@ int fclose(FILE *file) {
     if (watched) {
         target = NULL;
         (void)write(STDERR_FILENO, "closed\n", 7);
-        if (fault && (!strcmp(fault, "read-close") || !strcmp(fault, "write-close"))) {
+        if (fault && strstr(fault, "-close")) {
             errno = EIO;
             return EOF;
         }
@@ -134,6 +170,14 @@ def main():
             ("write", "caught\n", "closed\n"),
             ("read-close", "caught\n", "closed\nfreed\n"),
             ("write-close", "caught\n", "closed\n"),
+            ("text-ok", "abcdef\n6\n", "closed\n" * 4),
+            ("text-read", "caught\n", "closed\nfreed\n"),
+            ("text-read-close", "caught\n", "closed\nfreed\n"),
+            ("size-seek", "caught\n", "closed\n"),
+            ("size-tell", "caught\n", "closed\n"),
+            ("size-close", "caught\n", "closed\n"),
+            ("text-write", "caught\n", "closed\n"),
+            ("text-append", "caught\n", "closed\n"),
         ):
             (root / "fixture.bin").write_bytes(b"\x00A\xff")
             env = dict(os.environ, LD_PRELOAD=str(root / "interposer.so"),
@@ -146,7 +190,7 @@ def main():
                                 f"stderr={stderr!r}")
         if failures:
             raise SystemExit("\n".join(failures))
-    print("file.load/save success and cleanup on seek, short I/O, and close failures passed")
+    print("Binary and text file operations: success and cleanup on I/O failures passed")
 
 
 if __name__ == "__main__":

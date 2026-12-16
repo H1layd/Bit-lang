@@ -3324,13 +3324,18 @@ _bit_file_read:                     // x0 = путь, x1 = строка -> ве�
 3:  strb wzr, [x22, x24]
     mov x0, x21
     bl _fclose
+    cbnz w0, 7f
     mov x0, x22
     ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-8:  adrp x0, Lrt_eread@PAGE
+8:  mov x0, x21
+    bl _fclose
+7:  mov x0, x22
+    bl _free
+    adrp x0, Lrt_eread@PAGE
     add x0, x0, Lrt_eread@PAGEOFF
     mov x1, x19
     mov x2, x20
@@ -3363,13 +3368,15 @@ _bit_file_size:                     // x0 = путь, x1 = строка → ба
     mov x22, x0
     mov x0, x21
     bl _fclose
+    cbnz w0, 7f
     mov x0, x22
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-8:
-    adrp x0, Lrt_eread@PAGE
+8:  mov x0, x21
+    bl _fclose
+7:  adrp x0, Lrt_eread@PAGE
     add x0, x0, Lrt_eread@PAGEOFF
     mov x1, x19
     mov x2, x20
@@ -3397,7 +3404,7 @@ _bit_file_write:                    // x0 = путь, x1 = текст, x2 = ст
     mov x1, x22
     bl _fputs
     cmn w0, #1
-    b.eq 9f
+    b.eq 8f
     mov x0, x22
     bl _fclose
     cbnz w0, 9f
@@ -3405,8 +3412,9 @@ _bit_file_write:                    // x0 = путь, x1 = текст, x2 = ст
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-9:
-    adrp x0, Lrt_ewrite@PAGE
+8:  mov x0, x22
+    bl _fclose
+9:  adrp x0, Lrt_ewrite@PAGE
     add x0, x0, Lrt_ewrite@PAGEOFF
     mov x1, x19
     mov x2, x21

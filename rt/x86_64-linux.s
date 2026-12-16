@@ -3603,6 +3603,8 @@ _bit_file_read:                     # rdi = путь, rsi = строка -> ве
     mov byte ptr [r14 + rax], 0
     mov rdi, r13
     call fclose@PLT
+    test eax, eax
+    jnz 7f
     mov rax, r14
     add rsp, 24
     pop r15
@@ -3612,7 +3614,11 @@ _bit_file_read:                     # rdi = путь, rsi = строка -> ве
     pop rbx
     pop rbp
     ret
-8:  lea rdi, [rip + Lrt_eread]
+8:  mov rdi, r13
+    call fclose@PLT
+7:  mov rdi, r14
+    call free@PLT
+    lea rdi, [rip + Lrt_eread]
     mov rsi, rbx
     mov rdx, r12
     call _bit_errpath
@@ -3648,6 +3654,8 @@ _bit_file_size:                     # rdi = путь, rsi = строка → б�
     mov r14, rax
     mov rdi, r13
     call fclose@PLT
+    test eax, eax
+    jnz 7f
     mov rax, r14
     pop r14
     pop r13
@@ -3655,8 +3663,9 @@ _bit_file_size:                     # rdi = путь, rsi = строка → б�
     pop rbx
     pop rbp
     ret
-8:
-    lea rdi, [rip + Lrt_eread]
+8:  mov rdi, r13
+    call fclose@PLT
+7:  lea rdi, [rip + Lrt_eread]
     mov rsi, rbx
     mov rdx, r12
     call _bit_errpath
@@ -3685,7 +3694,7 @@ _bit_file_write:                    # rdi = путь, rsi = текст, rdx = с
     mov rsi, r14
     call fputs@PLT
     cmp eax, -1
-    je 9f
+    je 8f
     mov rdi, r14
     call fclose@PLT
     test eax, eax
@@ -3696,8 +3705,9 @@ _bit_file_write:                    # rdi = путь, rsi = текст, rdx = с
     pop rbx
     pop rbp
     ret
-9:
-    lea rdi, [rip + Lrt_ewrite]
+8:  mov rdi, r14
+    call fclose@PLT
+9:  lea rdi, [rip + Lrt_ewrite]
     mov rsi, rbx
     mov rdx, r13
     call _bit_errpath

@@ -58,7 +58,7 @@ if command -v python3 >/dev/null 2>&1; then
     if [ "$(uname -s)" = Linux ]; then
         if command -v cc >/dev/null 2>&1; then
             if python3 tools/test_error_lifetime.py; then pass; else fail "recover error lifetime"; fi
-            if python3 tools/test_file_io_cleanup.py --compiler ./bitc; then pass; else fail "binary file I/O cleanup"; fi
+            if python3 tools/test_file_io_cleanup.py --compiler ./bitc; then pass; else fail "binary and text file I/O cleanup"; fi
         else
             echo "recover and file I/O instrumentation skipped: no C compiler"
         fi
