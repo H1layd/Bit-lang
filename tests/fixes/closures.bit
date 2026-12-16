@@ -17,9 +17,19 @@ fn double(num x) {
     return x * 2;
 }
 
+fn keep(all value) {
+    return x -> value;
+}
+
 all saved = double;
 
 host {
+    all number = keep(42);
+    all flag = keep(true);
+    all message = keep("answer {number(0)}");
+    print(number(0));
+    print(flag(0));
+    print(message(0));
     num base = 10;
     all add_base = x -> x + base;
     print(add_base(5));

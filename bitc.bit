@@ -47,9 +47,6 @@ mas NOREN = (num);                # токены, которые переиме�
 string RN_PREFIX = "";
 string NIB_ROOT = "";              # папка проекта с bit.lock
 bool NIB_ROOT_DONE = false;
-mas CAP_FN = (num);                 # лямбды с захватом: узел функции, имена и типы захваченных
-mas CAP_NAMES = (string);
-mas CAP_TYPES = (string);
 mas FNV_LABELS = (string);          # статические блоки значений функций без захвата
 mas BUILTIN_METHODS = ("dec", "shell", "poll", "present", "key", "key_pressed", "key_released", "abs", "accept", "add", "addr", "alive", "append", "bit_and", "bit_not", "bit_or", "bit_xor", "bytes", "ch", "char", "clear", "close", "code", "connect", "contains", "copy", "delete", "dir", "download", "each", "ends", "enter", "exists", "fetch", "file", "find", "first", "fixed", "free", "get", "grab", "has", "hex", "input", "insert", "ip", "join", "keep", "keys", "kill", "last", "leave", "len", "lines", "list", "load", "lower", "make", "maps", "max", "min", "modified", "move", "name", "num", "open", "pad", "pad_left", "paste", "path", "peer", "permissions", "pid", "ping", "pop", "post", "pow", "proc", "read", "read_only", "recv", "recv_bytes", "remove", "remove_all", "repeat", "replace", "run", "save", "scan", "send", "set", "shift_left", "shift_right", "size", "sort", "split", "sqrt", "start", "starts", "sum", "sz", "text", "trim", "udp", "upper", "values", "wait", "walk", "write");
 
@@ -121,6 +118,8 @@ mas ILAB = (string);
 mas IRET = (string);
 mas ICODE = (string);
 mas IARGS = (string);
+mas ICAP_NAMES = (string);
+mas ICAP_TYPES = (string);
 mas QUEUE = (num);
 string GINIT = "";
 num NLAB = 0;
@@ -4994,20 +4993,9 @@ fn lambda_free(num n, mas params, mas out) {
     for i in 0:c2(n) - 1 { do(lambda_free(item(l2(n), i), params, out)); }
 }
 
-fn cap_index(num f) {
-    num i = 0;
-    for x in CAP_FN {
-        if x == f {
-            return i;
-        }
-        do(i >> ch(i + 1));
-    }
-    return -1;
-}
-
 # окружение лямбды с захватом — запись [код, захваченные значения…]
-fn closure_record(num f, mas names, mas types, num line) {
-    string name = "@closure_{f}";
+fn closure_record(num inst, mas names, mas types, num line) {
+    string name = "@closure_{inst}";
     num r = record_by_name(name);
     if r >= 0 {
         return r;
@@ -5063,12 +5051,7 @@ fn fn_value_ref(num f, num line) {
             }
         }
     }
-    if caps >> sz > 0 and cap_index(f) < 0 {
-        do(CAP_FN >> add(f));
-        do(CAP_NAMES >> add(caps >> join(",")));
-        do(CAP_TYPES >> add(ctypes >> join(",")));
-    }
-    num inst = instance(f, key);
+    num inst = instance_with_captures(f, key, caps >> join(","), ctypes >> join(","));
     string result = IRET >> get(inst, "");
     if result == "" {
         do(fail("cannot determine the value type of recursive function {fs(f)}", line));
@@ -5081,7 +5064,7 @@ fn fn_value_ref(num f, num line) {
         do(res(fty));
         return;
     }
-    num r = closure_record(f, caps, ctypes, line);
+    num r = closure_record(inst, caps, ctypes, line);
     num cn = node("call", line);
     do(mset(NS, cn, fs(r)));
     mas cargs = (num);
@@ -9231,9 +9214,9 @@ fn gen(num id, bool dry) {
             do(op_st(acc(), vslot(v)));
         }
     }
-    num ci = cap_index(f);
+    string captures = ICAP_NAMES >> get(id, "");
     num envslot = -1;
-    if ci >= 0 {
+    if captures != "" {
         do(envslot >> ch(slot()));
         if IS_ARM {
             do(op_st("x15", envslot));
@@ -9253,9 +9236,9 @@ fn gen(num id, bool dry) {
             do(own_num_mas(v, false, false));
         }
     }
-    if ci >= 0 {
-        mas cnames = split(CAP_NAMES >> get(ci, ""), 44);
-        mas ctys = split(CAP_TYPES >> get(ci, ""), 44);
+    if captures != "" {
+        mas cnames = split(captures, 44);
+        mas ctys = split(ICAP_TYPES >> get(id, ""), 44);
         num ck = 0;
         for cname in cnames {
             string cty = ctys >> get(ck, "num");
@@ -9284,7 +9267,14 @@ fn gen(num id, bool dry) {
 }
 
 fn instance(num f, string key) {
-    string k = "{fs(f)}|{key}";
+    num id = instance_with_captures(f, key, "", "");
+    return id;
+}
+
+# A lambda inside a generic function can capture different types on each call.
+# Its code and the layout of its environment must use the same specialization.
+fn instance_with_captures(num f, string key, string capture_names, string capture_types) {
+    string k = "{fs(f)}|{key}|{capture_names}|{capture_types}";
     num i = 0;
     for x in IKEY {
         if x == k {
@@ -9299,6 +9289,8 @@ fn instance(num f, string key) {
     do(IRET >> add(""));
     do(ICODE >> add(""));
     do(IARGS >> add(key));
+    do(ICAP_NAMES >> add(capture_names));
+    do(ICAP_TYPES >> add(capture_types));
     # сохраняем текущую функцию
     all s_out = OUT;
     all s_stubs = STUBS;
@@ -9545,6 +9537,8 @@ fn assemble() {
         do(fail("main returns nothing — remove the value from return", ln(mf)));
     }
     for f in FNS {
+        # Only the enclosing expression knows a lambda's captured types.
+        if starts(fs(f), "@lambda_") { next; }
         bool ok = true;
         mas key = (string);
         for k in 0:c1(f) - 1 {
