@@ -1,0 +1,30 @@
+fn negate_after_break(num x) {
+    while x < 0 {
+        if x == -1 { break; }
+        while true { break; }
+        break;
+    }
+    return -x;
+}
+
+fn normal_exit(num start) {
+    mas values = (42,);
+    num i = start;
+    while i != 0 {
+        for j in 0:1 { break; }
+        do(i >> ch(0));
+        next;
+    }
+    return values >> get(i);
+}
+
+host {
+    print(negate_after_break(-1));
+    print(negate_after_break(7));
+    recover {
+        print(negate_after_break(-9223372036854775808));
+    } else {
+        print("overflow caught");
+    }
+    print(normal_exit(2));
+}

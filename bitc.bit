@@ -108,6 +108,10 @@ mas LCNT = (string);                # метки перехода к следу�
 num LDEP = 0;                       # глубина вложенности циклов
 mas LREC = (num);
 mas LOWN = (num);
+# Only breaks targeting this while contribute to its exit state.
+string WHILE_EXIT = "";
+bool WHILE_HAS_BREAK = false;
+mas WHILE_BREAKS = (num);
 num RECDEP = 0;
 
 # ───────── экземпляры функций ─────────
@@ -4340,9 +4344,18 @@ fn s_break(num s) {
     if LDEP == 0 {
         do(fail("break works only inside a loop", ln(s)));
     }
+    string target = LBRK >> get(LDEP - 1, "");
+    if target == WHILE_EXIT {
+        if WHILE_HAS_BREAK {
+            do(WHILE_BREAKS >> ch(merge2(WHILE_BREAKS, ST)));
+        } else {
+            do(WHILE_BREAKS >> ch(scopy(ST)));
+            do(WHILE_HAS_BREAK >> ch(true));
+        }
+    }
     do(drop_locals(LOWN >> get(LDEP - 1, 0)));
     do(recover_unwind(LREC >> get(LDEP - 1, 0)));
-    do(op_jmp(LBRK >> get(LDEP - 1, "")));
+    do(op_jmp(target));
     return true;
 }
 
@@ -4368,6 +4381,12 @@ fn s_while(num s) {
     mas body = scopy(ST);
     do(narrow(fa(s), true, body));
     do(ST >> ch(body));
+    # Labels are unique even when the body instantiates a nested function.
+    string outer_exit = WHILE_EXIT;
+    bool outer_has_break = WHILE_HAS_BREAK;
+    all outer_breaks = WHILE_BREAKS;
+    do(WHILE_EXIT >> ch(le));
+    do(WHILE_HAS_BREAK >> ch(false));
     do(loop_push(le, lt));
     do(block(l1(s), c1(s), true));
     do(loop_pop());
@@ -4376,6 +4395,11 @@ fn s_while(num s) {
     do(emlab(le));
     do(ST >> ch(merge2(entry, fin)));
     do(narrow(fa(s), false, ST));
+    # A break bypasses the final condition, so only the normal exit can use it.
+    if WHILE_HAS_BREAK { do(ST >> ch(merge2(ST, WHILE_BREAKS))); }
+    do(WHILE_EXIT >> ch(outer_exit));
+    do(WHILE_HAS_BREAK >> ch(outer_has_break));
+    do(WHILE_BREAKS >> ch(outer_breaks));
     return false;
 }
 
