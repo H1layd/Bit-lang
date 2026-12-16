@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP = {".git", "bitc", "graphify-out", "bit.deps", "bit.lock"}
@@ -72,7 +73,7 @@ def native_seed_name():
     return 'bitc_' + ('arm64' if platform.machine() == 'arm64' else 'x86_64') + '.macho'
 
 
-def make_probe_commit(mirror, sha):
+def make_probe_commit(mirror, sha, compiler=None, compiler_env=None):
     """Native fake compiler for fault injection; installer archive also stays available."""
     stage = os.path.join(mirror, sha)
     os.makedirs(os.path.join(stage, 'bootstrap'))
@@ -88,12 +89,17 @@ def make_probe_commit(mirror, sha):
     source = os.path.join(stage, 'bitc.bit')
     with open(source, 'w') as stream: stream.write(code)
     with open(os.path.join(stage, 'version.bit'), 'w') as stream: stream.write('fn build() { return "' + sha + '"; }\n')
-    result = run([os.path.join(ROOT, 'bitc'), 'build', source, '-o', seed], dict(os.environ, BIT_LINKER='own'))
+    result = run([compiler or os.path.join(ROOT, 'bitc'), 'build', source, '-o', seed],
+                 dict(compiler_env or os.environ, BIT_LINKER='own', BIT_NO_UPDATE_CHECK='1'))
     check(result.returncode == 0, 'native installation probe failed: ' + result.stdout + result.stderr)
     payload = open(seed, 'rb').read()
     bootstrap = b'#!/bin/sh\nset -e\ncd "$(dirname "$0")"\ncp payload bitc\n'
     with tarfile.open(os.path.join(mirror, sha + '.tar.gz'), 'w:gz') as archive:
-        for name, data in [('payload', payload), ('bootstrap.sh', bootstrap)]:
+        for name, data in [
+            ('payload', payload), ('bootstrap.sh', bootstrap),
+            *((name, Path(stage, name).read_bytes())
+              for name in ('bootstrap/sources.txt', 'bitc.bit', 'version.bit')),
+        ]:
             info = tarfile.TarInfo('Bit-lang-' + sha + '/' + name)
             info.mode = 0o755
             info.size = len(data)
@@ -103,7 +109,7 @@ def make_probe_commit(mirror, sha):
 
 def install_failures(mirror, env, bitc):
     sha = 'e' * 40
-    make_probe_commit(mirror, sha)
+    make_probe_commit(mirror, sha, compiler_env=env)
     before = open(bitc, 'rb').read()
     previous = open(bitc + '.old', 'rb').read()
     fake = os.path.join(mirror, 'fake-tools')
@@ -128,14 +134,24 @@ def install_failures(mirror, env, bitc):
             with open(path, 'w') as stream:
                 stream.write('#!/bin/sh\ncase "$2" in */bitc.new) exit 1;; esac\nexec ' + shlex.quote(real_mv) + ' "$@"\n')
             os.chmod(path, 0o755)
-            fault_env = dict(env, PATH=fake + ':' + env['PATH'])
+            # Exercise reinstalling over an old binary without an installed source tree.
+            # The normal install now has sources and refuses to replace them.
+            legacy = Path(mirror, mode + '-home')
+            legacy_bitc = legacy / '.bit/bin/bitc'
+            legacy_bitc.parent.mkdir(parents=True)
+            shutil.copy2(bitc, legacy_bitc)
+            shutil.copy2(bitc + '.old', str(legacy_bitc) + '.old')
+            fault_env = dict(env, HOME=str(legacy), PATH=fake + ':' + env['PATH'])
             result = run(['sh', os.path.join(ROOT, 'install.sh')], fault_env)
+            failed_snapshot = legacy / '.bit/compiler-sources' / sha
+            check(not failed_snapshot.exists(), mode + ' published sources for a failed install')
+        checked = str(legacy_bitc) if mode.startswith('installer-') else bitc
         check(result.returncode != 0, mode + ' incorrectly reported success: ' + result.stdout + result.stderr)
-        check(open(bitc, 'rb').read() == before and os.access(bitc, os.X_OK), mode + ' damaged the installed compiler')
+        check(open(checked, 'rb').read() == before and os.access(checked, os.X_OK), mode + ' damaged the installed compiler')
         if mode != 'installer-rename':
-            check(open(bitc + '.old', 'rb').read() == previous, mode + ' damaged the existing backup')
+            check(open(checked + '.old', 'rb').read() == previous, mode + ' damaged the existing backup')
         for suffix in ('.new', '.old.new'):
-            check(not os.path.exists(bitc + suffix), mode + ' left a staging file')
+            check(not os.path.exists(checked + suffix), mode + ' left a staging file')
     print('installer and upgrade permission/rename failures preserve the executable')
 
 

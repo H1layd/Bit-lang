@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
+from host_arch import can_run_arch
+
 ROOT = Path(__file__).resolve().parent.parent
 KEY = '603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4'
 IV = 'f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff'
@@ -73,6 +75,7 @@ def main():
         cases = folder / 'cases.txt'
         cases.write_text('\n'.join(rows) + '\n')
         for arch in architectures:
+            native = can_run_arch(arch)
             binary = folder / ('aes.exe' if os.name == 'nt' else 'aes')
             for source, arguments, want in [
                 ('tests/fixes/aes256_ctr.bit', ['--oracle'], expected),
@@ -80,11 +83,16 @@ def main():
             ]:
                 subprocess.run([str(args.compiler.resolve()), 'build', str(ROOT / source),
                                 '--arch', arch, '-o', str(binary)], check=True)
+                if not native:
+                    continue
                 result = subprocess.run([str(binary)] + arguments, capture_output=True,
                                         encoding='utf-8', timeout=120)
                 assert result.returncode == 0 and result.stdout.splitlines() == want, (
                     arch, source, result.returncode, result.stdout[-1500:], result.stderr)
-            print(f'{arch}: NIST, 0..70 bytes, 128-bit carry, 32 random cases and 65537-byte roundtrip passed')
+            if native:
+                print(f'{arch}: NIST, 0..70 bytes, 128-bit carry, 32 random cases and 65537-byte roundtrip passed')
+            else:
+                print(f'{arch}: cross-built AES fixtures; not executable on this runner')
 
 
 if __name__ == '__main__':

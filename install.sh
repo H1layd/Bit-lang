@@ -17,11 +17,45 @@ set -eu
 REPO="H1layd/Bit-lang"
 HOME_DIR="${BIT_HOME:-$HOME/.bit}"
 BIN="$HOME_DIR/bin"
+SOURCE_ROOT="$HOME_DIR/compiler-sources"
 SRC="${BIT_UPGRADE_SOURCE:-}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'install: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed. $2"; }
+
+# Copy only the compiler inputs, not the bootstrap seeds, tools or build outputs.
+stage_sources() {
+    manifest="$TREE/bootstrap/sources.txt"
+    [ -f "$manifest" ] || die "compiler source manifest is missing"
+    mkdir "$WORK/src"
+    {
+        IFS= read -r header && [ "$header" = bit-sources-v1 ] ||
+            die "unsupported compiler source manifest"
+        while IFS= read -r path || [ -n "$path" ]; do
+            case "$path" in
+                "" | \#*) continue ;;
+                /* | ./* | ../* | *//* | */./* | */../* | *[!A-Za-z0-9_./-]*)
+                    die "invalid compiler source path: $path" ;;
+                *.bit) ;;
+                *) die "invalid compiler source path: $path" ;;
+            esac
+            [ -f "$TREE/$path" ] || die "compiler source is missing: $path"
+            mkdir -p "$(dirname "$WORK/src/$path")"
+            cp "$TREE/$path" "$WORK/src/$path"
+        done
+    } < "$manifest"
+    [ -f "$WORK/src/bitc.bit" ] && [ -f "$WORK/src/version.bit" ] ||
+        die "compiler source manifest needs bitc.bit and version.bit"
+}
+
+publish_sources() {
+    if [ -e "$COMPILER_SRC" ] || [ -L "$COMPILER_SRC" ]; then
+        die "not replacing existing compiler sources at $COMPILER_SRC; keep a copy before reinstalling"
+    fi
+    mkdir -p "$SOURCE_ROOT"
+    mv "$WORK/src" "$COMPILER_SRC"
+}
 
 OS=$(uname -s)
 ARCH=$(uname -m)
@@ -55,13 +89,27 @@ case "$SHA" in
 esac
 [ "${#SHA}" -eq 40 ] || die "cannot read the newest version from GitHub (unexpected answer)"
 SHORT=$(printf '%s' "$SHA" | cut -c1-7)
-if [ -x "$BIN/bitc" ] && "$BIN/bitc" --version --verbose 2>/dev/null | grep -q "$SHA"; then
+COMPILER_SRC="$SOURCE_ROOT/$SHA"
+have_sources=0
+if [ -f "$COMPILER_SRC/bitc.bit" ] && [ -f "$COMPILER_SRC/version.bit" ]; then
+    have_sources=1
+fi
+already_installed=0
+if [ -x "$BIN/bitc" ] && "$BIN/bitc" --version --verbose 2>/dev/null | grep -qF "$SHA"; then
+    already_installed=1
+fi
+if [ "$already_installed" = 1 ] && [ "$have_sources" = 1 ]; then
     say "bit $SHORT is already installed: $BIN/bitc"
 else
+    if [ "$have_sources" = 0 ] && { [ -e "$COMPILER_SRC" ] || [ -L "$COMPILER_SRC" ]; }; then
+        die "not replacing existing compiler sources at $COMPILER_SRC; keep a copy before reinstalling"
+    fi
     say "bit $SHORT: downloading"
 
-    WORK=$(mktemp -d "${TMPDIR:-/tmp}/bit-install.XXXXXX")
-    trap 'rm -rf "$WORK"; rm -f "$BIN/bitc.new" "$BIN/bitc.old.new"' EXIT INT TERM
+    mkdir -p "$HOME_DIR"
+    WORK=$(mktemp -d "$HOME_DIR/.install.XXXXXX")
+    trap 'rm -rf "$WORK"; rm -f "$BIN/bitc.new" "$BIN/bitc.old.new"' EXIT
+    trap 'exit 1' HUP INT TERM
     TREE="$WORK/tree"
     mkdir -p "$TREE"
 
@@ -76,21 +124,35 @@ else
     # the compiler remembers which commit it was built from: bitc --version
     printf "fn build() {\n    return '%s';\n}\n" "$SHA" > "$TREE/version.bit"
 
-    say "bit $SHORT: building (about 30 seconds)"
-    ( cd "$TREE" && sh ./bootstrap.sh ) || die "the compiler did not build. Nothing was installed."
-    "$TREE/bitc" --version --verbose | grep -q "$SHORT" || die "the new compiler does not report its version. Nothing was installed."
+    if [ "$have_sources" = 0 ]; then stage_sources; fi
+    if [ "$already_installed" = 1 ]; then
+        publish_sources
+        say "bit $SHORT: restored compiler sources at $COMPILER_SRC"
+    else
+        say "bit $SHORT: building (about 30 seconds)"
+        ( cd "$TREE" && sh ./bootstrap.sh ) || die "the compiler did not build. Nothing was installed."
+        "$TREE/bitc" --version --verbose | grep -qF "$SHA" || die "the new compiler does not report its version. Nothing was installed."
 
-    # install by writing a new file and renaming it: the old bitc may be running right now
-    mkdir -p "$BIN"
-    cp "$TREE/bitc" "$BIN/bitc.new"
-    chmod 755 "$BIN/bitc.new"
-    if [ -f "$BIN/bitc" ]; then
-        cp "$BIN/bitc" "$BIN/bitc.old.new"
-        chmod 755 "$BIN/bitc.old.new"
-        mv -f "$BIN/bitc.old.new" "$BIN/bitc.old"
+        # Install by renaming: the old bitc may be running right now.
+        mkdir -p "$BIN"
+        [ ! -d "$BIN/bitc" ] || die "$BIN/bitc is a directory"
+        cp "$TREE/bitc" "$BIN/bitc.new"
+        chmod 755 "$BIN/bitc.new"
+        if [ -f "$BIN/bitc" ]; then
+            cp "$BIN/bitc" "$BIN/bitc.old.new"
+            chmod 755 "$BIN/bitc.old.new"
+            mv -f "$BIN/bitc.old.new" "$BIN/bitc.old"
+        fi
+        if [ "$have_sources" = 0 ]; then publish_sources; fi
+        if ! mv -f "$BIN/bitc.new" "$BIN/bitc"; then
+            if [ "$have_sources" = 0 ]; then
+                mv "$COMPILER_SRC" "$WORK/src" ||
+                    die "cannot activate the new compiler or remove its source snapshot at $COMPILER_SRC"
+            fi
+            die "cannot activate the new compiler; the previous executable is unchanged"
+        fi
+        say "bit $SHORT: installed $BIN/bitc"
     fi
-    mv -f "$BIN/bitc.new" "$BIN/bitc"
-    say "bit $SHORT: installed $BIN/bitc"
 fi
 
 # PATH

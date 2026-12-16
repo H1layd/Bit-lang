@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_arch import can_run_arch
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -48,8 +50,13 @@ def main():
             source.write_text(text, encoding='utf-8')
             binary = folder / ('fixture.exe' if os.name == 'nt' else 'fixture')
             run([compiler, 'build', source, '--arch', arch, '-o', binary])
-            assert run([binary]) == 'native six-argument fixture passed'
+            native = can_run_arch(arch)
+            if native:
+                assert run([binary]) == 'native six-argument fixture passed'
             run([compiler, 'build', ROOT / 'tests/fixes/os_call.bit', '--arch', arch, '-o', binary])
+            if not native:
+                print(f'{arch}: cross-built scalar call fixtures; not executable on this runner')
+                continue
             assert run([binary]) == 'native system calls passed'
             print(f'{arch}: six arguments, signed results, omitted arguments, Unicode/bang path, cache and recover passed')
         for label, expression, expected in [

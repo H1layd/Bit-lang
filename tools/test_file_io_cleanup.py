@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Check file.load/save cleanup after deterministic glibc I/O failures."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+PROGRAM = """
+host {
+    string mode = term >> args >> get(0, "");
+    file target = "fixture.bin";
+    if mode == "ok" {
+        bytes original = "0041ff" >> unhex;
+        do(target >> save(original));
+        do(original >> free);
+        bytes saved = target >> load;
+        print(saved >> hex);
+        do(saved >> free);
+        return;
+    }
+    bytes data = "0041ff" >> unhex;
+    recover {
+        if mode == "write" or mode == "write-close" { do(target >> save(data)); }
+        else { bytes loaded = target >> load; do(loaded >> free); }
+        print("unexpected success");
+    } else { print("caught"); }
+    do(data >> free);
+}
+"""
+
+# The compiler targets glibc on Linux. Only operations on our named fixture
+# are affected; the interposer is never loaded into the compiler itself.
+INTERPOSER = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static FILE *target;
+static void *read_buffer;
+static const char *fault;
+extern void __libc_free(void *);
+
+FILE *fopen(const char *path, const char *mode) {
+    FILE *(*next)(const char *, const char *) = dlsym(RTLD_NEXT, "fopen");
+    FILE *file = next(path, mode);
+    if (!strcmp(path, "fixture.bin")) {
+        target = file;
+        fault = getenv("BIT_TEST_FILE_FAULT");
+    }
+    return file;
+}
+
+int fseek(FILE *file, long offset, int whence) {
+    int (*next)(FILE *, long, int) = dlsym(RTLD_NEXT, "fseek");
+    if (file == target && fault && !strcmp(fault, "seek")) {
+        errno = EIO;
+        return -1;
+    }
+    return next(file, offset, whence);
+}
+
+size_t fread(void *buf, size_t size, size_t count, FILE *file) {
+    size_t (*next)(void *, size_t, size_t, FILE *) = dlsym(RTLD_NEXT, "fread");
+    if (file == target && fault && !strcmp(fault, "read") && count) {
+        read_buffer = buf;
+        return next(buf, size, count - 1, file);
+    }
+    if (file == target && fault && !strcmp(fault, "read-close"))
+        read_buffer = buf;
+    return next(buf, size, count, file);
+}
+
+size_t fwrite(const void *buf, size_t size, size_t count, FILE *file) {
+    size_t (*next)(const void *, size_t, size_t, FILE *) = dlsym(RTLD_NEXT, "fwrite");
+    if (file == target && fault && !strcmp(fault, "write") && count) {
+        return next(buf, size, count - 1, file);
+    }
+    return next(buf, size, count, file);
+}
+
+int fclose(FILE *file) {
+    int (*next)(FILE *) = dlsym(RTLD_NEXT, "fclose");
+    int watched = file == target;
+    int result = next(file);
+    if (watched) {
+        target = NULL;
+        (void)write(STDERR_FILENO, "closed\n", 7);
+        if (fault && (!strcmp(fault, "read-close") || !strcmp(fault, "write-close"))) {
+            errno = EIO;
+            return EOF;
+        }
+    }
+    return result;
+}
+
+void free(void *ptr) {
+    if (ptr && ptr == read_buffer) {
+        read_buffer = NULL;
+        (void)write(STDERR_FILENO, "freed\n", 6);
+    }
+    __libc_free(ptr);
+}
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", required=True, type=Path)
+    args = parser.parse_args()
+    if sys.platform != "linux":
+        parser.error("this fault-injection test requires Linux/glibc")
+    compiler = args.compiler.resolve()
+    with tempfile.TemporaryDirectory(prefix="bit-file-io-") as directory:
+        root = Path(directory)
+        (root / "interposer.c").write_text(INTERPOSER)
+        (root / "probe.bit").write_text(PROGRAM)
+        subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",
+                        "interposer.c", "-o", "interposer.so", "-ldl"],
+                       cwd=root, check=True, timeout=30)
+        subprocess.run([compiler, "build", "probe.bit", "-o", "probe"],
+                       cwd=root, check=True, timeout=120)
+        failures = []
+        for mode, stdout, stderr in (
+            ("ok", "0041ff\n", "closed\nclosed\n"),
+            ("seek", "caught\n", "closed\n"),
+            ("read", "caught\n", "closed\nfreed\n"),
+            ("write", "caught\n", "closed\n"),
+            ("read-close", "caught\n", "closed\nfreed\n"),
+            ("write-close", "caught\n", "closed\n"),
+        ):
+            (root / "fixture.bin").write_bytes(b"\x00A\xff")
+            env = dict(os.environ, LD_PRELOAD=str(root / "interposer.so"),
+                       BIT_TEST_FILE_FAULT=mode)
+            result = subprocess.run([root / "probe", mode], cwd=root, env=env,
+                                    capture_output=True, text=True, timeout=10)
+            if (result.returncode, result.stdout, result.stderr) != (0, stdout, stderr):
+                failures.append(f"{mode}: exit={result.returncode}, stdout={result.stdout!r}, "
+                                f"stderr={result.stderr!r}, expected stdout={stdout!r}, "
+                                f"stderr={stderr!r}")
+        if failures:
+            raise SystemExit("\n".join(failures))
+    print("file.load/save success and cleanup on seek, short I/O, and close failures passed")
+
+
+if __name__ == "__main__":
+    main()

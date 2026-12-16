@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from host_arch import can_run_arch
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -28,6 +30,9 @@ def main():
                 str(args.compiler.resolve()), "build", str(ROOT / "tests/fixes/bytes_codecs.bit"),
                 "--arch", arch, "-o", str(binary),
             ], check=True)
+            if not can_run_arch(arch):
+                print(f"{arch}: cross-built codecs; not executable on this runner")
+                continue
             result = subprocess.run([str(binary), "--oracle"], capture_output=True,
                                     encoding="utf-8", timeout=30)
             assert result.returncode == 0 and result.stdout.splitlines() == expected, (

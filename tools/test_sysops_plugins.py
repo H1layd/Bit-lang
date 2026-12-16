@@ -1,5 +1,7 @@
 """Check system primitives and the official ui plugin together, without helper utilities."""
 import argparse,os,pathlib,platform,subprocess,tempfile
+
+from host_arch import can_run_arch
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--compiler',default=ROOT/('bitc.exe' if os.name=='nt' else 'bitc'));a=p.parse_args()
 compiler=str(pathlib.Path(a.compiler).resolve())
@@ -41,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix='bit sysops and ui ') as tmp:
   first=target.read_bytes();subprocess.run(cmd,env=env,check=True,capture_output=True,timeout=120)
   assert target.read_bytes()==first,'nondeterministic integration image'
   print('ui plus all five system primitives:',osname,arch,'deterministic, no helper utilities',flush=True)
-  if osname==host and (osname!='macos' or platform.machine()=='arm64' or arch=='x86_64'):
+  if osname==host and can_run_arch(arch):
    r=subprocess.run([str(target)],env=env,capture_output=True,timeout=60)
    assert r.returncode==0 and r.stdout.replace(b'\r\n',b'\n')==b'native system primitives\n',(r.returncode,r.stdout,r.stderr)
    print('native integration execution passed:',osname,arch,flush=True)

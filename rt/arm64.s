@@ -337,6 +337,7 @@ _bit_thread_start:                  // x0 = code -> stable thread token
 _bit_thread_run:                    // x0 = код потока
     stp x29, x30, [sp, #-16]!
     mov x29, sp
+    stp x19, x20, [sp, #-16]!
     blr x0
     // State is optional: do not allocate it just to destroy it.
     adrp x0, Lrt_tkey@PAGE
@@ -344,9 +345,14 @@ _bit_thread_run:                    // x0 = код потока
     ldr x0, [x0]
     bl _pthread_getspecific
     cbz x0, 1f
+    mov x19, x0
+    ldr x0, [x19, #48]
+    bl _free
+    mov x0, x19
     bl _free
 1:
     mov x0, #0
+    ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
 
@@ -529,12 +535,16 @@ _bit_term_error:                    // → копия текста послед�
     ret
 
 _bit_die:                           // x0 = сообщение, x1 = строка программы
+    mov x2, #0
+Lrt_die_common:                     // x2 = owned message allocation, or null
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
     stp x21, x22, [sp, #-16]!
+    stp x23, x24, [sp, #-16]!
     mov x20, x0
     mov x21, x1
+    mov x23, x2
     bl _bit_tstate
     mov x19, x0
     ldr x10, [x19]
@@ -544,6 +554,11 @@ _bit_die:                           // x0 = сообщение, x1 = строк�
     ldr x11, [x10, #168]
     str x11, [x19]
     mov x22, x10
+    // Install the new error before unwinding the argument's managed reference.
+    ldr x0, [x19, #48]
+    str x23, [x19, #48]
+    cbz x0, 1f
+    bl _free
 1:  ldr x12, [x19, #8]
     ldr x11, [x22, #176]
     cmp x12, x11
@@ -552,6 +567,7 @@ _bit_die:                           // x0 = сообщение, x1 = строк�
     b 1b
 2:  mov x0, x22
     mov x1, #1
+    ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
@@ -572,7 +588,7 @@ _bit_die:                           // x0 = сообщение, x1 = строк�
     mov x0, #1
     bl _exit
 
-_bit_fail:                          // x0 = текст ошибки (строка bit), x1 = строка программы; копия живёт до конца программы
+_bit_fail:                          // x0 = текст ошибки (строка bit), x1 = строка программы
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
@@ -589,12 +605,17 @@ _bit_fail:                          // x0 = текст ошибки (строк�
     mov x2, x21
     bl _memcpy
     mov x19, x22
-1:  mov x0, x19
+    mov x2, x22
+    b 2f
+1:  adrp x19, Lrt_oom@PAGE
+    add x19, x19, Lrt_oom@PAGEOFF
+    mov x2, #0
+2:  mov x0, x19
     mov x1, x20
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
-    b _bit_die
+    b Lrt_die_common
 
 _bit_oom:
     adrp x0, Lrt_oom@PAGE
@@ -5733,16 +5754,24 @@ _bit_file_load:                     // x0 = путь, x1 = строка → byte
     mov x3, x21
     bl _fread
     cmp x0, x22
-    b.ne 8f
+    b.ne 7f
     mov x0, x21
     bl _fclose
+    cbnz w0, 6f
     mov x0, x23
     ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-8:
+7:  mov x0, x21
+    bl _fclose
+6:  mov x0, x23
+    bl _bit_bytes_free
+    b 5f
+8:  mov x0, x21
+    bl _fclose
+5:
     adrp x0, Lrt_eread@PAGE
     add x0, x0, Lrt_eread@PAGEOFF
     mov x1, x19
@@ -5775,7 +5804,7 @@ _bit_file_save:                     // x0 = путь, x1 = bytes, x2 = стро�
     bl _fwrite
     ldr x2, [x20, #8]
     cmp x0, x2
-    b.ne 9f
+    b.ne 8f
     mov x0, x22
     bl _fclose
     cbnz w0, 9f
@@ -5783,6 +5812,8 @@ _bit_file_save:                     // x0 = путь, x1 = bytes, x2 = стро�
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
+8:  mov x0, x22
+    bl _fclose
 9:
     adrp x0, Lrt_ewrite@PAGE
     add x0, x0, Lrt_ewrite@PAGEOFF

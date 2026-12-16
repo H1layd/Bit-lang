@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
+      - name: Test build and execution architecture selection
+        run: python tools/test_host_arch.py
       - name: Enable x86-64 checks on Apple silicon
         if: matrix.os == 'macos-15'
         run: sudo softwareupdate --install-rosetta --agree-to-license
@@ -29,20 +31,38 @@ jobs:
         if: runner.os != 'Windows'
         run: sh bootstrap.sh
       - name: Native bootstrap on Windows
+        id: windows_bootstrap
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          BIT_BOOTSTRAP_DIAGNOSTICS: ${{ runner.temp }}/bit-bootstrap-diagnostics
         run: ./bootstrap.ps1
+      - name: Save Windows bootstrap failure diagnostics
+        if: failure() && steps.windows_bootstrap.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-bootstrap-diagnostics
+          path: ${{ runner.temp }}/bit-bootstrap-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Full POSIX checks
         if: runner.os != 'Windows'
         run: sh tests.sh
+      - name: Clean installer and plugin checks
+        if: runner.os != 'Windows'
+        run: python3 tools/test_install_plugins.py
       - name: Windows checks
         if: runner.os == 'Windows'
         run: python tools/test_windows_local.py
+      - name: Windows typed input bounds
+        if: runner.os == 'Windows'
+        run: python tools/test_input_bounds.py --compiler ./bitc.exe
       - name: Windows compiler and package checks
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           python tools/test_native_build.py --compiler ./bitc.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/test_sysops_plugins.py --compiler ./bitc.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/test_nibble.py --compiler ./bitc.exe

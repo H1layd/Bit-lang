@@ -55,6 +55,14 @@ T="${TMPDIR:-/tmp}"
 # Не делает Python зависимостью компилятора: при его отсутствии сообщает о пропуске.
 if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_string_refs.py; then pass; else fail "string reference counting"; fi
+    if [ "$(uname -s)" = Linux ]; then
+        if command -v cc >/dev/null 2>&1; then
+            if python3 tools/test_error_lifetime.py; then pass; else fail "recover error lifetime"; fi
+            if python3 tools/test_file_io_cleanup.py --compiler ./bitc; then pass; else fail "binary file I/O cleanup"; fi
+        else
+            echo "recover and file I/O instrumentation skipped: no C compiler"
+        fi
+    fi
     if python3 tools/test_mas_lifetime.py; then pass; else fail "array and nested string ownership"; fi
     if python3 tools/test_map_lifetime.py; then pass; else fail "map and nested string ownership"; fi
     if python3 tools/test_record_lifetime.py; then pass; else fail "record and nested container ownership"; fi
@@ -66,6 +74,7 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 tools/test_thread_lifecycle.py; then pass; else fail "thread waiting"; fi
     if python3 tools/test_x86_stack_audit.py; then pass; else fail "x86 stack alignment"; fi
     if python3 tools/test_ieee_constants.py; then pass; else fail "IEEE constants on four targets"; fi
+    if python3 tools/test_input_bounds.py; then pass; else fail "typed input bounds"; fi
     if python3 tools/test_byte_codecs.py; then pass; else fail "native byte codecs"; fi
     if python3 tools/test_jit.py; then pass; else fail "JIT mappings and native ABI"; fi
     if python3 tools/test_oscall.py; then pass; else fail "native system calls"; fi

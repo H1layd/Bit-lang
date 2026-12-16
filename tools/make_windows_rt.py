@@ -579,15 +579,19 @@ _bit_term_error:
     ret
 
 _bit_die:                            # rdi = сообщение, rsi = строка программы
+    xor edx, edx
+Lrt_die_common:                      # rdx = owned message allocation, or null
     push rbp
     mov rbp, rsp
     push rbx
     push r12
     push r13
+    push r14
     and rsp, -16
     sub rsp, 32
     mov r12, rdi
     mov r13, rsi
+    mov r14, rdx
     call _bit_tstate
     mov rbx, rax
     mov rax, [rbx]
@@ -598,6 +602,12 @@ _bit_die:                            # rdi = сообщение, rsi = стро�
     mov rcx, [rax + 168]
     mov [rbx], rcx
     mov r13, rax
+    # Install the new error before unwinding the argument's managed reference.
+    mov rdi, [rbx + 48]
+    mov [rbx + 48], r14
+    test rdi, rdi
+    jz 1f
+    call _w_free
 1:  mov rcx, [rbx + 8]
     cmp rcx, [r13 + 176]
     je 2f
@@ -605,7 +615,8 @@ _bit_die:                            # rdi = сообщение, rsi = стро�
     jmp 1b
 2:  mov rdi, r13
     mov esi, 1
-    lea rsp, [rbp - 24]
+    lea rsp, [rbp - 32]
+    pop r14
     pop r13
     pop r12
     pop rbx
@@ -4016,6 +4027,7 @@ _bit_thread_run:                     # rcx = параметр (Win64)
     mov rbp, rsp
     push rdi
     push rsi
+    push rbx
     and rsp, -16
     sub rsp, 32
     mov rdi, rcx
@@ -4023,10 +4035,16 @@ _bit_thread_run:                     # rcx = параметр (Win64)
     # A thread may never have needed state.  TlsGetValue does not create it.
     mov ecx, dword ptr [rip + Lrt_tkey]
     call TlsGetValue
-    mov rdi, rax
+    test rax, rax
+    jz 1f
+    mov rbx, rax
+    mov rdi, [rbx + 48]
     call _w_free
-    xor eax, eax
-    lea rsp, [rbp - 16]
+    mov rdi, rbx
+    call _w_free
+1:  xor eax, eax
+    lea rsp, [rbp - 24]
+    pop rbx
     pop rsi
     pop rdi
     pop rbp

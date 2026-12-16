@@ -386,15 +386,19 @@ _bit_term_error:
     ret
 
 _bit_die:                            # rdi = сообщение, rsi = строка программы
+    xor edx, edx
+Lrt_die_common:                      # rdx = owned message allocation, or null
     push rbp
     mov rbp, rsp
     push rbx
     push r12
     push r13
+    push r14
     and rsp, -16
     sub rsp, 32
     mov r12, rdi
     mov r13, rsi
+    mov r14, rdx
     call _bit_tstate
     mov rbx, rax
     mov rax, [rbx]
@@ -405,6 +409,12 @@ _bit_die:                            # rdi = сообщение, rsi = стро�
     mov rcx, [rax + 168]
     mov [rbx], rcx
     mov r13, rax
+    # Install the new error before unwinding the argument's managed reference.
+    mov rdi, [rbx + 48]
+    mov [rbx + 48], r14
+    test rdi, rdi
+    jz 1f
+    call _w_free
 1:  mov rcx, [rbx + 8]
     cmp rcx, [r13 + 176]
     je 2f
@@ -412,7 +422,8 @@ _bit_die:                            # rdi = сообщение, rsi = стро�
     jmp 1b
 2:  mov rdi, r13
     mov esi, 1
-    lea rsp, [rbp - 24]
+    lea rsp, [rbp - 32]
+    pop r14
     pop r13
     pop r12
     pop rbx
@@ -3988,6 +3999,7 @@ _bit_thread_run:                     # rcx = параметр (Win64)
     mov rbp, rsp
     push rdi
     push rsi
+    push rbx
     and rsp, -16
     sub rsp, 32
     mov rdi, rcx
@@ -3995,10 +4007,16 @@ _bit_thread_run:                     # rcx = параметр (Win64)
     # A thread may never have needed state.  TlsGetValue does not create it.
     mov ecx, dword ptr [rip + Lrt_tkey]
     call TlsGetValue
-    mov rdi, rax
+    test rax, rax
+    jz 1f
+    mov rbx, rax
+    mov rdi, [rbx + 48]
     call _w_free
-    xor eax, eax
-    lea rsp, [rbp - 16]
+    mov rdi, rbx
+    call _w_free
+1:  xor eax, eax
+    lea rsp, [rbp - 24]
+    pop rbx
     pop rsi
     pop rdi
     pop rbp
@@ -4203,7 +4221,7 @@ _w_inet_ntop:
     ret
 
 
-_bit_fail:                          // rdi = текст ошибки (строка bit), rsi = строка программы; копия живёт до конца программы
+_bit_fail:                          // rdi = текст ошибки (строка bit), rsi = строка программы
     push rbp
     mov rbp, rsp
     push rbx
@@ -4224,14 +4242,18 @@ _bit_fail:                          // rdi = текст ошибки (строк
     mov rdx, r13
     call _w_memcpy
     mov rbx, r14
-1:  mov rdi, rbx
+    mov rdx, r14
+    jmp 2f
+1:  lea rbx, [rip + Lrt_oom]
+    xor edx, edx
+2:  mov rdi, rbx
     mov rsi, r12
     pop r14
     pop r13
     pop r12
     pop rbx
     pop rbp
-    jmp _bit_die
+    jmp Lrt_die_common
 
 _bit_mas_join_num:
     xor edx, edx
@@ -8731,9 +8753,11 @@ _bit_file_load:                     // rdi = путь, rsi = строка → by
     mov rcx, r13
     call _w_fread
     cmp rax, r14
-    jne 8f
+    jne 7f
     mov rdi, r13
     call _w_fclose
+    test eax, eax
+    jnz 6f
     mov rax, r15
     add rsp, 8
     pop r15
@@ -8743,7 +8767,14 @@ _bit_file_load:                     // rdi = путь, rsi = строка → by
     pop rbx
     pop rbp
     ret
-8:  lea rdi, [rip + Lrt_eread]
+7:  mov rdi, r13
+    call _w_fclose
+6:  mov rdi, r15
+    call _bit_bytes_free
+    jmp 5f
+8:  mov rdi, r13
+    call _w_fclose
+5:  lea rdi, [rip + Lrt_eread]
     mov rsi, rbx
     mov rdx, r12
     call _bit_errpath
@@ -8773,7 +8804,7 @@ _bit_file_save:                     // rdi = путь, rsi = bytes, rdx = стр
     mov rcx, r14
     call _w_fwrite
     cmp rax, [r12 + 8]
-    jne 9f
+    jne 8f
     mov rdi, r14
     call _w_fclose
     test eax, eax
@@ -8784,6 +8815,8 @@ _bit_file_save:                     // rdi = путь, rsi = bytes, rdx = стр
     pop rbx
     pop rbp
     ret
+8:  mov rdi, r14
+    call _w_fclose
 9:  lea rdi, [rip + Lrt_ewrite]
     mov rsi, rbx
     mov rdx, r13

@@ -19,8 +19,13 @@ one. The previous compiler is kept as `bitc.old`. If anything fails, nothing is 
 A plugin runs **inside the compiler**, so `plus` prints its sha256 and asks you to type the plugin
 name. Add `--yes` only in scripts. Only add plugins you trust.
 
-The sources are looked up in `$BIT_SOURCE`, otherwise in `~/.bit/src`. The new compiler replaces
-the one in `~/.bit/bin` (or the compiler built in the source folder).
+The sources are looked up in `$BIT_SOURCE`, then in the source snapshot saved
+by `install.sh` for the running build, then in `$BIT_HOME/src` (`~/.bit/src` by
+default). The installer keeps snapshots by commit in `$BIT_HOME/compiler-sources`
+and does not replace existing source trees. Native `bitc upgrade` does not currently
+save a new snapshot: set `BIT_SOURCE` to a matching checkout when changing
+plugins after that kind of upgrade. The new compiler replaces the one in
+`$BIT_HOME/bin` (or the compiler built in the source folder).
 
 ## Official plugins
 

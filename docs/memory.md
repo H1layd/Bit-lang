@@ -155,11 +155,11 @@ Reference counting does not collect shared-data cycles. Break cycle edges explic
 using the operations supported by those types before discarding external owners.
 A new outer container does not sever references inside an old cyclic graph.
 
-term fail copies its message and retains that copy until process exit. Repeated
-application failures with large dynamically created messages therefore consume
-memory even when caught. For expected absence or normal stream termination,
-prefer mb, a fallback, or a protocol-specific value rather than treating every
-iteration as an exceptional failure.
+term fail copies its message. Each thread keeps at most one such copy: the next
+caught error replaces it, and a worker releases it when exiting. A string already
+read through term error is independent and remains valid after another error.
+For expected absence or normal stream termination, prefer mb, a fallback, or a
+protocol-specific value rather than treating every iteration as exceptional.
 
 
 ## Measuring memory

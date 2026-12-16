@@ -1,0 +1,34 @@
+fn check(bool ok) {
+    if not ok { do(term >> fail("unexpected recover error")); }
+}
+
+fn worker(num n) {
+    do(check((term >> error) == ""));
+    for i in 1:32 {
+        recover { do(term >> fail("worker {n} error {i}")); }
+        else { do(check((term >> error) == "worker {n} error {i}")); }
+    }
+}
+
+host {
+    string first = "";
+    recover {
+        recover { do(term >> fail("first {21 * 2}")); }
+        else {
+            do(first >> ch(term >> error));
+            do(term >> fail("second {43}"));
+        }
+    } else { do(check((term >> error) == "second 43")); }
+    do(check(first == "first 42"));
+
+    thread one { do(worker(1)); }
+    do(one >> wait);
+    thread two { do(worker(2)); }
+    do(two >> wait);
+    do(check((term >> error) == "second 43"));
+
+    recover { print("not-a-number" >> num); }
+    else { do(check((term >> error) == "invalid num: expected a decimal integer in range")); }
+    do(check(first == "first 42"));
+    print("error lifetime ok");
+}
