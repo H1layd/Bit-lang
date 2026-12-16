@@ -67,6 +67,18 @@ def main():
         expect('Already installed mathy@0.3.0' in out and 'greet@' not in out, out)
         expect((project / 'bit.lock').read_text(encoding='utf-8') == lock, 'lock is reproducible')
 
+        # A targeted update may name a transitive package, but not a typo.
+        expect('Already installed greet@1.1.0' in bit('update', 'greet'), 'transitive update')
+        typo_project = work / 'misspelled update'
+        typo_project.mkdir()
+        preserved = {typo_project / name: b'# keep this comment\n' + (project / name).read_bytes()
+                     for name in ('bit.deps', 'bit.lock')}
+        for f, data in preserved.items():
+            f.write_bytes(data)
+        out = bit('update', 'grete', ok=False, cwd=typo_project)
+        expect('package grete is not in this project' in out, out)
+        expect(all(f.read_bytes() == data for f, data in preserved.items()), 'failed update modified files')
+
         out = bit('add', 'strict', ok=False)
         expect('version conflict for greet' in out, out)
         expect((project / 'bit.deps').read_text(encoding='utf-8') == 'mathy\n', 'failed add keeps deps')

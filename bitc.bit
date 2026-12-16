@@ -10497,6 +10497,9 @@ fn nib_cli(mas args) {
     mas cached=(string);
     for line in old { mas package=nib_words(line); if nib_cache_ready(package) { do(cached >> add(package >> get(0,""))); } }
     mas locked = nib_resolve(wanted, old, refresh);
+    if cmd == "update" and refresh != "*" and nib_lock_for(locked,refresh) == "" {
+        do(stop("package {refresh} is not in this project"));
+    }
     do(nib_write_lines(deps_path, wanted));
     do(nib_write_lines(lock_path, locked));
     if locked >> sz==0 { print("No packages installed"); return; }
