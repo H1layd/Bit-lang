@@ -1,2 +1,2 @@
 
-Runtime error (line 2): cannot create folder: /нельзя_сюда
+Runtime error (line 2): cannot create folder: examples/errors/bad_dir.bit/нельзя_сюда

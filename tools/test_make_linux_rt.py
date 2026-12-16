@@ -11,7 +11,7 @@ probe = "\n_bit_linux_scope_probe:\n    mov rdi, -2\n    ret\n"
 with tempfile.TemporaryDirectory(prefix="bit-linux-rt-") as folder:
     work = Path(folder)
     (work / "rt").mkdir()
-    for folder in ("http", "channel", "compiler_cli"):
+    for folder in ("http", "channel", "compiler_cli", "lock", "decimal"):
         shutil.copytree(root / "rt" / folder, work / "rt" / folder)
     source = (root / "rt/x86_64.s").read_text()
     (work / "rt/x86_64.s").write_text(source + probe)
