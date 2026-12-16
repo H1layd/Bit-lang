@@ -10306,40 +10306,51 @@ fn nib_install(mas lk, bool show) {
     return where;
 }
 
-# выбрать версии для deps («имя версия») и всех вложенных пакетов. Уже записанные в lock
-# версии остаются, если подходят и пакет не обновляется (refresh — имя или "*").
-fn nib_resolve(mas deps, mas old, string refresh) {
-    mas names = (string);
-    mas chosen = (string);
-    mas qname = (string);
-    mas qwant = (string);
-    mas qfrom = (string);
-    for d in deps {
-        mas w = nib_words(d);
-        do(qname >> add(w >> get(0, "")));
-        do(qwant >> add(w >> get(1, "")));
-        do(qfrom >> add("bit.deps"));
-    }
-    num qi = 0;
-    while qi < qname >> sz {
-        string name = qname >> get(qi, "");
-        string want = qwant >> get(qi, "");
-        string from = qfrom >> get(qi, "");
-        do(nib_check_name(name));
-        num found = -1;
-        num k = 0;
-        for n in names {
-            if n == name {
-                do(found >> ch(k));
-            }
-            do(k >> ch(k + 1));
+# Numeric version prefixes intersect only when one contains the other.
+# Keep the narrowest requirement and the package that supplied it.
+fn nib_require(mas names, map wants, map origins, mas request, string from) {
+    string name = request >> get(0, "");
+    string want = request >> get(1, "");
+    do(nib_check_name(name));
+    if wants >> has(name) {
+        string prior = wants >> get(name);
+        if nib_ver_match(prior, want) { return ""; }
+        if not nib_ver_match(want, prior) {
+            string first = origins >> get(name);
+            return "version conflict for {name}: {first} requires {prior}, but {from} requires {want}";
         }
-        if found >= 0 {
-            string have = nib_words(chosen >> get(found, "")) >> get(1, "");
-            if not nib_ver_match(have, want) {
-                do(stop("version conflict for {name}: {have} is chosen, but {from} requires {want}"));
-            }
-        } else {
+    } else {
+        do(names >> add(name));
+    }
+    do(wants >> set(name, want));
+    do(origins >> set(name, from));
+    return "";
+}
+
+# A later manifest can narrow a prefix after the package was visited. Rebuild
+# the queue in that case, so dependencies of discarded versions do not survive.
+# Keep compatible locked versions unless explicitly refreshed.
+fn nib_resolve(mas deps, mas old, string refresh) {
+    map hints = (string);
+    mas tried = (string);
+    mas chosen = (string);
+    while true {
+        mas names = (string);
+        map wants = (string);
+        map origins = (string);
+        map used = (string);
+        string conflict = "";
+        for d in deps {
+            string err = nib_require(names, wants, origins, nib_words(d), "bit.deps");
+            if err != "" { do(stop(err)); }
+        }
+        num i = 0;
+        while i < names >> sz {
+            string name = names >> get(i, "");
+            string want = wants >> get(name);
+            string hint = hints >> get(name, "");
+            if nib_ver_match(hint, want) { do(want >> ch(hint)); }
+            do(used >> set(name, want));
             string line = "";
             if refresh != "*" and refresh != name {
                 for o in old {
@@ -10349,20 +10360,28 @@ fn nib_resolve(mas deps, mas old, string refresh) {
                     }
                 }
             }
-            if line == "" {
-                do(line >> ch(nib_pick(name, want)));
-            }
-            do(names >> add(name));
+            if line == "" { do(line >> ch(nib_pick(name, want))); }
             do(chosen >> add(line));
             string where = nib_install(nib_words(line), true);
             for dep in nib_pkg_deps(where) {
-                mas dw = nib_words(dep);
-                do(qname >> add(dw >> get(0, "")));
-                do(qwant >> add(dw >> get(1, "")));
-                do(qfrom >> add(name));
+                string err = nib_require(names, wants, origins, nib_words(dep), name);
+                if err != "" { do(conflict >> ch(err)); }
             }
+            do(i >> ch(i + 1));
         }
-        do(qi >> ch(qi + 1));
+        bool stable = true;
+        for name in names {
+            if used >> get(name) != wants >> get(name) { do(stable >> ch(false)); }
+        }
+        if stable {
+            if conflict != "" { do(stop(conflict)); }
+            break;
+        }
+        string state = chosen >> join("\n");
+        if tried >> has(state) { do(stop("version conflict: package selections did not converge")); }
+        do(tried >> add(state));
+        do(hints >> ch(wants));
+        while chosen >> sz > 0 { do(chosen >> pop); }
     }
     return chosen;
 }
@@ -10463,7 +10482,7 @@ fn nib_cli(mas args) {
         if not replaced {
             do(wanted >> add(trim(name + " " + want)));
         }
-        if not replaced or args >> sz==3 { do(refresh >> ch(name)); }
+        if args >> sz==3 { do(refresh >> ch(name)); }
     } else if cmd == "remove" {
         if args >> sz != 2 {
             do(stop("bitc remove name"));

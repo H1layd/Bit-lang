@@ -79,6 +79,35 @@ def main():
         expect('package grete is not in this project' in out, out)
         expect(all(f.read_bytes() == data for f, data in preserved.items()), 'failed update modified files')
 
+        # mathy requires greet 1.x. A bare direct request allows it, in either
+        # order, even though the newest overall index entry is greet 2.0.0.
+        for first, second in [('mathy', 'greet'), ('greet', 'mathy')]:
+            both = work / ('first-' + first)
+            both.mkdir()
+            bit('add', first, cwd=both)
+            bit('add', second, cwd=both)
+            for args in [(), ('update',), ('update', 'greet')]:
+                if args:
+                    bit(*args, cwd=both)
+                saved = (both / 'bit.lock').read_text(encoding='utf-8')
+                expect(saved.splitlines().count(GREET_11) == 1, saved)
+            out = bit('add', 'greet', '2', ok=False, cwd=both)
+            expect('version conflict for greet' in out and 'mathy' in out, out)
+            expect((both / 'bit.lock').read_text(encoding='utf-8') == saved, 'conflict changed lock')
+            bit('remove', 'mathy', cwd=both)
+            bit('update', 'greet', cwd=both)
+            expect('greet 2.0.0' in (both / 'bit.lock').read_text(encoding='utf-8'), 'stale constraint')
+
+        # Promoting a transitive package must not silently update a valid pin.
+        promoted = work / 'promoted'
+        promoted.mkdir()
+        bit('add', 'greet', '1.0', cwd=promoted)
+        bit('add', 'mathy', cwd=promoted)
+        bit('remove', 'greet', cwd=promoted)
+        out = bit('add', 'greet', cwd=promoted)
+        expect('Already installed greet@1.0.0' in out, out)
+        expect('Updated greet@1.1.0' in bit('update', 'greet', cwd=promoted), 'compatible update')
+
         out = bit('add', 'strict', ok=False)
         expect('version conflict for greet' in out, out)
         expect((project / 'bit.deps').read_text(encoding='utf-8') == 'mathy\n', 'failed add keeps deps')
