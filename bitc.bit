@@ -4128,6 +4128,10 @@ fn s_pick(num s) {
     if ty != "num" and ty != "string" and enum_by_name(ty) < 0 {
         do(fail("pick works with num, string and enum, found {tn(ty)}", line));
     }
+    # A later choice may replace the variable that supplied the selector.
+    # Register it for return, loop exits and recover as well as fallthrough.
+    mas subject = (num);
+    if ty == "string" { do(hold_call_string(fa(s), ty, subject)); }
     num sv = slot();
     do(op_st(acc(), sv));
     string lend = newlab("swend");
@@ -4154,15 +4158,13 @@ fn s_pick(num s) {
                         do(fail("the pick value is {tn(RT)}, but the choice is by {tn(ty)}", ln(c)));
                     }
                     if ty == "string" {
+                        mas choice = (num);
+                        if RFRESH { do(hold_call_string(v, ty, choice)); }
                         do(op_mov(pr(1), acc()));
                         do(pop(pr(0)));
                         do(op_call("_bit_str_eq"));
-                        if IS_ARM {
-                            do(em("cbnz x0, {lj}"));
-                        } else {
-                            do(em("test rax, rax"));
-                            do(em("jnz {lj}"));
-                        }
+                        do(drop_call_strings(choice));
+                        do(op_jnz(lj));
                     } else {
                         do(op_mov(pr(1), acc()));
                         do(pop(pr(0)));
@@ -4197,6 +4199,7 @@ fn s_pick(num s) {
         }
     }
     do(emlab(lend));
+    do(drop_call_strings(subject));
     do(ST >> ch(base));
     return all_end;
 }

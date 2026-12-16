@@ -2,8 +2,29 @@ fn first(mas values) { return values >> get(0, ""); }
 fn echo(string s) { return s; }
 fn broken() { do(term >> fail("literal failure")); return ""; }
 fn bad_separator() { do(term >> fail("separator failure")); return ""; }
+fn picked(num i) {
+    pick "value-{i}" {
+        "miss-{i}", "value-{i}" { return true; }
+        else { return false; }
+    }
+}
 host {
+    for j in 0:2 {
+        pick "loop-{j}" {
+            "loop-{0}" { next; }
+            "loop-{1}" { break; }
+            else { do(term >> fail("pick loop exit")); }
+        }
+    }
     for i in 0:99 {
+        if not picked(i) { do(term >> fail("pick match")); }
+        pick "value-{i}" { "miss-{i}" { do(term >> fail("pick miss")); } }
+        recover {
+            pick "value-{i}" { broken() { do(term >> fail("unexpected match")); } }
+            do(term >> fail("choice did not fail"));
+        } else {
+            if (term >> error) != "literal failure" { do(term >> fail("pick recovery")); }
+        }
         string value = first(("value-{i}", "second-{i}"));
         if value != "value-{i}" { do(term >> fail("literal lifetime")); }
         mas parts = ("a {echo("b")}") >> split(" ");
