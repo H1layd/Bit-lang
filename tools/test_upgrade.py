@@ -5,6 +5,7 @@ A folder plays GitHub: latest + <commit>/ native files for upgrade, and
 <commit>.tar.gz for the explicit shell installer. HOME is a temporary folder, so no real
 shell startup file or ~/.bit is changed. Two real builds of the compiler are made (about a
 minute), then the failure cases, which must leave the installed compiler untouched."""
+import hashlib
 import io
 import platform
 import shlex
@@ -152,7 +153,66 @@ def install_failures(mirror, env, bitc):
             check(open(checked + '.old', 'rb').read() == previous, mode + ' damaged the existing backup')
         for suffix in ('.new', '.old.new'):
             check(not os.path.exists(checked + suffix), mode + ' left a staging file')
+    snapshot_probe(mirror, env, bitc, sha)
     print('installer and upgrade permission/rename failures preserve the executable')
+
+
+def snapshot_probe(mirror, env, bitc, sha):
+    """Reuse the tiny local seed; bitc remains the real driver outside BIT_HOME."""
+    stage = Path(mirror, sha)
+    with (stage / 'bootstrap/sources.txt').open('a') as manifest:
+        manifest.write('plugins.bit\n')
+    (stage / 'plugins.bit').write_text('# no plugins\n')
+    external = Path(mirror, 'external sources')
+    (external / 'plugins').mkdir(parents=True)
+    (external / 'bitc.bit').write_text('# user tree\n')
+    plugin = Path(ROOT, 'examples/plugins/bits.bit').read_bytes()
+    (external / 'plugins/bits.bit').write_bytes(plugin)
+    (external / 'plugins/list').write_text('bits ' + hashlib.sha256(plugin).hexdigest() + '\n')
+    home = Path(mirror, 'snapshot probe')
+    target = home / 'compiler-sources' / sha
+    probe = dict(env, BIT_HOME=str(home), BIT_SOURCE=str(external), PATH='', BIT_LINKER='own')
+
+    def files(folder):
+        return {p: (p.stat().st_ino, p.read_bytes()) for p in folder.rglob('*') if p.is_file()}
+
+    def force(ok, message):
+        before = files(target if ok else home)
+        result = run([bitc, 'upgrade', '--force'], probe)
+        output = result.stdout + result.stderr
+        check((result.returncode == 0) == ok and message in output, 'snapshot probe: ' + output)
+        if not ok or before:
+            check(files(target if ok else home) == before, 'force modified protected files')
+
+    # Fail after publishing the snapshot but before activating the compiler.
+    blocker = home / 'bin/bitc.old'
+    blocker.mkdir(parents=True)
+    shutil.copy2(bitc, home / 'bin/bitc')
+    force(False, 'cannot install')
+    check(not target.exists(), 'failed native upgrade published sources')
+    blocker.rmdir()
+    force(True, 'kept 1 plugin')
+    check((target / 'plugins/bits.bit').read_bytes() == plugin, 'missing module snapshot')
+    (target / 'mine.txt').write_text('keep my edits')
+    probe['BIT_SOURCE'] = str(target)
+    force(True, 'kept 1 plugin')
+    # The source of a carried module can be the target itself: compare its digest too.
+    (target / 'plugins/bits.bit').write_bytes(plugin + b'\n')
+    force(False, 'plugin bits has changed')
+    probe['BIT_SOURCE'] = str(external)
+    force(False, 'not replacing existing compiler sources')
+    (target / 'plugins/bits.bit').write_bytes(plugin)
+    (target / 'plugins/list').write_text('bits ' + '0' * 64 + '\n')
+    force(False, 'not replacing existing plugins')
+    (target / 'plugins/list').write_bytes((external / 'plugins/list').read_bytes())
+    (target / 'version.bit').write_text('# keep my compiler version\n')
+    force(False, 'not replacing existing compiler sources')
+    # The probe still reports sha, not the new commit sharing its short prefix.
+    other = sha[:7] + '0' * 33
+    shutil.copytree(stage, Path(mirror, other))
+    Path(mirror, 'latest').write_text(other + '\n')
+    force(False, 'does not report its version')
+    print('native snapshot rollback, --force preservation and full build identity passed')
 
 
 def main():
@@ -249,6 +309,15 @@ def main():
         check(os.path.exists(bitc + ".old"), "the previous bitc was not kept as bitc.old")
         check("already the newest" in run(["bitc", "upgrade"], env).stdout, "second upgrade should do nothing")
 
+        snapshots = Path(home, ".bit/compiler-sources")
+        manifest = Path(ROOT, "bootstrap/sources.txt").read_text().splitlines()[1:]
+        expected = {p.strip() for p in manifest if p.strip() and not p.strip().startswith("#")}
+        files = {f.relative_to(snapshots / sha_b).as_posix()
+                 for f in (snapshots / sha_b).rglob("*") if f.is_file()}
+        check(files == expected, "native snapshot missing inputs or containing build artifacts")
+        check(sha_b in (snapshots / sha_b / "version.bit").read_text(), "wrong snapshot identity")
+        check("plugin ui: module" in run([bitc, "plus", "--diff", "ui"], no_tools).stdout,
+              "native upgrade did not retain the official UI plugin")
         install_failures(mirror, env, bitc)
 
         # 4. failures leave the installed compiler untouched and clean up after themselves
@@ -288,21 +357,23 @@ def main():
         r = run([bitc, "upgrade"], penv)
         check(r.returncode == 0 and "kept 1 plugin" in r.stdout, "upgrade with a plugin: " + r.stdout + r.stderr)
         check(sha_f in run([bitc, "--version", "--verbose"], penv).stdout, "upgrade with a plugin did not install the new version")
-        r = run([bitc, "plus"], penv)
+        # Do not let the original BIT_SOURCE hide a missing installed snapshot.
+        r = run([bitc, "plus"], env)
         check(r.stdout.startswith("bits "), "the plugin list was lost by the upgrade: " + r.stdout)
-        r = run([bitc, "run", program], penv)
+        r = run([bitc, "run", program], env)
         check(r.stdout.strip() == "8", "plugin lost after upgrade: " + r.stdout + r.stderr)
         check(not os.path.isdir(lang) or not os.listdir(lang), "the upgrade with plugins left build folders")
         # a plugin that no longer builds must not block the upgrade
-        with open(os.path.join(plug_tree, "plugins", "bits.bit"), "a") as f:
+        with open(snapshots / sha_f / "plugins/bits.bit", "a") as f:
             f.write("\nfn broken( { ;;;\n")
         sha_g = "9" * 40
         make_commit(mirror, sha_g)
-        r = run([bitc, "upgrade"], penv)
+        r = run([bitc, "upgrade"], env)
         check(r.returncode == 0 and "without them" in r.stdout, "upgrade with a broken plugin: " + r.stdout + r.stderr)
-        check(sha_g in run([bitc, "--version", "--verbose"], penv).stdout, "upgrade with a broken plugin did not install")
-        check(run([bitc, "run", program], penv).returncode != 0, "the broken plugin should be gone")
+        check(sha_g in run([bitc, "--version", "--verbose"], env).stdout, "upgrade with a broken plugin did not install")
+        check(run([bitc, "run", program], env).returncode != 0, "the broken plugin should be gone")
         check(not os.path.isdir(lang) or not os.listdir(lang), "the fallback upgrade left build folders")
+        check(run([bitc, "plus"], env).stdout.strip() == "no plugins", "fallback retained broken metadata")
         print("installer and bitc upgrade passed")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

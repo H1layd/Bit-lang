@@ -19,12 +19,12 @@ one. The previous compiler is kept as `bitc.old`. If anything fails, nothing is 
 A plugin runs **inside the compiler**, so `plus` prints its sha256 and asks you to type the plugin
 name. Add `--yes` only in scripts. Only add plugins you trust.
 
-The sources are looked up in `$BIT_SOURCE`, then in the source snapshot saved
-by `install.sh` for the running build, then in `$BIT_HOME/src` (`~/.bit/src` by
-default). The installer keeps snapshots by commit in `$BIT_HOME/compiler-sources`
-and does not replace existing source trees. Native `bitc upgrade` does not currently
-save a new snapshot: set `BIT_SOURCE` to a matching checkout when changing
-plugins after that kind of upgrade. The new compiler replaces the one in
+The compiler looks for sources in `$BIT_SOURCE`, then in the running build’s
+`$BIT_HOME/compiler-sources/<commit>`, then in `$BIT_HOME/src` (default:
+`~/.bit/src`). Both `install.sh` and native `bitc upgrade` keep per-commit
+snapshots. Neither overwrites an existing source tree. If an older upgrader
+left no snapshot, set `BIT_SOURCE` to a matching checkout.
+The new compiler replaces the one in
 `$BIT_HOME/bin` (or the compiler built in the source folder).
 
 ## Official plugins
@@ -89,6 +89,6 @@ See `examples/plugins/banner.bit`.
 ## Limits
 
 Plugins that add functions do not add new types or methods. `bitc upgrade` carries your
-function plugins over and builds the new compiler with them (it uses the source folder from `BIT_SOURCE`). If the new
+function plugins over and builds the new compiler with them. If the new
 compiler does not build with them, it is installed without plugins and says so. Plugins that replace compiler
 functions fit one compiler version only: add them again with `bitc plus` after an upgrade.

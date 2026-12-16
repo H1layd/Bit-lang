@@ -11090,10 +11090,9 @@ fn link(string asm,string exe,string arch,string d) {
 }
 
 # ═══════════════ language upgrade: bitc upgrade ═══════════════
-# The newest language is the last commit of main on GitHub. The sources come as one archive
-# of that commit, are built with bootstrap.sh and installed into ~/.bit/bin/bitc (the previous
-# one stays as bitc.old). BIT_UPGRADE_SOURCE (a folder with «latest» and «<commit>.tar.gz»)
-# replaces GitHub; install.sh follows the same layout.
+# Upgrade downloads manifest inputs and a native seed, then installs the verified compiler
+# together with its matching source snapshot. BIT_UPGRADE_SOURCE uses latest + <commit>/;
+# install.sh instead reads <commit>.tar.gz.
 
 # Compiler binaries are executed without execvp's shell fallback on invalid files.
 fn run_native_tool(mas command) {
@@ -11301,11 +11300,12 @@ fn lang_upgrade(mas args) {
     do(lang_busy(tag,1,total,"download"));
     string src=term >> env("BIT_UPGRADE_SOURCE");
     string seed=work+"/seed"+suffix;
+    mas seen=(string);
     recover {
         string manifest=lang_manifest(src,latest);
         mas lines=manifest >> split("\n");
         if lines >> get(0,"") >> trim != "bit-sources-v1" { do(term >> fail("unsupported native source manifest")); }
-        mas seen=(string); bool has_compiler=false; bool has_version=false; num downloaded=0;
+        bool has_compiler=false; bool has_version=false; num downloaded=0;
         for raw in lines >> get(1:lines >> sz) {
             string path=raw >> trim;
             if path!="" and not (path >> starts("#")) {
@@ -11327,19 +11327,19 @@ fn lang_upgrade(mas args) {
         do(lang_say(tag,2,total,"prepare","native sources"));
     } else { do(lang_fail("cannot download native sources: {term >> error}",work)); }
     do(lang_busy(tag,3,total,"self-build"));
-    string intermediate=tree+"/bitc1"+suffix;
-    string final_image=tree+"/bitc"+suffix;
+    string intermediate=work+"/bitc1"+suffix;
+    string final_image=work+"/bitc"+suffix;
     file plain=tree+"/plugins.bit";
     num carried=0;
     if plain >> exists {
-        do(plain >> copy(tree+"/plugins.stub"));
+        do(plain >> copy(work+"/plugins.stub"));
         do(carried >> ch(lang_plugins_carry(tree)));
     }
     mas first_build=(seed,"build",tree+"/bitc.bit","-o",intermediate);
     string first_output=run_native_tool(first_build);
     if term >> status!=0 and carried>0 {
         print("the new compiler did not build with your plugins, upgrading without them:\n{first_output}");
-        file stub=tree+"/plugins.stub";
+        file stub=work+"/plugins.stub";
         do(stub >> copy(tree+"/plugins.bit"));
         dir gone=tree+"/plugins";
         do(gone >> remove_all);
@@ -11355,7 +11355,7 @@ fn lang_upgrade(mas args) {
     } else { do(lang_fail("cannot verify native self-hosting, the installed compiler is untouched: {term >> error}",work)); }
     mas smoke = (final_image, "--version", "--verbose");
     string sr = run_native_tool(smoke);
-    if term >> status != 0 or not nib_has(sr, tag) {
+    if term >> status != 0 or not nib_has(sr, latest) {
         do(lang_fail("the new compiler built but does not report its version, the installed one is untouched:\n{sr}", work));
     }
     do(lang_say(tag, 3, total, "build", ""));
@@ -11368,6 +11368,8 @@ fn lang_upgrade(mas args) {
     string backup = bin + "/bitc.old.new"+suffix;
     string retired=bin+"/bitc.replaced.exe";
     bool renamed=false;
+    string snapshot=home+"/compiler-sources/"+latest;
+    bool published=false;
     recover {
         dir b = bin;
         do(b >> make);
@@ -11380,7 +11382,35 @@ fn lang_upgrade(mas args) {
             do(now >> copy(backup));
             if _bitc_executable(backup)!=0 { do(term >> fail("cannot make the compiler backup executable")); }
         }
-        # Complete fallible preparation before replacing the installed executable.
+        # Keep the exact inputs used for this binary, including carried modules.
+        # All build outputs and the plugin fallback stub live outside tree.
+        dir root=home+"/compiler-sources";
+        do(root >> make);
+        dir current=snapshot;
+        if current >> exists {
+            # --force may revisit a build. Never overwrite an existing source tree.
+            mas active=plug_list(tree);
+            if (active >> join("\n")) != (plug_list(snapshot) >> join("\n")) {
+                do(term >> fail("not replacing existing plugins in {snapshot}"));
+            }
+            for entry in active {
+                mas fields=nib_words(entry);
+                string name=fields >> get(0,"");
+                if plug_sha(tree+"/plugins/{name}.bit") != (fields >> get(1,"")) {
+                    do(term >> fail("plugin {name} has changed since installation; check its sha256 before reinstalling"));
+                }
+                do(seen >> add("plugins/{name}.bit"));
+            }
+            for path in seen {
+                if not lang_same_binary(tree+"/"+path,snapshot+"/"+path) {
+                    do(term >> fail("not replacing existing compiler sources at {snapshot}"));
+                }
+            }
+        } else {
+            file staged=tree;
+            do(staged >> move(snapshot));
+            do(published >> ch(true));
+        }
         do(w >> remove_all);
         if had_compiler {
             file saved = backup;
@@ -11397,6 +11427,10 @@ fn lang_upgrade(mas args) {
         if renamed {
             recover { file previous=retired; do(previous >> move(installed)); }
             else { do(error >> ch(error+"; cannot restore previous compiler: "+(term >> error)+"; recover it from "+retired)); }
+        }
+        if published {
+            recover { dir staged=snapshot; do(staged >> remove_all); }
+            else { do(error >> ch(error+"; cannot remove staged sources at {snapshot}: "+(term >> error))); }
         }
         do(lang_discard_stage(fresh));
         do(lang_discard_stage(backup));
