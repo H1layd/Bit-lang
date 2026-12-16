@@ -7,7 +7,18 @@ fn nine(num a, num b, num c, num d, num e, num f, num g, num h, num i) {
 fn words(string a, string b, string c, string d, string e, string f, string g, string h) {
     return a + b + c + d + e + f + g + h;
 }
+fn identity(num n) { return n; }
+fn combine(num a, num b) { return identity(b) + a; }
+# The first call from a global initializer also infers the callee.
+num initial = combine(6, 7);
+fn wide(num a, num b, num c, num d, num e, num f, num g, num h, num i) {
+    return identity(a) + 10 * g + 100 * h + 1000 * i;
+}
+num stacked = wide(1, 2, 3, 4, 5, 6, 7, 8, 9);
 host {
+    print(initial);
+    print(combine(6, 7));
+    print(stacked);
     print(seven(1, 2, 3, 4, 5, 6, 7));
     print(nine(1, 2, 3, 4, 5, 6, 7, 8, 9));
     print(words("a", "b", "c", "d", "e", "f", "g", "h"));

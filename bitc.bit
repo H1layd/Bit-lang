@@ -6368,13 +6368,16 @@ fn call_user(num f, string name, num line, num n, num shift) {
         do(hold_call_string(a, pt, strings));
         do(push());
     }
+    # Inferring a new callee can itself emit calls. Split only once that pass
+    # is done so it cannot overwrite our saved argument slots.
+    num inst = -1;
+    if not unk { do(inst >> ch(instance(f, key >> join(",")))); }
     num extra = split_args(ac);
     if unk {
         do(drop_call_strings(strings));
         do(res("?"));
         return;
     }
-    num inst = instance(f, key >> join(","));
     string r = IRET >> get(inst, "");
     if r == "" {
         if DRY {
