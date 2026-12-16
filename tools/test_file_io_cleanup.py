@@ -146,6 +146,26 @@ void free(void *ptr) {
 """
 
 
+def check_windows_ftell(root):
+    # Exercise the generated x64 ABI wrapper, not Windows itself. The CRT may
+    # return a 32-bit LONG in EAX with the high half of RAX cleared.
+    runtime = (Path(__file__).resolve().parents[1] / "rt/x86_64-windows.s").read_text()
+    wrapper = runtime.split("\n_w_ftell:\n", 1)[1].split("\n    ret\n", 1)[0]
+    assert wrapper.count("call ftell") == 1
+    (root / "ftell.s").write_text(
+        ".intel_syntax noprefix\n.text\n.global win_ftell\nwin_ftell:\n"
+        + wrapper.replace("call ftell", "call .Lcrt_long")
+        + '\n    ret\n.Lcrt_long:\n    mov eax, ecx\n    ret\n.section .note.GNU-stack,"",@progbits\n')
+    (root / "ftell.c").write_text("""
+extern long win_ftell(long);
+int main(void) {
+    return win_ftell(-1) != -1 || win_ftell(0) != 0 || win_ftell(2147483647) != 2147483647;
+}
+""")
+    subprocess.run(["cc", "ftell.c", "ftell.s", "-o", "ftell"], cwd=root, check=True, timeout=30)
+    subprocess.run([root / "ftell"], cwd=root, check=True, timeout=10)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", required=True, type=Path)
@@ -155,6 +175,8 @@ def main():
     compiler = args.compiler.resolve()
     with tempfile.TemporaryDirectory(prefix="bit-file-io-") as directory:
         root = Path(directory)
+        if os.uname().machine == 'x86_64':
+            check_windows_ftell(root)
         (root / "interposer.c").write_text(INTERPOSER)
         (root / "probe.bit").write_text(PROGRAM)
         subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared",

@@ -44839,6 +44839,7 @@ fn rt_x86_windows(mas o) {
     do(o >> add("    mov rcx, rdi"));
     do(o >> add("    sub rsp, 40"));
     do(o >> add("    call ftell"));
+    do(o >> add("    movsxd rax, eax"));
     do(o >> add("    add rsp, 40"));
     do(o >> add("    ret"));
     do(o >> add("_w_fseeko:"));

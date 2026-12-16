@@ -187,7 +187,9 @@ def gw(wname, inner, argc):
     body = "\n".join(mv)
     if body:
         body += "\n"
-    return "_w_%s:\n%s    sub rsp, 40\n    call %s\n    add rsp, 40\n    ret\n" % (wname, body, inner)
+    # Windows long is 32-bit; file.sz and file.load check the full RAX for -1.
+    widen = "    movsxd rax, eax\n" if wname == "ftell" else ""
+    return "_w_%s:\n%s    sub rsp, 40\n    call %s\n%s    add rsp, 40\n    ret\n" % (wname, body, inner, widen)
 
 GENW = "".join(gw(w, inner, n) for (w, inner, n) in LIBC.values() if inner is not None)
 

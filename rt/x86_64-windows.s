@@ -748,6 +748,7 @@ _w_ftell:
     mov rcx, rdi
     sub rsp, 40
     call ftell
+    movsxd rax, eax
     add rsp, 40
     ret
 _w_fseeko:
