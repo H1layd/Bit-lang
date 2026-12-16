@@ -1,5 +1,30 @@
+fn negate_after_write(num x, num replacement) {
+    if x >= 0 and (x >> ch(replacement)) < 0 { return -x; }
+    return x;
+}
+
+fn negate_after_input(num x) {
+    while x < 0 or (x >> input()) >= 0 { return x; }
+    return -x;
+}
+
+fn still_bounded(num i, num x) {
+    mas values = (10, 20, 42);
+    if i >= 0 and i < values >> sz and (x >> ch(0)) == 0 and i != 1 { return values >> get(i); }
+    if i == (x >> ch(0)) + 1 { return values >> get(i); }
+    return -1;
+}
+
 host {
     mas a = (10, 20, 42);
     num i >> input();
     if i >= 0 and i < a >> sz and a >> get(i) == 42 { print("нашёл 42"); } else { print("нет"); }
+
+    recover { print(negate_after_write(1, -9223372036854775808)); }
+    else { print("overflow after ch"); }
+    print(negate_after_write(-1, 5));
+    recover { print(negate_after_input(1)); }
+    else { print("overflow after input"); }
+    print(still_bounded(i, 1));
+    print(still_bounded(1, 1));
 }
