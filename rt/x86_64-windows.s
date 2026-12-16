@@ -1819,7 +1819,7 @@ _w_gethostname:
     ret
 
 // ── чтение строки из консоли (через getchar, без POSIX getline) ──
-_bit_readline:                      // rdi = строка программы → введённый текст
+_bit_readline:                      // rdi = строка программы → буфер: string забирает, num/dec/bool освобождают
     push rbp
     mov rbp, rsp
     push rbx
@@ -1869,6 +1869,8 @@ _bit_readline:                      // rdi = строка программы →
     ret
 8:  test r13, r13
     jnz 3b
+    mov rdi, rbx
+    call _w_free
     lea rdi, [rip + Lrt_eof]
     mov rsi, r14
     call _bit_die
@@ -9157,7 +9159,9 @@ _bit_input_num:                     // rdi = есть границы, rsi = от
     jl 5f
     cmp rax, r13
     jg 5f
-4:  mov rax, [rsp + 8]
+4:  mov rdi, r15
+    call _w_free
+    mov rax, [rsp + 8]
     add rsp, 24
     pop r15
     pop r14
@@ -9166,7 +9170,9 @@ _bit_input_num:                     // rdi = есть границы, rsi = от
     pop rbx
     pop rbp
     ret
-5:  test rbx, rbx
+5:  mov rdi, r15
+    call _w_free
+    test rbx, rbx
     jz 6f
     lea rcx, [rip + Lrt_numr]
     mov rdx, r12
@@ -9196,6 +9202,7 @@ _bit_input_dec:                     // rdi = есть границы, rsi = от
     mov r14, rcx
 1:  mov rdi, r14
     call _bit_readline
+    mov r15, rax
     mov rdi, rax
     lea rsi, [rsp + 8]
     call _bit_try_dec
@@ -9210,7 +9217,9 @@ _bit_input_dec:                     // rdi = есть границы, rsi = от
     movq xmm1, r13
     ucomisd xmm0, xmm1
     ja 5f
-4:  mov rax, [rsp + 8]
+4:  mov rdi, r15
+    call _w_free
+    mov rax, [rsp + 8]
     add rsp, 24
     pop r15
     pop r14
@@ -9219,7 +9228,9 @@ _bit_input_dec:                     // rdi = есть границы, rsi = от
     pop rbx
     pop rbp
     ret
-5:  test rbx, rbx
+5:  mov rdi, r15
+    call _w_free
+    test rbx, rbx
     jz 6f
     lea rcx, [rip + Lrt_decr]
     mov rdx, r12
@@ -9278,15 +9289,20 @@ _bit_input_bool:                    // rdi = строка программы
     call _w_strcmp
     test eax, eax
     jz 3f
+    mov rdi, r12
+    call _w_free
     lea rcx, [rip + Lrt_boolm]
     sub rsp, 32
     call printf
     add rsp, 32
     jmp 1b
-2:  mov eax, 1
+2:  mov ebx, 1
     jmp 4f
-3:  xor eax, eax
-4:  pop r12
+3:  xor ebx, ebx
+4:  mov rdi, r12
+    call _w_free
+    mov eax, ebx
+    pop r12
     pop rbx
     pop rbp
     ret

@@ -1845,7 +1845,7 @@ _w_gethostname:
     ret
 
 // ── чтение строки из консоли (через getchar, без POSIX getline) ──
-_bit_readline:                      // rdi = строка программы → введённый текст
+_bit_readline:                      // rdi = строка программы → буфер: string забирает, num/dec/bool освобождают
     push rbp
     mov rbp, rsp
     push rbx
@@ -1895,6 +1895,8 @@ _bit_readline:                      // rdi = строка программы →
     ret
 8:  test r13, r13
     jnz 3b
+    mov rdi, rbx
+    call _w_free
     lea rdi, [rip + Lrt_eof]
     mov rsi, r14
     call _bit_die

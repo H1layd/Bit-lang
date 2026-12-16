@@ -3056,7 +3056,7 @@ _bit_mas_str:                       // x0 = массив, x1 = вид элеме
     ldp x29, x30, [sp], #16
     ret
 
-_bit_readline:                      // x0 = строка программы → введённый текст
+_bit_readline:                      // x0 = строка программы → буфер: string забирает, num/dec/bool освобождают
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
@@ -3091,7 +3091,8 @@ _bit_readline:                      // x0 = строка программы → 
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-9:
+9:  ldr x0, [sp]
+    bl _free
     adrp x0, Lrt_eof@PAGE
     add x0, x0, Lrt_eof@PAGEOFF
     mov x1, x19
@@ -3135,14 +3136,18 @@ _bit_input_num:                     // x0 = есть границы, x1 = от, 
     b.lt 5f
     cmp x24, x21
     b.gt 5f
-4:  mov x0, x24
+4:  mov x0, x23
+    bl _free
+    mov x0, x24
     add sp, sp, #16
     ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-5:  cbz x19, 6f
+5:  mov x0, x23
+    bl _free
+    cbz x19, 6f
     sub sp, sp, #16
     str x20, [sp]
     str x21, [sp, #8]
@@ -3170,6 +3175,7 @@ _bit_input_dec:                     // x0 = есть границы, x1 = от, 
     mov x22, x3
 1:  mov x0, x22
     bl _bit_readline
+    mov x23, x0
     mov x1, sp
     bl _bit_try_dec
     cbz x0, 5f
@@ -3182,14 +3188,18 @@ _bit_input_dec:                     // x0 = есть границы, x1 = от, 
     fmov d1, x21
     fcmp d0, d1
     b.gt 5f
-4:  mov x0, x24
+4:  mov x0, x23
+    bl _free
+    mov x0, x24
     add sp, sp, #16
     ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
-5:  cbz x19, 6f
+5:  mov x0, x23
+    bl _free
+    cbz x19, 6f
     sub sp, sp, #16
     str x20, [sp]
     str x21, [sp, #8]
@@ -3244,14 +3254,19 @@ _bit_input_bool:                    // x0 = строка программы
     add x1, x1, Lrt_0@PAGEOFF
     bl _strcmp
     cbz w0, 3f
+    mov x0, x20
+    bl _free
     adrp x0, Lrt_boolm@PAGE
     add x0, x0, Lrt_boolm@PAGEOFF
     bl _printf
     b 1b
-2:  mov x0, #1
+2:  mov x19, #1
     b 4f
-3:  mov x0, #0
-4:  ldp x19, x20, [sp], #16
+3:  mov x19, #0
+4:  mov x0, x20
+    bl _free
+    mov x0, x19
+    ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
 

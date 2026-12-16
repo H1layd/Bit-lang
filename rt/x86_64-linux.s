@@ -3308,7 +3308,7 @@ _bit_mas_str:                       # rdi = массив, rsi = вид элем�
     pop rbp
     ret
 
-_bit_readline:                      # rdi = строка программы → введённый текст
+_bit_readline:                      # rdi = строка программы → буфер: string забирает, num/dec/bool освобождают
     push rbp
     mov rbp, rsp
     push rbx
@@ -3344,7 +3344,9 @@ _bit_readline:                      # rdi = строка программы → 
     pop rbx
     pop rbp
     ret
-9:  lea rdi, [rip + Lrt_eof]
+9:  mov rdi, [rsp]
+    call free@PLT
+    lea rdi, [rip + Lrt_eof]
     mov rsi, rbx
     call _bit_die
 
@@ -3391,7 +3393,9 @@ _bit_input_num:                     # rdi = есть границы, rsi = от,
     jl 5f
     cmp rax, r13
     jg 5f
-4:  mov rax, [rsp + 8]
+4:  mov rdi, r15
+    call free@PLT
+    mov rax, [rsp + 8]
     add rsp, 24
     pop r15
     pop r14
@@ -3400,7 +3404,9 @@ _bit_input_num:                     # rdi = есть границы, rsi = от,
     pop rbx
     pop rbp
     ret
-5:  test rbx, rbx
+5:  mov rdi, r15
+    call free@PLT
+    test rbx, rbx
     jz 6f
     lea rdi, [rip + Lrt_numr]
     mov rsi, r12
@@ -3428,6 +3434,7 @@ _bit_input_dec:                     # rdi = есть границы, rsi = от,
     mov r14, rcx
 1:  mov rdi, r14
     call _bit_readline
+    mov r15, rax
     mov rdi, rax
     lea rsi, [rsp + 8]
     call _bit_try_dec
@@ -3442,7 +3449,9 @@ _bit_input_dec:                     # rdi = есть границы, rsi = от,
     movq xmm1, r13
     ucomisd xmm0, xmm1
     ja 5f
-4:  mov rax, [rsp + 8]
+4:  mov rdi, r15
+    call free@PLT
+    mov rax, [rsp + 8]
     add rsp, 24
     pop r15
     pop r14
@@ -3451,7 +3460,9 @@ _bit_input_dec:                     # rdi = есть границы, rsi = от,
     pop rbx
     pop rbp
     ret
-5:  test rbx, rbx
+5:  mov rdi, r15
+    call free@PLT
+    test rbx, rbx
     jz 6f
     lea rdi, [rip + Lrt_decr]
     movq xmm0, r12
@@ -3506,14 +3517,19 @@ _bit_input_bool:                    # rdi = строка программы
     call strcmp@PLT
     test eax, eax
     jz 3f
+    mov rdi, r12
+    call free@PLT
     lea rdi, [rip + Lrt_boolm]
     xor eax, eax
     call printf@PLT
     jmp 1b
-2:  mov eax, 1
+2:  mov ebx, 1
     jmp 4f
-3:  xor eax, eax
-4:  pop r12
+3:  xor ebx, ebx
+4:  mov rdi, r12
+    call free@PLT
+    mov eax, ebx
+    pop r12
     pop rbx
     pop rbp
     ret

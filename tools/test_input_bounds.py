@@ -3,7 +3,9 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -56,6 +58,103 @@ REJECT = [
 ]
 
 
+def probe_input(assembly):
+    # Raw buffers never enter the string registry. Track the actual pointer:
+    # reading again before free, or freeing a different pointer, fails the test.
+    arm = "    bl _getline\n" in assembly
+    windows = "_w_getchar:" in assembly
+    if arm:
+        acquire = "    bl _getline\n"
+        save = """    adrp x9, _g_pending@PAGE
+    ldr x10, [x9, _g_pending@PAGEOFF]
+    cbnz x10, _bit_oom
+    ldr x10, [sp]
+    str x10, [x9, _g_pending@PAGEOFF]
+"""
+        free = "    bl _free\n"
+        clear = """    adrp x9, _g_pending@PAGE
+    ldr x10, [x9, _g_pending@PAGEOFF]
+    cmp x0, x10
+    b.ne _bit_oom
+    str xzr, [x9, _g_pending@PAGEOFF]
+"""
+    else:
+        if windows:
+            acquire, free = "    call _bit_alloc\n", "    call _w_free\n"
+            save_ptr = "    mov [rip + _g_pending], rax\n"
+        else:
+            linux = "    call getline@PLT\n" in assembly
+            acquire = "    call getline@PLT\n" if linux else "    call _getline\n"
+            free = "    call free@PLT\n" if linux else "    call _free\n"
+            save_ptr = "    mov r10, [rsp]\n    mov [rip + _g_pending], r10\n"
+        save = "    cmp qword ptr [rip + _g_pending], 0\n    jne _bit_oom\n" + save_ptr
+        clear = """    cmp rdi, [rip + _g_pending]
+    jne _bit_oom
+    mov qword ptr [rip + _g_pending], 0
+"""
+    for symbol in ("readline", "input_num", "input_dec", "input_bool"):
+        start = assembly.index("_bit_" + symbol + ":")
+        end = assembly.index("\n_bit_", start)
+        body = assembly[start:end]
+        if symbol == "readline":
+            if body.count(acquire) != 1:
+                raise RuntimeError("cannot locate the input allocation")
+            body = body.replace(acquire, acquire + save)
+            if windows:
+                resize = "    call _w_realloc\n"
+                body = body.replace(resize, resize + save_ptr)
+        assembly = assembly[:start] + body.replace(free, clear + free) + assembly[end:]
+    return assembly
+
+
+def check_lifetime(work, compiler, run, build):
+    source = work / "lifetime.bit"
+    source.write_text("""num pending = 0;
+host {
+    num n >> input(0:9);
+    dec d >> input(0:9);
+    bool yes >> input;
+    bool no >> input;
+    print(n); print(d); print(yes); print(no);
+    recover { num end >> input; }
+    else { print(term >> error); }
+    print(pending);
+}
+""", encoding="utf-8")
+    result = run([compiler, "asm", source])
+    result.check_returncode()
+    assembly = probe_input(result.stdout)
+    (work / "input.s").write_bytes(assembly.encode("utf-8"))
+    # Use the project linker so the check also runs on Windows without a C compiler.
+    backend = {"darwin": "macho", "linux": "elf", "win32": "pe"}[sys.platform]
+    arch = ""
+    if backend == "macho":
+        arch = ", true" if "    bl _getline\n" in assembly else ", false"
+    shutil.copytree(ROOT / "backend", work / "backend")
+    result, linker = build("link", f"""use "backend/{backend}.bit" as image;
+host {{
+    file src = "input.s";
+    file out = "probe{EXE}";
+    bytes data = image.link(src >> read{arch});
+    do(out >> save(data));
+    do(data >> free);
+}}
+""")
+    result.check_returncode()
+    run([linker]).check_returncode()
+    binary = work / ("probe" + EXE)
+    if not EXE:
+        binary.chmod(0o755)
+    result = run([binary], "11\n5\nbad\n2.5\nnot-a-boolean-value\ntrue\nno", timeout=15)
+    expected = ("a whole number from 0 to 9 is needed, try again: "
+                "a number from 0 to 9 is needed, try again: "
+                "true or false (yes/no) is needed, try again: 5\n2.5\ntrue\nfalse\n"
+                "input ended while the program was waiting for a value\n0\n")
+    if (result.returncode, result.stdout, result.stderr) != (0, expected, ""):
+        raise AssertionError(f"unbalanced input allocation or unexpected output: {result}")
+    print("typed input: all buffers released on success, retry, and EOF")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, default=ROOT / ("bitc" + EXE))
@@ -80,6 +179,8 @@ def main():
             output = work / (name + EXE)
             result = run([str(compiler), "build", str(source_path), "-o", str(output)])
             return result, output
+
+        check_lifetime(work, compiler, run, build)
 
         for name, kind, bounds in REJECT:
             result, output = build(name, f"host {{ {kind} x >> input({bounds}); }}\n")
