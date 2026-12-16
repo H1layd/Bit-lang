@@ -42,7 +42,7 @@ For a short overview see the [README](../README.md).
   - [term (terminal)](#term-terminal)
   - [Running programs](#running-programs)
   - [Network](#network)
-  - [window: native Windows windows](#window-native-windows-windows)
+  - [window: native macOS and Windows windows](#window-native-macos-and-windows-windows)
   - [proc: other processes](#proc-other-processes)
 - [Compiler checks](#compiler-checks)
 - [Building for other platforms](#building-for-other-platforms)

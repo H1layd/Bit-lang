@@ -347,10 +347,10 @@ return `mb(T)` on receive; close the queue to communicate end-of-stream. Mutable
 shared variables still need locks. Locks are manual and are not released on
 return or recover. See the [tutorial](docs/tutorial.md) and [channel contract](docs/channels.md).
 
-Windows has `ui_window`, `WindowFrame`, input snapshots and BGRA frame presentation.
+The official `ui` plugin provides `ui_window`, `WindowFrame`, input snapshots and BGRA frame presentation on macOS and Windows.
 The immediate-mode `ui` package adds drawing and widgets. Window operations check
-the creating thread. Linux/macOS window calls are build errors. See the
-[window reference](docs/language.md#window-native-windows-windows) and [package guide](docs/packages.md).
+the creating thread. Linux window calls are build errors. See the
+[window reference](docs/language.md#window-native-macos-and-windows-windows) and [package guide](docs/packages.md).
 
 
 ## Limits to know before writing a project
