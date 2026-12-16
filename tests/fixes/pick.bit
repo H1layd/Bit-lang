@@ -12,6 +12,32 @@ fn code(string s) {
         else { return 2; }
     }
 }
+fn picked_sum() {
+    num total = 0;
+    for k in 0:4 {
+        num value();
+        pick k {
+            0 { next; }
+            1, 2 { do(value >> ch(k)); }
+            4 { return total; }
+            else { do(value >> ch(10)); }
+        }
+        do(total >> ch(total + value));
+    }
+    return -1;
+}
+fn negate_after_pick(num n, num x) {
+    num value = 0;
+    pick n { 1 { do(value >> ch(x)); } }
+    return -value;
+}
+fn negate_in_pick(num n, num x) {
+    pick n {
+        1, x >> ch(2) { return -x; }
+        x >> ch(3) { return -x; }
+    }
+    return -x;
+}
 host {
     print(size_name(0));
     print(size_name(2));
@@ -33,5 +59,13 @@ host {
             2 { print("два"); }
             else { print("один"); }
         }
+    }
+    print(picked_sum());
+    print(negate_after_pick(0, -9223372036854775808));
+    recover { print(negate_after_pick(1, -9223372036854775808)); }
+    else { print("overflow after pick"); }
+    for k in 1:4 {
+        recover { print(negate_in_pick(k, -9223372036854775808)); }
+        else { print("overflow in pick"); }
     }
 }

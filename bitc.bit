@@ -4134,18 +4134,15 @@ fn s_pick(num s) {
     num sv = slot();
     do(op_st(acc(), sv));
     string lend = newlab("swend");
-    bool has_else = fm(s) == "else";
-    string lelse = lend;
-    if has_else {
-        do(lelse >> ch(newlab("swelse")));
-    }
-    mas labels = (string);
+    all joined = ST;
+    bool has_join = false;
     num ncases = c1(s);
     if ncases > 0 {
         for j in 0:ncases - 1 {
             num c = item(l1(s), j);
             string lj = newlab("case");
-            do(labels >> add(lj));
+            string lnext = newlab("swnext");
+            mas matched = (num);
             num nv = c1(c);
             if nv > 0 {
                 for vi in 0:nv - 1 {
@@ -4169,38 +4166,35 @@ fn s_pick(num s) {
                         do(pop(pr(0)));
                         do(op_cmpj(pr(0), pr(1), "eq", lj));
                     }
+                    # A match skips every later choice, including its ch/input actions.
+                    if vi == 0 { do(matched >> ch(scopy(ST))); }
+                    else { do(matched >> ch(merge2(matched, ST))); }
                 }
             }
-        }
-    }
-    do(op_jmp(lelse));
-    all base = ST;
-    bool all_end = has_else;
-    if ncases > 0 {
-        for j in 0:ncases - 1 {
-            num c = item(l1(s), j);
-            do(ST >> ch(scopy(base)));
-            do(emlab(labels >> get(j, "")));
-            bool t = block(l2(c), c2(c), true);
-            if not t {
+            do(op_jmp(lnext));
+            all unmatched = ST;
+            do(ST >> ch(matched));
+            do(emlab(lj));
+            bool ended = block(l2(c), c2(c), true);
+            if not ended {
+                if has_join { do(joined >> ch(merge2(joined, ST))); }
+                else { do(joined >> ch(ST)); do(has_join >> ch(true)); }
                 do(op_jmp(lend));
-                do(all_end >> ch(false));
             }
+            do(emlab(lnext));
+            do(ST >> ch(unmatched));
         }
     }
-    if has_else {
-        do(ST >> ch(scopy(base)));
-        do(emlab(lelse));
-        bool t2 = block(l2(s), c2(s), true);
-        if not t2 {
-            do(op_jmp(lend));
-            do(all_end >> ch(false));
-        }
-    }
+    # With no else, an unmatched selector falls through with the last test's state.
+    bool tail_ended = false;
+    if fm(s) == "else" { do(tail_ended >> ch(block(l2(s), c2(s), true))); }
     do(emlab(lend));
     do(drop_call_strings(subject));
-    do(ST >> ch(base));
-    return all_end;
+    if has_join {
+        if tail_ended { do(ST >> ch(joined)); }
+        else { do(ST >> ch(merge2(joined, ST))); }
+    }
+    return tail_ended and not has_join;
 }
 
 fn s_if(num s) {
