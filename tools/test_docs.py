@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import re
 import subprocess
+import sys
 import tempfile
 from urllib.parse import unquote
 
@@ -60,7 +61,7 @@ def package_environment(work,nibble):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--compiler',type=Path,default=ROOT/'bitc')
+    parser.add_argument('--compiler',type=Path,default=ROOT/('bitc.exe' if os.name=='nt' else 'bitc'))
     parser.add_argument('--nibble',type=Path,help='local nibble source repository for offline package examples')
     parser.add_argument('--links-only',action='store_true')
     args=parser.parse_args();compiler=args.compiler.resolve()
@@ -87,7 +88,12 @@ def main():
                 run([compiler,'add',metadata['package']],cwd=project,env=env)
             if metadata.get('mode')=='compile':
                 flags=['--os',metadata['os']] if metadata.get('os') else []
-                run([compiler,'asm',source_file,*flags],cwd=project,env=env)
+                selected=compiler
+                if metadata.get('plugin')=='ui':
+                    selected=Path(subprocess.check_output(
+                        [sys.executable,ROOT/'tools/ui_compiler.py','--compiler',compiler],
+                        text=True,timeout=960).strip())
+                run([selected,'asm',source_file,*flags],cwd=project,env=env)
                 print(name+': compile passed (not executed)',flush=True)
             else:
                 for arch in native_arches:

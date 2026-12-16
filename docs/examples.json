@@ -42,6 +42,7 @@
     "stdout": "12\n"
   },
   "window": {
+    "plugin": "ui",
     "mode": "compile",
     "os": "windows"
   },

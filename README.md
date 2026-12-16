@@ -362,7 +362,7 @@ the creating thread. Linux window calls are build errors. See the
 - Recursive record declarations and the intended recursive JSON package model are pending.
 - TCP/UDP socket addresses use numeric IPv4; DNS resolution is a separate operation.
 - TCP reads return chunks, not whole application messages. Define framing in your protocol.
-- Windows UI requires explicit close and creator-thread access. No Linux/macOS UI backend yet.
+- Window handles require explicit close and creator-thread access. There is no Linux UI backend yet.
 - `term >> fail` retains a copied error message until process exit.
 - Default builds use native ELF/Mach-O/PE writers; explicit `BIT_LINKER=system` still needs its platform tools.
 
