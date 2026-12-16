@@ -105,8 +105,10 @@ def main():
         bit('add', 'mathy', cwd=promoted)
         bit('remove', 'greet', cwd=promoted)
         out = bit('add', 'greet', cwd=promoted)
-        expect('Already installed greet@1.0.0' in out, out)
+        expect('Already installed greet@1.0.0' in out and '1.0.0 -> 1.1.0' in out, out)
         expect('Updated greet@1.1.0' in bit('update', 'greet', cwd=promoted), 'compatible update')
+        out = bit('add', 'greet', cwd=promoted)
+        expect('bitc update greet' not in out, out)
 
         out = bit('add', 'strict', ok=False)
         expect('version conflict for greet' in out, out)
