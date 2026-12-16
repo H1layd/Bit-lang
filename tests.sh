@@ -90,10 +90,10 @@ if command -v python3 >/dev/null 2>&1; then
         if python3 tools/test_own_elf.py --execute; then pass; else fail "native own ELF"; fi
         if python3 tools/test_own_x86.py --assembly build/bootstrap-asm/bitc_x86_64-linux.s; then pass; else fail "own x86 encodings against GNU as"; fi
         if python3 tools/test_own_x86.py --assembly rt/system/linux.s; then pass; else fail "system bridge x86 encodings against GNU as"; fi
-        if python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s tests/asm/aligned_forward.s rt/system/linux.s build/bootstrap-asm/bitc_x86_64-linux.s; then pass; else fail "own sections and relocations against GNU as"; fi
+        if python3 tools/test_own_assemble.py --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s tests/asm/aligned_forward.s tests/asm/relative_data.s rt/system/linux.s build/bootstrap-asm/bitc_x86_64-linux.s; then pass; else fail "own sections and relocations against GNU as"; fi
     elif command -v x86_64-elf-as >/dev/null 2>&1; then
         if python3 tools/test_own_x86.py --tool-prefix x86_64-elf-; then pass; else fail "own x86 encodings against GNU ELF as"; fi
-        if python3 tools/test_own_assemble.py --as-tool x86_64-elf-as --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s tests/asm/aligned_forward.s rt/system/linux.s build/bootstrap-asm/bitc_x86_64-linux.s; then pass; else fail "own sections and relocations against GNU ELF as"; fi
+        if python3 tools/test_own_assemble.py --as-tool x86_64-elf-as --assembly tests/asm/layout.s tests/asm/branches.s tests/asm/float.s tests/asm/aligned_forward.s tests/asm/relative_data.s rt/system/linux.s build/bootstrap-asm/bitc_x86_64-linux.s; then pass; else fail "own sections and relocations against GNU ELF as"; fi
     fi
     if python3 tools/test_posix_signals.py; then pass; else fail "POSIX signals"; fi
     if python3 tools/test_raw_shell.py; then pass; else fail "raw strings and explicit shell"; fi

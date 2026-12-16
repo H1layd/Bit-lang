@@ -163,6 +163,16 @@ def main():
             assert result.stderr == b'', result.stderr
             assert not marker.exists()
             print('native Linux hello: expected output and exit 0 passed with tool-only PATH')
+            source = ROOT / 'tests/asm/relative_data.s'
+            relative = folder / 'relative-data.elf'
+            subprocess.run([str(probe), str(source), str(relative)], env=env, check=True, stdout=subprocess.PIPE)
+            relative.chmod(0o700)
+            result = subprocess.run([str(relative)], env=env, capture_output=True, timeout=30)
+            assert result.returncode == 0, (result.returncode, result.stderr)
+            assert result.stdout == b'' and result.stderr == b'', (result.stdout, result.stderr)
+            assert not marker.exists()
+            print('native Linux relative table: both entries point to their target strings')
+        source = folder / 'local-got.s'
         source.write_text('.intel_syntax noprefix\n.text\n.globl main\nmain:\nmov rax, [rip + local_target@GOTPCREL]\nret\nlocal_target:\nret\n')
         target = folder / 'local-got.elf'
         subprocess.run([str(probe), str(source), str(target)], env=env, check=True, stdout=subprocess.PIPE)

@@ -71,8 +71,8 @@ def read_native(output, prefix):
             sections[int(index)] = dict(name=name, size=int(size), alignment=int(alignment),
                                        data=Path(f'{prefix}.{index}.bin').read_bytes())
         elif words[0] == 'reloc':
-            sec, pos, kind, name, addend = words[1:]
-            raw_relocs.append((int(sec), int(pos), int(kind), name, int(addend)))
+            sec, pos, kind, name, addend, width, base = words[1:]
+            raw_relocs.append((int(sec), int(pos), int(kind), name, int(addend), int(width), base))
         elif words[0] == 'symbol':
             name, sec, pos, defined, glob = words[1:]
             symbols[name] = dict(section=int(sec), value=int(pos),
@@ -80,7 +80,15 @@ def read_native(output, prefix):
         else:
             raise AssertionError(f'unexpected native output: {line}')
     relocs = []
-    for sec, pos, kind, name, addend in raw_relocs:
+    for sec, pos, kind, name, addend, width, base in raw_relocs:
+        if kind >= 1000:
+            sub = symbols[base]
+            if width != 4 or not sub['defined'] or sub['section'] != sec:
+                raise AssertionError(f'not representable as ELF PC32: {name}-{base}')
+            # Native computes S + A - B; ELF PC32 computes S + A' - P.
+            # B and P share a section, so A' = A + (P - B).
+            kind = 2
+            addend += pos - sub['value']
         sym = symbols[name]
         if sym['defined'] and not sym['glob']:
             name = sections[sym['section']]['name']
