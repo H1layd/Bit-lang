@@ -1,3 +1,8 @@
+fn temporary_file() {
+    file item = "bit-mas-path-{term >> pid}.tmp";
+    return item;
+}
+
 host {
     file sample = "bit-mas-lines-{term >> pid}.tmp";
     do(sample >> write("first\nsecond\nthird"));
@@ -13,4 +18,18 @@ host {
     mas empty = sample >> lines;
     if (empty >> sz) != 0 { print("bad empty file" >> num); }
     do(sample >> remove);
+
+    # Temporary paths must be released on success, in action chains and on recover.
+    dir base = term >> folder;
+    do(term >> go("{base}/."));
+    do(temporary_file() >> write("one") >> append("two") >> move("{sample}.moved"));
+    file moved = "{sample}.moved";
+    if (moved >> read) != "onetwo" { do(term >> fail("path action chain")); }
+    do(moved >> remove);
+    num caught = 0;
+    recover { do(term >> go("{sample}.missing")); }
+    else { do(caught >> ch(caught + 1)); }
+    recover { do(temporary_file() >> move("{sample}.moved")); }
+    else { do(caught >> ch(caught + 1)); }
+    if caught != 2 { do(term >> fail("path failures")); }
 }

@@ -6795,9 +6795,12 @@ fn term_action(num e) {
             if RT != "?" and RT != "string" and RT != "dir" {
                 do(fail("go expects string or dir, found {tn(RT)}", line));
             }
+            mas paths = (num);
+            if RFRESH { do(hold_call_string(arg(e, 0), RT, paths)); }
             do(op_acc_to(0));
             do(op_imm(pr(1), source_line(line)));
             do(op_call("_bit_term_go"));
+            do(drop_call_strings(paths));
             return;
         }
         if mn == "env" {
@@ -6850,10 +6853,13 @@ fn file_move(num e, num line) {
     do(op_st(acc(), srcsl));
     do(expr(arg(e, 0)));
     do(coerce(RT, "string", line, "move(to)"));
+    mas paths = (num);
+    if RFRESH { do(hold_call_string(arg(e, 0), "string", paths)); }
     do(op_acc_to(1));
     do(op_ld(pr(0), srcsl));
     do(op_imm(pr(2), source_line(line)));
     do(op_call("_bit_move"));
+    do(drop_call_strings(paths));
 }
 
 # insert(i, v) / remove(i) / pop — меняют массив; объект уже в acc
@@ -7269,8 +7275,9 @@ fn act_on(num e, string ot, num ov, bool top) {
         return false;
     }
     mas action_receiver_refs = (num);
-    bool held_array = is_mas(ot) and (RFRESH or receiver_args_may_call(e));
-    if held_array { do(hold_call_string(fa(e), ot, action_receiver_refs)); }
+    # Hold a temporary or replaceable receiver until the action finishes.
+    bool held_receiver = (is_mas(ot) or is_path(ot)) and (RFRESH or receiver_args_may_call(e));
+    if held_receiver { do(hold_call_string(fa(e), ot, action_receiver_refs)); }
     string f = MF;
     string a = MA;
     bool lf = MLF;
@@ -7315,14 +7322,17 @@ fn act_on(num e, string ot, num ov, bool top) {
         do(rt_call(f, true, e, a, lf, mode));
     }
     do(op_ld(acc(), tmp));
-    if held_array and not top { do(op_rt1("_bit_mas_retain")); }
+    if held_receiver and not top {
+        if is_path(ot) { do(op_rt1("_bit_str_retain")); }
+        else { do(op_rt1("_bit_mas_retain")); }
+    }
     do(drop_call_strings(action_receiver_refs));
     string nt = ot;
     if ov >= 0 and is_mas(ot) {
         do(nt >> ch(vty(ov)));
     }
     do(resv(nt, ov));
-    if held_array and not top { do(RFRESH >> ch(true)); }
+    if held_receiver and not top { do(RFRESH >> ch(true)); }
     if is_mas(nt) and ov < 0 and known >= 0 {
         if mn == "add" or mn == "insert" {
             do(known >> ch(known + 1));
