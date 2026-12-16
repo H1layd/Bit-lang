@@ -16,6 +16,7 @@ def main():
         source=tree/'bitc.bit';source.write_text(code,encoding='utf-8');(tree/'version.bit').write_text('fn build() { return "'+sha+'"; }\n')
         (tree/'bootstrap/sources.txt').write_text('bit-sources-v1\nbitc.bit\nversion.bit\n')
         env=dict(os.environ,BIT_HOME=str(home),BIT_UPGRADE_SOURCE=str(mirror),BIT_NO_UPDATE_CHECK='1',BIT_LINKER='own',PATH='')
+        env.pop('BIT_SOURCE',None)
         r=subprocess.run([str(compiler),'build',str(source),'-o',str(seed)],env=env,capture_output=True,text=True,timeout=60);assert r.returncode==0,(r.stdout,r.stderr)
         r=subprocess.run([str(installed),'upgrade'],env=env,capture_output=True,text=True,timeout=120)
         assert r.returncode==0,(r.stdout,r.stderr)
@@ -24,9 +25,16 @@ def main():
         assert not (bin/'bitc.new.exe').exists() and not (bin/'bitc.old.new.exe').exists(),'staging files leaked'
         retired=bin/'bitc.replaced.exe';assert retired.exists();retired.unlink()
         assert not list((home/'lang').glob('build-*')),'source staging leaked'
+        snapshot=home/'compiler-sources'/sha
+        files={p.relative_to(snapshot).as_posix() for p in snapshot.rglob('*') if p.is_file()}
+        assert files=={'bitc.bit','version.bit'},('missing or extraneous snapshot files',files)
+        assert (snapshot/'bitc.bit').read_bytes()==source.read_bytes(),'wrong compiler source'
+        assert sha in (snapshot/'version.bit').read_text(),'wrong source version'
+        before={p:(snapshot/p).read_bytes() for p in files}
         # A corrupt source tree must preserve the real installed compiler.
         installed.unlink();shutil.copy2(compiler,installed);(tree/'bootstrap/sources.txt').write_text('404: Not Found\n')
         r=subprocess.run([str(installed),'upgrade'],env=env,capture_output=True,text=True,timeout=60)
         assert r.returncode!=0 and installed.read_bytes()==original,(r.stdout,r.stderr)
-    print('Windows native upgrade: no PATH tools, running-image replacement, backup and corrupt-source refusal passed')
+        assert all((snapshot/p).read_bytes()==data for p,data in before.items()),'failed upgrade changed sources'
+    print('Windows native upgrade: no PATH tools, running-image replacement, source snapshot, backup and corrupt-source refusal passed')
 if __name__=='__main__':main()

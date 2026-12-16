@@ -62,4 +62,8 @@ def main():
   if normalized(actual)!=normalized(expected):failed.append(name);print('MISMATCH:',name,repr(actual),repr(expected))
  print(f'Windows: passed {len(cases)-len(failed)}, failed {len(failed)}; build errors checked: {checked}')
  if failed:raise SystemExit(1)
+ # A prepared execution payload intentionally has no compiler or source tree.
+ if not a.prepared:
+  subprocess.run([os.sys.executable,ROOT/'tools/test_upgrade_windows.py','--compiler',compiler],
+                 cwd=ROOT,env=env,check=True)
 if __name__=='__main__':main()
