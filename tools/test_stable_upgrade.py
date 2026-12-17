@@ -33,9 +33,9 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def execute(command, env, cwd, ok=True, contains=None):
+def execute(command, env, cwd, ok=True, contains=None, input_text=None):
     run = subprocess.run([str(x) for x in command], cwd=cwd, env=env,
-                         capture_output=True, text=True, encoding='utf-8', timeout=1800)
+                         input=input_text, capture_output=True, text=True, encoding='utf-8', timeout=1800)
     result = run.stdout + run.stderr
     require((run.returncode == 0) == ok, (command, run.returncode, result))
     if contains is not None:
@@ -228,12 +228,13 @@ def test(compiler):
         same = sha256(installed)
         execute([installed, 'upgrade'], env, cwd, contains='already the newest')
         require(sha256(installed) == same and sha256(backup) == before, 'no-op replaced an image')
-        execute([installed, 'plus', 'ui'], env, cwd, contains='plugin ui')
+        execute([installed, 'plus', 'ui'], env, cwd, contains='plugin ui', input_text='ui\n')
         execute([installed, 'plus'], env, cwd, contains='ui')
         execute([installed, '--version', '--verbose'], env, cwd, contains=f'Build: {release.commit}')
         print('stable upgrade: real download layout, native self-build, exact snapshot, no-op and plus ui with empty PATH', flush=True)
 
         probe = Release(base / 'probes', 'v8.7.6', 'b' * 40, target)
+        (probe.sources / 'release.bit').write_bytes(b'fn number() { return "8.7.6"; }\n')
         probe_env = env_for(base / 'probe-user', probe.base)
         probe_installed = install_copy(compiler, probe_env, suffix)
         probe_backup = probe_installed.with_name('bitc.old' + suffix)
@@ -258,6 +259,7 @@ def test(compiler):
         forced_source = base / 'force-source'
         shutil.copytree(release.sources, forced_source)
         stamp(forced_source, probe.commit)
+        shutil.copyfile(probe.sources / 'release.bit', forced_source / 'release.bit')
         forced = base / ('current-updater' + suffix)
         execute([compiler, 'build', 'bitc.bit', '-o', forced], probe_env, forced_source)
         execute([forced, 'upgrade'], probe_env, cwd, contains='already the newest')
