@@ -30,6 +30,9 @@ def smoke(directory, expected_target):
         standalone.write_bytes(archived)
         standalone.chmod(0o755)
         release = Release(base / "fixture", "v" + version, commit, target)
+        # A Windows Git checkout may have CRLF; the released source bytes come from Git blobs.
+        for path, data in sources.items():
+            (release.sources / path).write_bytes(data)
         shutil.copyfile(directory / release.image.name, release.image)
         # Reuse the production manifest; do not generate a different release to smoke.
         shutil.copyfile(directory / release.manifest.name, release.manifest)
