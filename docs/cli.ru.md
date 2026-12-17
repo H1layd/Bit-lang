@@ -38,8 +38,8 @@ bitc --version
 | `bitc asm file.bit [флаги]` | ассемблер в stdout |
 | `bitc --version` / `bitc version` | номер версии языка |
 | `bitc --version --verbose` | версия, коммит сборки и целевая система |
-| `bitc upgrade --check` | сравнение языка с GitHub main |
-| `bitc upgrade [--force]` | установка текущей версии языка из main |
+| `bitc upgrade --check` | проверка последнего стабильного релиза GitHub |
+| `bitc upgrade [--force]` | установка последнего стабильного релиза GitHub |
 | `bitc search [текст]` | поиск имён в индексе пакетов |
 | `bitc add имя [версия]` | разрешить и добавить зависимость |
 | `bitc update [имя]` | обновить подходящие версии пакетов |
