@@ -1141,6 +1141,7 @@ fn record_def() {
         if source_indent(line) != width or (pk(0) != "id" and not declared_type()) {
             do(fail("a record field needs a type and the same indentation, for example num x;", line));
         }
+        num type_token = P;
         string ty = read_type_inner(true);
         if ty == "all" or ty == "mas" or ty == "map" { do(fail("a record field needs an explicit type", line)); }
         string field = pname("field name");
@@ -1154,6 +1155,7 @@ fn record_def() {
         }
         do(pend());
         num f = node("field", line);
+        if DIAG_JSON { do(mset(DIAG_NODE, f, type_token)); }
         do(mset(NS, f, field));
         do(mset(NT, f, ty));
         do(fields >> add(f));
@@ -1186,10 +1188,14 @@ fn check_record_fields() {
             string name = ty >> split(":") >> last("");
             if is_type(name) or enum_by_name(name) >= 0 { next; }
             num child = record_by_name(name);
-            if child < 0 { do(fail("unknown record field type {shown(name)}", ln(field))); }
+            if child < 0 {
+                if DIAG_JSON { do(DIAG_TOKEN >> ch(DIAG_NODE >> get(field, -1))); }
+                do(fail("unknown record field type {shown(name)}", ln(field)));
+            }
             if ty != name { next; }
             num status = state >> get(name, 0);
             if status == 1 {
+                if DIAG_JSON { do(DIAG_TOKEN >> ch(DIAG_NODE >> get(field, -1))); }
                 do(fail("recursive field {shown(fs(r))}.{fs(field)} requires {shown(name)} without a base case; use mas, map or mb to break the cycle", ln(field)));
             }
             if status == 0 {

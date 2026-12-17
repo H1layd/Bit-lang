@@ -58,6 +58,12 @@ def main():
         reject('use "absent.bit";\nhost { }', "E_IMPORT", 1, 1, "cannot open module")
         reject('host {\r\n  print(unknown);\r\n}', "E_NAME", 2, 9, "unknown")
         reject('', "E_SEMANTIC", 1, None, "no host")
+        reject("record Loop:\n    Loop parent;\nhost {}\n", "E_SEMANTIC", 2, 5,
+               "recursive field Loop.parent", "cycle.bit")
+        reject("record Root:\n    mas(Missing) nodes;\nhost {}\n", "E_SEMANTIC", 2, 5,
+               "unknown record field type Missing", "unresolved.bit")
+        diagnostic(run("inspect", OPT, "cycle.bit"), "E_SEMANTIC", "cycle.bit", 2, 5,
+                   "recursive field Loop.parent")
         if os.name != "nt":
             reject("host { @ }", "E_LEX", 1, 8, "unexpected", 'a"b\\c\td\n.bit')
 
