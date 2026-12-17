@@ -411,7 +411,15 @@ fi
 
 COMPILER_SRC="$SOURCE_ROOT/$SHA"
 have_sources=0
-if [ -f "$COMPILER_SRC/bitc.bit" ] && [ -f "$COMPILER_SRC/version.bit" ]; then
+if [ -z "$SRC" ] && { [ -e "$COMPILER_SRC" ] || [ -L "$COMPILER_SRC" ]; }; then
+    # A same-release rerun may keep local edits and installed plugins, but
+    # cannot report a usable snapshot if any required release input is gone.
+    while IFS= read -r input; do
+        [ -f "$COMPILER_SRC/$input" ] ||
+            die "compiler sources at $COMPILER_SRC are incomplete: $input; move the incomplete snapshot aside to reinstall"
+    done < "$WORK/inputs"
+    have_sources=1
+elif [ -f "$COMPILER_SRC/bitc.bit" ] && [ -f "$COMPILER_SRC/version.bit" ]; then
     have_sources=1
 fi
 already_installed=0

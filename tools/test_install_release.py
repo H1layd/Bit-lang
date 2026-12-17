@@ -177,6 +177,15 @@ def main():
         assert f"'{sha_a}'" in (sources_a / "version.bit").read_text()
         install(first[0], msg="already installed")
 
+        missing_input = sources_a / "official/ui.bit"
+        saved_input = missing_input.read_bytes()
+        missing_input.unlink()
+        install(first[0], ok=False, msg="are incomplete: official/ui.bit")
+        assert not missing_input.exists(), "replaced part of an existing snapshot"
+        assert installed.read_bytes() == original and not old.exists()
+        missing_input.write_bytes(saved_input)
+        install(first[0], msg="already installed")
+
         old.write_bytes(b"previous rollback content")
         for changed, transform, diagnostic in [
             (latest, lambda x: x.replace(b'"draft": false', b'"draft": true'), "draft or prerelease"),
