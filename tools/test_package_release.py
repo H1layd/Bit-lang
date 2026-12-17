@@ -3,6 +3,10 @@
 
 import argparse
 import json
+import os
+import platform
+import shutil
+import subprocess
 import tarfile
 import tempfile
 import zipfile
@@ -100,6 +104,64 @@ def check_package(directory):
     return commit, version, sources
 
 
+def smoke_native_installer(directory, commit, version, sources):
+    host = {"Darwin": "macos", "Linux": "linux"}.get(platform.system())
+    arch = platform.machine()
+    require((host, arch) in TARGETS, "installer smoke needs a supported POSIX host")
+    target = f"{host}-{arch}"
+    tag = f"v{version}"
+    with tempfile.TemporaryDirectory(prefix="bit published release fixture ") as temp:
+        work = Path(temp)
+        home = work / "home"
+        home.mkdir()
+        fixture = work / "github"
+        (fixture / "releases").mkdir(parents=True)
+        (fixture / "commits").mkdir()
+        (fixture / f"commits/{tag}.json").write_text(json.dumps({"sha": commit}), encoding="ascii")
+        asset_data = {"name": RELEASE_MANIFEST, "state": "uploaded",
+                      "digest": "sha256:" + digest(directory / RELEASE_MANIFEST)}
+        latest = {"tag_name": tag, "draft": False, "prerelease": False, "assets": [asset_data]}
+        (fixture / "releases/latest.json").write_text(json.dumps(latest), encoding="ascii")
+        assets = fixture / f"assets/{tag}"
+        assets.mkdir(parents=True)
+        for name in (RELEASE_MANIFEST, f"bitc-{target}"):
+            shutil.copyfile(directory / name, assets / name)
+        for name, data in sources.items():
+            path = fixture / f"raw/{commit}/{name}"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        bit_home = home / ".bit"
+        env = dict(os.environ, HOME=str(home), BIT_HOME=str(bit_home),
+                   BIT_RELEASE_FIXTURE=str(fixture), BIT_NO_MODIFY_PATH="1",
+                   BIT_NO_UPDATE_CHECK="1", BIT_LINKER="own")
+        for name in ("BIT_SOURCE", "BIT_UPGRADE_SOURCE", "BIT_RELEASE_SOURCE"):
+            env.pop(name, None)
+
+        def run(*args, isolated=False):
+            settings = dict(env, PATH="") if isolated else env
+            result = subprocess.run([str(x) for x in args], cwd=work, env=settings,
+                                    capture_output=True, text=True, timeout=180)
+            require(result.returncode == 0, (args, result.stdout, result.stderr))
+            return result.stdout
+
+        require("installed" in run("sh", directory / "install.sh"), "installer didn't activate compiler")
+        compiler = bit_home / "bin/bitc"
+        original = directory / f"bitc-{target}"
+        require(digest(compiler) == digest(original), "installed binary not from release")
+        require(f"Build: {commit}" in run(compiler, "--version", "--verbose", isolated=True),
+                "installed compiler has wrong stamped build")
+        require((bit_home / "compiler-sources" / commit / "official/ui.bit").read_bytes() ==
+                sources["official/ui.bit"], "installed compiler is missing its UI source")
+        require("plugin ui: module" in run(compiler, "plus", "--diff", "ui", isolated=True),
+                "packaged compiler cannot resolve official UI without BIT_SOURCE")
+        source = work / "smoke.bit"
+        source.write_text("host { print(42); }\n", encoding="ascii")
+        program = work / "smoke"
+        run(compiler, "build", source, "-o", program, isolated=True)
+        require(run(program, isolated=True).strip() == "42", "installed compiler output mismatch")
+    print(f"release packaging: exact installer assets passed a native {target} smoke")
+
+
 def check_reproducibility_primitives():
     files = {"bitc": (b"example binary", 0o755), "README.txt": (b"readme\n", 0o644)}
     with tempfile.TemporaryDirectory() as temp:
@@ -185,6 +247,7 @@ def check_fresh_output():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--packages", type=Path, help="directory produced by package_release.py")
+    parser.add_argument("--smoke-installer", action="store_true", help="install exact assets on the native POSIX host from a release fixture")
     parser.add_argument("--compare", type=Path, help="second independently built package directory")
     args = parser.parse_args()
     check_source_validation()
@@ -193,6 +256,9 @@ def main():
     if args.packages:
         commit, version, sources = check_package(args.packages)
         print(f"release packaging: v{version}, {commit}, four targets and {len(sources)} pinned files")
+    if args.smoke_installer:
+        require(args.packages is not None, "--smoke-installer requires --packages")
+        smoke_native_installer(args.packages.resolve(), commit, version, sources)
     if args.compare:
         require(args.packages is not None, "--compare requires --packages")
         check_package(args.compare)
