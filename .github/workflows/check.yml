@@ -65,6 +65,9 @@ jobs:
       - name: Windows checks
         if: runner.os == 'Windows'
         run: python tools/test_windows_local.py
+      - name: Windows socket and recover error pairing
+        if: runner.os == 'Windows'
+        run: python tools/test_socket_bytes.py --compiler ./bitc.exe
       - name: Windows typed input bounds
         if: runner.os == 'Windows'
         run: python tools/test_input_bounds.py --compiler ./bitc.exe

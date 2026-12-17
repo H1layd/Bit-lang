@@ -26,8 +26,9 @@ def main():
         else:
             arches = ['arm64', 'x86_64'] if platform.system() == 'Darwin' and platform.machine() == 'arm64' else ['x86_64']
             clients = []
+            suffix = '.exe' if platform.system() == 'Windows' else ''
             for arch in arches:
-                binary = work / f'client-{arch}'
+                binary = work / f'client-{arch}{suffix}'
                 subprocess.run([str(args.compiler.resolve()), 'build', str(ROOT / 'tests/rt/socket_bytes.bit'),
                                 '--arch', arch, '-o', str(binary)], cwd=ROOT, check=True,
                                stdout=subprocess.DEVNULL)
