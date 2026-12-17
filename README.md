@@ -360,7 +360,7 @@ the creating thread. Linux window calls are build errors. See the
 - Locks must be released on every exit path. Ownership misuse is a recoverable failure;
   waiting on several locks in an inconsistent order can still deadlock.
 - Channels currently accept scalar types and enums, not reference payloads.
-- Recursive record declarations and the intended recursive JSON package model are pending.
+- Recursive record fields can use `mas`, `map` or `mb` for finite values. A JSON package is separate from the record model.
 - TCP/UDP socket addresses use numeric IPv4; DNS resolution is a separate operation.
 - TCP reads return chunks, not whole application messages. Define framing in your protocol.
 - Window handles require explicit close and creator-thread access. There is no Linux UI backend yet.

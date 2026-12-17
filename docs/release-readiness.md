@@ -47,7 +47,7 @@ macOS and Windows were rerun, while a fresh Arch run is still pending.
 - Locks are not automatically released on return or recover; ownership misuse raises a recoverable failure,
   while inconsistent ordering of several locks can still deadlock. Shared data must obey one synchronization protocol.
 - Channels currently accept scalar values; reference payloads are a later stage.
-- Recursive records are not supported yet; the requested JSON model is pending.
+- Recursive records support finite trees through arrays, maps and optionals; required by-value cycles are rejected. A JSON package is separate.
 - term fail retains a copy of its text until process exit, as documented.
 - Raw strings currently occupy one source line.
 - Do not run multiple installations/upgrades concurrently for one BIT_HOME.
