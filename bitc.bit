@@ -10961,7 +10961,7 @@ fn usage() {
     print("  bitc --version [--verbose] language version (and build identity)");
     print("  bitc plus [--diff] file.bit  add a plugin to the compiler (bitc plus lists them; bitc plus ui adds the official ui plugin)");
     print("  bitc minus name          remove a plugin");
-    print("  bitc upgrade [--check]    install the newest bit from GitHub (--check only looks)");
+    print("  bitc upgrade [--check]    install the latest stable GitHub Release (--check only looks)");
     print("");
     print("  --dll --export NAME  Windows DLL, repeat --export for each function");
     print("  --arch arm64|x86_64   processor (default: this computer)");
@@ -11144,9 +11144,8 @@ fn link(string asm,string exe,string arch,string d) {
 }
 
 # ═══════════════ language upgrade: bitc upgrade ═══════════════
-# Upgrade downloads manifest inputs and a native seed, then installs the verified compiler
-# together with its matching source snapshot. BIT_UPGRADE_SOURCE uses latest + <commit>/;
-# install.sh instead reads <commit>.tar.gz.
+# Install only a stable GitHub Release with a matching binary and compiler sources.
+# BIT_UPGRADE_SOURCE explicitly selects the offline/development layout latest + <commit>/.
 
 # Compiler binaries are executed without execvp's shell fallback on invalid files.
 fn run_native_tool(mas command) {
@@ -11163,14 +11162,8 @@ fn lang_short(string sha) {
     return sha >> bytes >> text(0, 7);
 }
 
-fn lang_latest() {
-    string src = term >> env("BIT_UPGRADE_SOURCE");
-    string text = "";
-    if src != "" {
-        do(text >> ch(nib_get(src + "/latest", "BIT_UPGRADE_SOURCE has no file named latest")));
-    } else {
-        do(text >> ch(nib_get("https://api.github.com/repos/" + lang_repo() + "/commits/main", "cannot ask GitHub for the newest version")));
-    }
+fn lang_override_latest(string src) {
+    string text = nib_get(src + "/latest", "BIT_UPGRADE_SOURCE has no file named latest");
     string found = trim(text);
     if not nib_sha_ok(found) {
         do(found >> ch(""));
@@ -11184,9 +11177,347 @@ fn lang_latest() {
         }
     }
     if not nib_sha_ok(found) {
-        do(stop("cannot read the newest version from GitHub (too many requests? try again later)"));
+        do(stop("cannot read the build identity from BIT_UPGRADE_SOURCE/latest"));
     }
     return found;
+}
+
+# Read only the top-level GitHub API fields. Quoted values and nested objects
+# are skipped structurally, so release notes and asset data cannot become fields.
+fn lang_json_quote_end(mas b, num i) {
+    if b >> get(i, 0) != 34 { do(term >> fail("invalid GitHub metadata string")); }
+    do(i >> ch(i + 1));
+    while i < b >> sz {
+        num c = b >> get(i, 0);
+        if c == 34 { return i + 1; }
+        if c < 32 { do(term >> fail("invalid GitHub metadata string")); }
+        if c == 92 {
+            do(i >> ch(i + 1));
+            do(c >> ch(b >> get(i, 0)));
+            if c == 117 {
+                for j in 1:5 {
+                    num h = b >> get(i + j, 0);
+                    if not ((h >= 48 and h <= 57) or (h >= 65 and h <= 70) or (h >= 97 and h <= 102)) {
+                        do(term >> fail("invalid GitHub metadata escape"));
+                    }
+                }
+                do(i >> ch(i + 4));
+            } else if c != 34 and c != 92 and c != 47 and c != 98 and c != 102 and c != 110 and c != 114 and c != 116 {
+                do(term >> fail("invalid GitHub metadata escape"));
+            }
+        }
+        do(i >> ch(i + 1));
+    }
+    do(term >> fail("unterminated GitHub metadata string"));
+    return 0;
+}
+
+fn lang_json_space(mas b, num i) {
+    while i < b >> sz and is_space(b >> get(i, 0)) { do(i >> ch(i + 1)); }
+    return i;
+}
+
+fn lang_json_value_end(mas b, num i) {
+    num c = b >> get(i, 0);
+    if c == 34 { return lang_json_quote_end(b, i); }
+    if c == 123 or c == 91 {
+        mas closes = (num);
+        while i < b >> sz {
+            do(c >> ch(b >> get(i, 0)));
+            if c == 34 { do(i >> ch(lang_json_quote_end(b, i))); }
+            else {
+                if c == 123 or c == 91 {
+                    if closes >> sz >= 64 { do(term >> fail("GitHub metadata is nested too deeply")); }
+                    if c == 123 { do(closes >> add(125)); } else { do(closes >> add(93)); }
+                } else if c == 125 or c == 93 {
+                    if c != closes >> get((closes >> sz) - 1, 0) { do(term >> fail("invalid GitHub metadata enclosure")); }
+                    do(closes >> pop);
+                    if closes >> sz == 0 { return i + 1; }
+                }
+                do(i >> ch(i + 1));
+            }
+        }
+        do(term >> fail("unterminated GitHub metadata value"));
+    }
+    num start = i;
+    while i < b >> sz {
+        do(c >> ch(b >> get(i, 0)));
+        if c == 44 or c == 125 or is_space(c) { break; }
+        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 122) or c == 45 or c == 43 or c == 46 or c == 69) {
+            do(term >> fail("invalid GitHub metadata value"));
+        }
+        do(i >> ch(i + 1));
+    }
+    if i == start { do(term >> fail("missing GitHub metadata value")); }
+    return i;
+}
+
+fn lang_json_fields(string text) {
+    mas b = text >> bytes;
+    map fields = (string);
+    num i = lang_json_space(b, 0);
+    if b >> get(i, 0) != 123 { do(term >> fail("invalid GitHub metadata object")); }
+    do(i >> ch(lang_json_space(b, i + 1)));
+    if b >> get(i, 0) == 125 {
+        if lang_json_space(b, i + 1) != b >> sz { do(term >> fail("trailing GitHub metadata")); }
+        return fields;
+    }
+    while i < b >> sz {
+        num end = lang_json_quote_end(b, i);
+        string name = b >> text(i + 1, end - 1);
+        if name >> contains("\\") { do(term >> fail("unexpected escaped GitHub metadata key")); }
+        if fields >> has(name) { do(term >> fail("duplicate GitHub metadata field")); }
+        if fields >> sz >= 128 { do(term >> fail("too many GitHub metadata fields")); }
+        do(i >> ch(lang_json_space(b, end)));
+        if b >> get(i, 0) != 58 { do(term >> fail("invalid GitHub metadata field")); }
+        do(i >> ch(lang_json_space(b, i + 1)));
+        do(end >> ch(lang_json_value_end(b, i)));
+        # Only the small expected fields are read, but track duplicate keys for all fields.
+        string value = "";
+        if name == "tag_name" or name == "prerelease" or name == "draft" or name == "status" or name == "sha" or name == "assets" or name == "name" or name == "state" or name == "digest" {
+            do(value >> ch(b >> text(i, end)));
+        }
+        do(fields >> set(name, value));
+        do(i >> ch(lang_json_space(b, end)));
+        num delimiter = b >> get(i, 0);
+        if delimiter == 125 {
+            if lang_json_space(b, i + 1) != b >> sz { do(term >> fail("trailing GitHub metadata")); }
+            return fields;
+        }
+        if delimiter != 44 { do(term >> fail("invalid GitHub metadata delimiter")); }
+        do(i >> ch(lang_json_space(b, i + 1)));
+    }
+    do(term >> fail("unterminated GitHub metadata object"));
+    return fields;
+}
+
+fn lang_release_tag_ok(string tag) {
+    if not starts(tag, "v") { return false; }
+    string version = tag >> bytes >> text(1, tag >> sz);
+    mas parts = version >> split(".");
+    if parts >> sz != 3 or not nib_ver_ok(version) { return false; }
+    for p in parts { if p >> sz > 1 and starts(p, "0") { return false; } }
+    return true;
+}
+
+fn lang_json_string(string token) {
+    if token >> sz < 2 or not starts(token, "\"") or not ends(token, "\"") { return ""; }
+    return token >> bytes >> text(1, (token >> sz) - 1);
+}
+
+# An explicit local-only test mirror never changes normal network destinations.
+fn lang_release_fixture() {
+    string fixture = term >> env("BIT_RELEASE_FIXTURE") >> replace("\\", "/");
+    if fixture == "" { return ""; }
+    bool absolute = starts(fixture, "/") and not starts(fixture, "//");
+    if _bitc_host_os() == "windows" {
+        mas b = fixture >> bytes;
+        num c = b >> get(0, 0);
+        do(absolute >> ch(((c >= 65 and c <= 90) or (c >= 97 and c <= 122)) and (b >> get(1, 0)) == 58 and (b >> get(2, 0)) == 47));
+    }
+    if not absolute { do(term >> fail("BIT_RELEASE_FIXTURE must be an absolute local path")); }
+    return fixture;
+}
+
+fn lang_release_text(string fixture, string url, string path, num limit) {
+    string response = "";
+    if fixture == "" { do(response >> ch(url >> fetch)); }
+    else {
+        file f = fixture + "/" + path;
+        if (f >> sz) > limit { do(term >> fail("release metadata is too large")); }
+        do(response >> ch(f >> read));
+    }
+    if response >> sz == 0 or response >> sz > limit { do(term >> fail("invalid release metadata size")); }
+    return response;
+}
+
+record LangStableRelease:
+    string tag;
+    string manifest_digest;
+
+fn lang_release_manifest_digest(string array) {
+    mas b = array >> bytes;
+    num i = lang_json_space(b, 0);
+    if b >> get(i, 0) != 91 { do(term >> fail("stable release has no assets array")); }
+    do(i >> ch(lang_json_space(b, i + 1)));
+    string digest = "";
+    num count = 0;
+    while i < b >> sz and (b >> get(i, 0)) != 93 {
+        if count >= 200 or (b >> get(i, 0)) != 123 { do(term >> fail("invalid stable release asset list")); }
+        num finish = lang_json_value_end(b, i);
+        map asset = lang_json_fields(b >> text(i, finish));
+        if (asset >> get("name", "")) == r'"bit-release-v1.txt"' {
+            if digest != "" or (asset >> get("state", "")) != r'"uploaded"' {
+                do(term >> fail("invalid or duplicate stable release manifest asset"));
+            }
+            string field = lang_json_string(asset >> get("digest", ""));
+            if not starts(field, "sha256:") { do(term >> fail("stable release manifest has no GitHub SHA-256 digest")); }
+            do(digest >> ch(field >> bytes >> text(7, field >> sz)));
+            if not lang_release_sha_ok(digest) { do(term >> fail("invalid GitHub SHA-256 digest for stable release manifest")); }
+        }
+        do(count >> ch(count + 1));
+        do(i >> ch(lang_json_space(b, finish)));
+        if b >> get(i, 0) != 93 {
+            if b >> get(i, 0) != 44 { do(term >> fail("invalid stable release asset list")); }
+            do(i >> ch(lang_json_space(b, i + 1)));
+            if b >> get(i, 0) == 93 { do(term >> fail("invalid stable release asset list")); }
+        }
+    }
+    if b >> get(i, 0) != 93 or lang_json_space(b, i + 1) != b >> sz {
+        do(term >> fail("invalid stable release asset list"));
+    }
+    if digest == "" { do(term >> fail("stable release has no bit-release-v1.txt asset")); }
+    return digest;
+}
+
+fn lang_release_newest(string fixture) {
+    string api = "https://api.github.com/repos/" + lang_repo();
+    map release = lang_json_fields(lang_release_text(fixture, api + "/releases/latest", "releases/latest.json", 1048576));
+    string status = release >> get("status", "");
+    if status == r'"404"' or status == "404" { do(term >> fail("no published stable GitHub Release is available")); }
+    string tag = lang_json_string(release >> get("tag_name", ""));
+    if not lang_release_tag_ok(tag) or (release >> get("draft", "")) != "false" or (release >> get("prerelease", "")) != "false" {
+        do(term >> fail("GitHub did not return a published stable release (expected a vX.Y.Z tag)"));
+    }
+    return LangStableRelease(tag, lang_release_manifest_digest(release >> get("assets", "")));
+}
+
+fn lang_release_commit(string fixture, string tag) {
+    string api = "https://api.github.com/repos/" + lang_repo();
+    map commit = lang_json_fields(lang_release_text(fixture, api + "/commits/" + tag, "commits/" + tag + ".json", 1048576));
+    string build = lang_json_string(commit >> get("sha", ""));
+    if not nib_sha_ok(build) { do(term >> fail("cannot resolve the stable release tag to a commit")); }
+    return build;
+}
+
+fn lang_release_asset(string tag, string asset) {
+    return "https://github.com/" + lang_repo() + "/releases/download/" + tag + "/" + asset;
+}
+
+fn lang_release_sha_ok(string digest) {
+    if digest >> sz != 64 { return false; }
+    for c in digest >> bytes { if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102)) { return false; } }
+    return true;
+}
+
+fn lang_release_relative(string path) {
+    if path >> sz > 160 or not ends(path, ".bit") { return false; }
+    string stem = path >> bytes >> text(0, (path >> sz) - 4);
+    for c in stem >> bytes {
+        if not ((c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95 or c == 45 or c == 47) { return false; }
+    }
+    for name in stem >> split("/") {
+        if name == "" or name == "con" or name == "prn" or name == "aux" or name == "nul" { return false; }
+        if name >> sz == 4 and (starts(name, "com") or starts(name, "lpt")) {
+            num c = name >> bytes >> get(3, 0);
+            if c >= 48 and c <= 57 { return false; }
+        }
+    }
+    return stem != "";
+}
+
+fn lang_release_manifest(string fixture, string tag, string latest, string digest) {
+    string name = "bit-release-v1.txt";
+    string work = make_tmp();
+    string response = "";
+    recover {
+        string saved = work + "/" + name;
+        num size = lang_release_copy(fixture, lang_release_asset(tag, name), "assets/" + tag + "/" + name, saved, digest, 65536);
+        file manifest = saved;
+        do(response >> ch(manifest >> read));
+        if (response >> sz) != size { do(term >> fail("release manifest is not canonical text")); }
+    } else {
+        string error = term >> error;
+        do(clean_tmp(work));
+        do(term >> fail(error));
+    }
+    do(clean_tmp(work));
+    mas rows = split_lines(response);
+    num n = rows >> sz;
+    if n < 13 or n > 265 or (rows >> get(0, "")) != "bit-release-v1" or (rows >> get(n - 1, "!")) != "" {
+        do(term >> fail("unsupported stable release manifest"));
+    }
+    if (rows >> get(1, "")) != "tag " + tag or (rows >> get(2, "")) != "commit " + latest {
+        do(term >> fail("release manifest does not match the published tag and commit"));
+    }
+    mas labels = ("sources", "macos-arm64", "macos-x86_64", "linux-x86_64", "windows-x86_64");
+    num i = 3;
+    for label in labels {
+        mas fields = (rows >> get(i, "")) >> split(" ");
+        if fields >> sz != 2 or (fields >> get(0, "")) != label or not lang_release_sha_ok(fields >> get(1, "")) {
+            do(term >> fail("invalid release manifest digest for {label}"));
+        }
+        do(i >> ch(i + 1));
+    }
+    mas seen = (string);
+    while i < n - 1 {
+        mas fields = (rows >> get(i, "")) >> split(" ");
+        string path = fields >> get(2, "");
+        if fields >> sz != 3 or (fields >> get(0, "")) != "source" or not lang_release_sha_ok(fields >> get(1, "")) or not lang_release_relative(path) or seen >> has(path) {
+            do(term >> fail("invalid source entry in stable release manifest"));
+        }
+        do(seen >> add(path));
+        do(i >> ch(i + 1));
+    }
+    for required in ("bitc.bit", "release.bit", "version.bit", "plugins.bit", "official/ui.bit") {
+        if not (seen >> has(required)) { do(term >> fail("release manifest is missing {required}")); }
+    }
+    return rows;
+}
+
+fn lang_release_copy(string fixture, string url, string path, string destination, string digest, num limit) {
+    dir parent = source_folder(destination);
+    do(parent >> make);
+    if fixture == "" { do(url >> download(destination)); }
+    else {
+        file src = fixture + "/" + path;
+        if (src >> sz) > limit { do(term >> fail("release file exceeds the size limit: {path}")); }
+        do(src >> copy(destination));
+    }
+    file copy = destination;
+    num size = copy >> sz;
+    if size <= 0 or size > limit { do(term >> fail("invalid release file size: {path}")); }
+    if plug_sha(destination) != digest { do(term >> fail("release checksum mismatch: {path}")); }
+    return size;
+}
+
+fn lang_release_platform() {
+    string platform = _bitc_host_os() + "-" + _bitc_host_arch();
+    if platform != "macos-arm64" and platform != "macos-x86_64" and platform != "linux-x86_64" and platform != "windows-x86_64" {
+        do(term >> fail("the stable release has no native compiler for {platform}"));
+    }
+    return platform;
+}
+
+fn lang_release_files(string fixture, string tag, string latest, mas rows, string tree, string seed, mas seen) {
+    string platform = lang_release_platform();
+    num slot = 4;
+    if platform == "macos-x86_64" { do(slot >> ch(5)); }
+    if platform == "linux-x86_64" { do(slot >> ch(6)); }
+    if platform == "windows-x86_64" { do(slot >> ch(7)); }
+    string image = "bitc-" + platform;
+    if platform == "windows-x86_64" { do(image >> ch(image + ".exe")); }
+    string digest = (rows >> get(slot, "")) >> split(" ") >> get(1, "");
+    num downloaded = lang_release_copy(fixture, lang_release_asset(tag, image), "assets/" + tag + "/" + image, seed, digest, 16777216);
+    num total_source = 0;
+    string raw = "https://raw.githubusercontent.com/" + lang_repo() + "/" + latest + "/";
+    num i = 8;
+    while i < rows >> sz - 1 {
+        mas fields = (rows >> get(i, "")) >> split(" ");
+        string path = fields >> get(2, "");
+        num size = lang_release_copy(fixture, raw + path, "raw/" + latest + "/" + path, tree + "/" + path, fields >> get(1, ""), 16777216 - total_source);
+        do(total_source >> ch(total_source + size));
+        do(seen >> add(path));
+        do(i >> ch(i + 1));
+    }
+    return downloaded + total_source;
+}
+
+fn lang_release_reports(string output, string tag, string id) {
+    mas lines = split_lines(output);
+    string version = tag >> bytes >> text(1, tag >> sz);
+    string target = _bitc_host_arch() + "-" + _bitc_host_os();
+    return (lines >> get(0, "") >> trim) == "bitc " + version and (lines >> get(1, "") >> trim) == "Build: " + id and (lines >> get(2, "") >> trim) == "Target: " + target;
 }
 
 # one line per finished step; on a terminal the bar fills in place
@@ -11321,11 +11652,29 @@ fn lang_upgrade(mas args) {
         do(k >> ch(k + 1));
     }
     string mine = ver.build();
-    string latest = lang_latest();
+    string src = term >> env("BIT_UPGRADE_SOURCE");
+    string latest = "";
+    string release_tag = "";
+    string fixture = "";
+    mas stable_manifest = (string);
+    if src != "" {
+        do(latest >> ch(lang_override_latest(src)));
+    } else {
+        recover {
+            do(fixture >> ch(lang_release_fixture()));
+            LangStableRelease stable = lang_release_newest(fixture);
+            do(release_tag >> ch(stable >> tag));
+            do(latest >> ch(lang_release_commit(fixture, release_tag)));
+            do(stable_manifest >> ch(lang_release_manifest(fixture, release_tag, latest, stable >> manifest_digest)));
+            do(lang_release_platform());
+        } else { do(stop("cannot read the stable release: {term >> error}")); }
+    }
     string tag = lang_short(latest);
+    if release_tag != "" { do(tag >> ch(release_tag)); }
     if check {
         print("this bitc: {mine}");
-        print("newest:    {latest}");
+        if release_tag == "" { print("newest:    {latest}"); }
+        else { print("stable:    {release_tag} ({latest})"); }
         if mine == latest {
             print("up to date");
         } else {
@@ -11338,7 +11687,7 @@ fn lang_upgrade(mas args) {
         return;
     }
     string home = nib_home();
-    string work = home + "/lang/build-" + tag;
+    string work = home + "/lang/build-" + lang_short(latest);
     string tree = work + "/tree";
     dir w = work;
     recover {
@@ -11352,29 +11701,40 @@ fn lang_upgrade(mas args) {
     }
     num total = 4;
     do(lang_busy(tag,1,total,"download"));
-    string src=term >> env("BIT_UPGRADE_SOURCE");
     string seed=work+"/seed"+suffix;
     mas seen=(string);
     recover {
-        string manifest=lang_manifest(src,latest);
-        mas lines=manifest >> split("\n");
-        if lines >> get(0,"") >> trim != "bit-sources-v1" { do(term >> fail("unsupported native source manifest")); }
-        bool has_compiler=false; bool has_version=false; num downloaded=0;
-        for raw in lines >> get(1:lines >> sz) {
-            string path=raw >> trim;
-            if path!="" and not (path >> starts("#")) {
-                if not nib_rel_ok(path) or not (path >> ends(".bit")) or seen >> has(path) or seen >> sz>=256 {
-                    do(term >> fail("invalid native source manifest entry: {path}"));
+        num downloaded = 0;
+        if release_tag != "" {
+            do(downloaded >> ch(lang_release_files(fixture, release_tag, latest, stable_manifest, tree, seed, seen)));
+        } else {
+            string manifest=lang_manifest(src,latest);
+            mas lines=manifest >> split("\n");
+            if lines >> get(0,"") >> trim != "bit-sources-v1" { do(term >> fail("unsupported native source manifest")); }
+            bool has_compiler=false; bool has_version=false;
+            for raw in lines >> get(1:lines >> sz) {
+                string path=raw >> trim;
+                if path!="" and not (path >> starts("#")) {
+                    if not nib_rel_ok(path) or not (path >> ends(".bit")) or seen >> has(path) or seen >> sz>=256 {
+                        do(term >> fail("invalid native source manifest entry: {path}"));
+                    }
+                    do(seen >> add(path));
+                    if path=="bitc.bit" { do(has_compiler >> ch(true)); } if path=="version.bit" { do(has_version >> ch(true)); }
+                    do(downloaded >> ch(downloaded+lang_source_copy(src,latest,path,tree+"/"+path)));
                 }
-                do(seen >> add(path));
-                if path=="bitc.bit" { do(has_compiler >> ch(true)); } if path=="version.bit" { do(has_version >> ch(true)); }
-                do(downloaded >> ch(downloaded+lang_source_copy(src,latest,path,tree+"/"+path)));
             }
+            if not has_compiler or not has_version { do(term >> fail("native source manifest needs bitc.bit and version.bit")); }
+            do(downloaded >> ch(downloaded+lang_source_copy(src,latest,lang_seed_name(),seed)));
         }
-        if not has_compiler or not has_version { do(term >> fail("native source manifest needs bitc.bit and version.bit")); }
-        do(downloaded >> ch(downloaded+lang_source_copy(src,latest,lang_seed_name(),seed)));
         if not lang_seed_valid(seed) { do(term >> fail("downloaded compiler seed is not native for this computer")); }
         if _bitc_executable(seed)!=0 { do(term >> fail("cannot mark the native seed executable")); }
+        if release_tag != "" {
+            mas probe = (seed, "--version", "--verbose");
+            string seed_version = run_native_tool(probe);
+            if term >> status != 0 or not lang_release_reports(seed_version, release_tag, latest) {
+                do(term >> fail("the verified release compiler does not report its expected version, commit and target"));
+            }
+        }
         do(lang_say(tag,1,total,"download",nib_bytes(downloaded)));
         file stamp=tree+"/version.bit";
         do(stamp >> write("fn build() {{\n    return '{latest}';\n}}\n"));
@@ -11409,7 +11769,9 @@ fn lang_upgrade(mas args) {
     } else { do(lang_fail("cannot verify native self-hosting, the installed compiler is untouched: {term >> error}",work)); }
     mas smoke = (final_image, "--version", "--verbose");
     string sr = run_native_tool(smoke);
-    if term >> status != 0 or not nib_has(sr, latest) {
+    bool identity_ok = nib_has(sr, latest);
+    if release_tag != "" { do(identity_ok >> ch(lang_release_reports(sr, release_tag, latest))); }
+    if term >> status != 0 or not identity_ok {
         do(lang_fail("the new compiler built but does not report its version, the installed one is untouched:\n{sr}", work));
     }
     do(lang_say(tag, 3, total, "build", ""));
@@ -11499,21 +11861,33 @@ fn lang_upgrade(mas args) {
             print("  export PATH=\"{bin}:$PATH\"");
         }
     }
-    print("bitc is now {latest}");
+    if release_tag == "" { print("bitc is now {latest}"); }
+    else { print("bitc is now {release_tag} ({latest})"); }
+}
+
+# Do not reuse the older cache of main snapshots as evidence of stable releases.
+fn lang_release_cache(string home) {
+    if term >> env("BIT_RELEASE_SOURCE") != "" { return home + "/latest-release"; }
+    return home + "/latest-stable-release";
 }
 
 # Automatic checks never delay a foreground command or change its exit status.
 fn lang_check_worker(string marker) {
     string home=nib_home()+"/lang";
     if not (marker >> starts(home+"/check-")) or (marker >> replace(home+"/check-","") >> contains("/")) { return; }
-    string path=home+"/latest-release"; string version=rel.number();
-    recover { file prior=path; if prior >> exists { string old=prior >> lines >> get(0,""); if nib_ver_ok(old) { do(version >> ch(old)); } } } else { }
+    string path=lang_release_cache(home); string version=rel.number();
     recover {
-        string source=term >> env("BIT_RELEASE_SOURCE"); string text="";
-        if source!="" { file f=source; do(text >> ch(f >> read)); }
-        else { do(text >> ch(("https://raw.githubusercontent.com/"+lang_repo()+"/main/release.bit") >> fetch)); }
-        string latest=split(text,34) >> get(1,"");
-        if nib_ver_ok(latest) and latest >> split(".") >> sz==3 { do(version >> ch(latest)); }
+        string source = term >> env("BIT_RELEASE_SOURCE");
+        if source != "" {
+            file f = source;
+            string text = f >> read;
+            string latest = split(text, 34) >> get(1, "");
+            if nib_ver_ok(latest) and latest >> split(".") >> sz == 3 { do(version >> ch(latest)); }
+        } else {
+            LangStableRelease latest = lang_release_newest(lang_release_fixture());
+            string tag = latest >> tag;
+            do(version >> ch(tag >> bytes >> text(1, tag >> sz)));
+        }
     } else { }
     recover {
         file temporary=path+".{term >> pid}.new";
@@ -11537,7 +11911,7 @@ fn lang_update_notice() {
     # Private mirrors and fixture releases are opt-in, never queried on normal builds.
     if term >> env("BIT_UPGRADE_SOURCE")!="" and term >> env("BIT_UPDATE_CHECK")=="" { return; }
     recover {
-        string home=nib_home()+"/lang"; file cache=home+"/latest-release"; num checked=0; string latest="";
+        string home=nib_home()+"/lang"; file cache=lang_release_cache(home); num checked=0; string latest="";
         recover { if cache >> exists {
             mas lines=cache >> lines; do(latest >> ch(lines >> get(0,"")));
             do(checked >> ch(lines >> get(1,"0") >> num));
@@ -11569,7 +11943,7 @@ host {
     if (cmd=="--version" or cmd=="version") and args >> get(1,"")!="--verbose" {
         do(legacy_version >> ch(lang_legacy_version_probe()));
     }
-    if not legacy_version { do(lang_update_notice()); }
+    if not legacy_version and cmd != "upgrade" { do(lang_update_notice()); }
     if cmd == "--version" or cmd == "version" {
         print("bitc {rel.number()}");
         if legacy_version { do(_bitc_cli_notice("Build: {ver.build()}\n")); }
