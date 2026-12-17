@@ -14,6 +14,14 @@
 - Fix whole-number and decimal input boundaries and compiler path narrowing;
   correct nested calls and closures, file and string cleanup, and package
   resolution and update diagnostics. Keep the existing language syntax.
+- `--diagnostics=json` gives CI and editors JSON errors with file, line,
+  column, code and message. Normal terminal diagnostics remain the default.
+- Record fields can recurse through `mas`, `map` and `mb`. Required fields
+  cannot form cycles without a finite constructor. The JSON tree model is now
+  possible. A separate JSON parser package is outside this release.
+- `bitc inspect` provides a read-only effect report with transitive effects,
+  allocations and explicit unknown calls. `pure` and effect restrictions are
+  intentionally deferred.
 
 ## After 0.1.9 — system primitives and compiler plugins
 

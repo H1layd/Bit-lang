@@ -6,6 +6,7 @@
 - [Command summary](#command-summary)
 - [Output paths and program arguments](#output-paths-and-program-arguments)
 - [Target matrix](#target-matrix)
+- [JSON diagnostics](#json-diagnostics)
 - [Installing and updating](#installing-and-updating)
 - [Environment variables](#environment-variables)
 - [A small project layout](#a-small-project-layout)
@@ -39,6 +40,7 @@ bitc --version
 | `bitc asm file.bit [flags]` | generated assembly on stdout |
 | `bitc --version` / `bitc version` | semantic language version |
 | `bitc --version --verbose` | version, exact build identity and target |
+| `bitc inspect file.bit` | infer effects and show unknown calls without running the program |
 | `bitc upgrade --check` | check the latest published stable GitHub Release |
 | `bitc upgrade [--force]` | install the latest published stable GitHub Release |
 | `bitc search [text]` | list matching indexed package names |
@@ -85,6 +87,29 @@ Linux/Windows select the supported x86-64 target even when the host is ARM. Ther
 is no Linux arm64 backend. Emitting target assembly does not install a cross-linker,
 SDK, runtime loader or emulator. An executable must run on a compatible target.
 Windows `run` is deliberately disabled even for a native Windows compiler; use build.
+
+
+## JSON diagnostics
+
+Editors and CI can request machine-readable compiler errors without changing the
+normal terminal output:
+
+```sh
+bitc build src/main.bit --diagnostics=json
+```
+
+This also works for `asm`, `run` and `inspect`. Before `--`, the flag selects one
+JSON record on stderr for a compiler failure: `file`, `line`, `column`, `code`,
+and `message`. Unavailable fields are `null`; line and column start at 1, and
+column counts Unicode scalar values (a tab counts as one). The exit status is
+nonzero. After `--`, arguments belong to the program. The flag does not change
+a program's own diagnostics or stdout. Without it, compiler output is unchanged.
+
+`bitc inspect file.bit [--os OS] [--arch CPU]` infers effects without emitting
+or running a program. It reports hidden runtime allocation and propagates
+known effects across calls; unknown calls stay explicit. This is a report,
+not a `pure` declaration or an enforced restriction. See the
+[effect model](effects-proposal.md).
 
 
 ## Installing and updating

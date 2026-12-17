@@ -50,7 +50,18 @@ jobs:
         run: sh tests.sh
       - name: Clean installer and plugin checks
         if: runner.os != 'Windows'
-        run: python3 tools/test_install_plugins.py
+        run: |
+          python tools/test_install_plugins.py
+          python tools/test_install_release.py
+      - name: Native stable upgrades, diagnostics, records and effects
+        shell: bash
+        run: |
+          compiler=./bitc
+          if [ "$RUNNER_OS" = Windows ]; then compiler=./bitc.exe; fi
+          python tools/test_stable_upgrade.py --compiler "$compiler"
+          python tools/test_json_diagnostics.py --compiler "$compiler"
+          python tools/test_recursive_records.py --compiler "$compiler"
+          python tools/test_inspect.py --compiler "$compiler"
       - name: Windows checks
         if: runner.os == 'Windows'
         run: python tools/test_windows_local.py
@@ -109,6 +120,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: sh bootstrap.sh
       - run: python3 tools/package_release.py
+      - run: python3 tools/test_package_release.py --packages build/release --smoke-installer
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-candidate
