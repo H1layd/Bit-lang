@@ -83,8 +83,10 @@ See [native executable generation](native-build.md) for image formats, remaining
 system-library dependencies and bootstrap seeds.
 
 Accepted OS names are `macos`, `linux`, `windows`; CPU names are `arm64`, `x86_64`.
-Linux/Windows select the supported x86-64 target even when the host is ARM. There
-is no Linux arm64 backend. Emitting target assembly does not install a cross-linker,
+Linux/Windows default to x86-64 even on ARM hosts when `--arch` is omitted.
+An explicit `--arch arm64` targeting Linux or Windows (including `--dll`) is an
+error, not an instruction to silently produce x86-64.
+Emitting target assembly does not install a cross-linker,
 SDK, runtime loader or emulator. An executable must run on a compatible target.
 Windows `run` is deliberately disabled even for a native Windows compiler; use build.
 

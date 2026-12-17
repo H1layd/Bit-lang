@@ -52,6 +52,14 @@ def main():
         reject('host { print("слово { missing }"); }', "E_NAME", 1, 23, "missing")
         escaped = r'host { print("a\n{{x}} { 1 } and { missing }"); }'
         reject(escaped, "E_NAME", 1, escaped.index("missing") + 1, "missing")
+        reject("host { print(4 + missing); }", "E_NAME", 1, 18, "missing")
+        reject("host {\n  print(42 +\n        missing);\n}\n",
+               "E_NAME", 3, 9, "missing")
+        rhs = 'host { print("я🌲: {42 + missing}"); }'
+        reject(rhs, "E_NAME", 1, rhs.index("missing") + 1, "missing")
+        # A successful fast RHS lookup must restore the enclosing operator's token.
+        wrong_type = "host { bool flag = true; print(4 + flag); }"
+        reject(wrong_type, "E_SEMANTIC", 1, wrong_type.index("+") + 1, "only with numbers")
         reject('host { print("a" + 1); }', "E_SEMANTIC", 1, 18, '"text {x}"')
         reject('host { print("oops); }', "E_LEX", 1, 14, 'missing quote "')
         reject('host { num n = 0x; }', "E_LEX", 1, 16, "hexadecimal")
@@ -98,6 +106,16 @@ def main():
                        "expected a value")
         good = work / "good.bit"
         good.write_text('host { print("ok"); }\n', encoding="utf-8")
+        for system in ("linux", "windows"):
+            for command in ("build", "asm", "run", "inspect"):
+                output = ("-o", target) if command == "build" else ()
+                diagnostic(run(command, "good.bit", OPT, "--os", system, "--arch", "arm64", *output),
+                           "E_CLI", "good.bit", None, None, f"unsupported target {system}/arm64")
+        diagnostic(run("build", "good.bit", OPT, "--dll", "--export", "score", "--arch",
+                       "arm64", "-o", target), "E_CLI", "good.bit", None, None,
+                   "unsupported target windows/arm64")
+        diagnostic(run("asm", "good.bit", OPT, "--dll", "--export", "score", "--arch", "mips"),
+                   "E_CLI", "good.bit", None, None, "unknown architecture mips")
         plain = run("asm", "good.bit")
         machine = run("asm", "good.bit", OPT)
         assert plain.returncode == machine.returncode == 0 and not machine.stderr, machine

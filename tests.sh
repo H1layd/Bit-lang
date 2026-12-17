@@ -48,8 +48,10 @@ for a in $ARCHES; do
 done
 
 T="${TMPDIR:-/tmp}"
-./bitc asm bitc.bit --arch arm64 > "$T/bit_self.s"
-./bitc build bitc.bit -o "$T/bit_self" >/dev/null && "$T/bit_self" asm bitc.bit --arch arm64 | cmp -s - "$T/bit_self.s" \
+./bitc asm bitc.bit --os macos --arch arm64 > "$T/bit_self.s" \
+    && ./bitc build bitc.bit -o "$T/bit_self" >/dev/null \
+    && "$T/bit_self" asm bitc.bit --os macos --arch arm64 > "$T/bit_self_next.s" \
+    && cmp -s "$T/bit_self_next.s" "$T/bit_self.s" \
     && { pass; echo "self-hosting: converged"; } || fail "self-hosting"
 # Низкоуровневая проверка реально освобождённых строк и очистки recover.
 # Не делает Python зависимостью компилятора: при его отсутствии сообщает о пропуске.

@@ -5471,7 +5471,14 @@ fn simple_x1(num n) {
         }
         num member = enum_member(name);
         if member >= 0 { do(op_imm(cr("x1"), fv(member))); do(res(ft(member))); return true; }
+        # The fast RHS path bypasses expr's diagnostic-token scope.
+        num caller = -1;
+        if DIAG_JSON {
+            do(caller >> ch(DIAG_TOKEN));
+            do(DIAG_TOKEN >> ch(DIAG_NODE >> get(n, -1)));
+        }
         num v = lookup(name, ln(n));
+        if DIAG_JSON { do(DIAG_TOKEN >> ch(caller)); }
         bool glob = VGLOB >> get(v, 0) == 1;
         if not glob and sget(ST, v, 0) == 0 {
             return false;
@@ -7350,6 +7357,8 @@ fn sort_by(num e, string ot, bool in_do, num line, bool down) {
     do(op_st(acc(), sr));
     do(op_stz(si));
     do(ST >> ch(scopy(ST)));
+    # Repeated keys can change locals, just like keep/each and loop bodies.
+    do(widen_node(keyexpr));
     all entry = ST;
     do(sc_push());
     string el = elem(ot);
@@ -12345,6 +12354,7 @@ host {
     string arch = _bitc_host_arch();
     string os = _bitc_host_os();
     bool os_explicit = false;
+    bool arch_explicit = false;
     mas extra = (string);
     bool rest = false;
     num k = 2;
@@ -12389,6 +12399,7 @@ host {
                 do(stop("--arch must be followed by an architecture: arm64 or x86_64"));
             }
             do(arch >> ch(args >> get(k + 1, "")));
+            do(arch_explicit >> ch(true));
             do(k >> ch(k + 2));
         } else if starts(a, "-") {
             do(stop("unknown flag {a}. Available: -o, --arch, --os, -- (program arguments follow it)"));
@@ -12399,18 +12410,19 @@ host {
             do(stop("extra argument {a}"));
         }
     }
-    if BUILD_DLL {
-        if os_explicit and os != "windows" { do(stop("--dll supports Windows x86-64 only")); }
-        do(os >> ch("windows")); do(arch >> ch("x86_64"));
-        if DLL_EXPORTS >> sz == 0 { do(stop("--dll needs at least one --export function")); }
-    } else if DLL_EXPORTS >> sz != 0 { do(stop("--export requires --dll")); }
     if arch != "arm64" and arch != "x86_64" {
         do(stop("unknown architecture {arch}: use arm64 or x86_64"));
     }
+    if BUILD_DLL {
+        if os_explicit and os != "windows" { do(stop("--dll supports Windows x86-64 only")); }
+        do(os >> ch("windows"));
+        if DLL_EXPORTS >> sz == 0 { do(stop("--dll needs at least one --export function")); }
+    } else if DLL_EXPORTS >> sz != 0 { do(stop("--export requires --dll")); }
     if os != "macos" and os != "linux" and os != "windows" {
         do(stop("unknown system {os}: use macos, linux or windows"));
     }
     if (os == "linux" or os == "windows") and arch != "x86_64" {
+        if arch_explicit { do(stop("unsupported target {os}/{arch}: use --arch x86_64 for {os}")); }
         do(arch >> ch("x86_64"));
     }
     if os == "windows" and cmd == "run" {

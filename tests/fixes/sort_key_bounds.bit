@@ -1,0 +1,97 @@
+# Copy and in-place sort, both orders: a mutable key must not hide overflow.
+fn expect_overflow() {
+    if (term >> error) != "num overflow — the number does not fit" {
+        do(term >> fail("expected checked integer overflow"));
+    }
+    print("caught");
+}
+
+fn case_1() {
+    num x = 9223372036854775806;
+    mas values = (2,1);
+    recover {
+        mas ordered = values >> sort(x >> ch(x + 1));
+        print(x);
+    } else { do(expect_overflow()); }
+}
+
+fn case_2() {
+    num x = 9223372036854775805;
+    mas values = (2,1);
+    recover {
+        mas ordered = values >> sort(x >> ch(x + 1));
+        print(x + 1);
+    } else { do(expect_overflow()); }
+}
+
+fn case_3() {
+    num x = 9223372036854775806;
+    mas values = (2,1);
+    recover {
+        mas ordered = values >> sort(x >> ch(x + 1), "down");
+        print(x);
+    } else { do(expect_overflow()); }
+}
+
+fn case_4() {
+    num x = 9223372036854775805;
+    mas values = (2,1);
+    recover {
+        mas ordered = values >> sort(x >> ch(x + 1), "down");
+        print(x + 1);
+    } else { do(expect_overflow()); }
+}
+
+fn case_5() {
+    num x = 9223372036854775806;
+    mas values = (2,1);
+    recover {
+        do(values >> sort(x >> ch(x + 1)));
+        print(x);
+    } else { do(expect_overflow()); }
+}
+
+fn case_6() {
+    num x = 9223372036854775805;
+    mas values = (2,1);
+    recover {
+        do(values >> sort(x >> ch(x + 1)));
+        print(x + 1);
+    } else { do(expect_overflow()); }
+}
+
+fn case_7() {
+    num x = 9223372036854775806;
+    mas values = (2,1);
+    recover {
+        do(values >> sort(x >> ch(x + 1), "down"));
+        print(x);
+    } else { do(expect_overflow()); }
+}
+
+fn case_8() {
+    num x = 9223372036854775805;
+    mas values = (2,1);
+    recover {
+        do(values >> sort(x >> ch(x + 1), "down"));
+        print(x + 1);
+    } else { do(expect_overflow()); }
+}
+
+host {
+    do(case_1());
+    do(case_2());
+    do(case_3());
+    do(case_4());
+    do(case_5());
+    do(case_6());
+    do(case_7());
+    do(case_8());
+    # Ordinary keys still evaluate once per input and sorting uses their values.
+    num seen = 0;
+    mas values = (2, 1);
+    mas ordered = values >> sort((seen >> ch(seen + 1)) + it * 4);
+    print(seen);
+    print(values);
+    print(ordered);
+}
