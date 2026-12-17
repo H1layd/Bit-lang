@@ -4,6 +4,21 @@
 
 A living document: where the language is going and by which rules. Updated as work goes on.
 
+## Next four milestones
+
+1. **Prepare the first stable release.** Make `bitc upgrade` follow published
+   stable GitHub Releases instead of `main`. Remove only proven unused tracked
+   artifacts, pass native checks, and prepare matching binaries and sources.
+2. **JSON diagnostics.** Emit the file, line, column, error code, and message
+   in a machine-readable format. Keep the existing terminal output. This makes
+   diagnostics usable in CI and editors and lays groundwork for the deferred IDE.
+3. **Recursive records, then JSON.** Let a `Json` record contain `mas(Json)` and
+   `map(Json)`. This is the missing language support that has held up the `json` package.
+4. **Inspect inferred effects.** Start with `bitc inspect` and show inferred effects
+   as well as explicitly unknown calls. Defer `pure` and other restrictions until
+   hidden allocations and indirect calls have been audited. See the
+   [effect system proposal](effects-proposal.md).
+
 ## Principles (above any feature)
 
 1. **Simple control over the system, out of the box.** Files, folders, processes, network, memory
@@ -454,9 +469,3 @@ encountered during development. New language mechanisms and names require author
 - **Unicode locales, BSD / wasm, `const`, tuples** — growth in width and comfort; we come back
   when there is a concrete need or real users. Threads, unsigned numbers, dates and time moved
   into the plan above.
-
-## Checked effects (proposal)
-
-Infer and inspect transitive effects before adding opt-in restrictions. Unknown
-callbacks stay unknown; hidden runtime allocation counts. This is not implemented.
-See [design and soundness requirements](effects-proposal.md).
