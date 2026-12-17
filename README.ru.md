@@ -80,16 +80,16 @@ libcurl на macOS/Linux и WinHTTP на Windows. Явные `run`, `shell`, `st
 
 ## Установка
 
-Установщик работает на macOS и x86-64 Linux. Нужны `curl`, `tar`, `sh`;
-macOS и Linux используют готовые нативные семена компилятора. На Linux нужна
-glibc 2.34+, без binutils и стартовых файлов libc. Этот скрипт не устанавливает
-компилятор на Windows.
+Установщик работает на macOS и Linux x86-64. Нужны `curl`, `sh` и
+`sha256sum` или `shasum`; на Linux нужна glibc 2.34+. Скрипт не устанавливает
+компилятор на Windows; см. [нативные сборки](docs/native-build.ru.md).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
+curl -fsSL https://github.com/H1layd/Bit-lang/releases/latest/download/install.sh -o install-bit.sh && sh install-bit.sh
 ```
-Он скачивает текущий коммит `main`, собирает компилятор с проверкой самосборки,
-устанавливает `~/.bit/bin/bitc` и дополняет PATH в настройках оболочки. Открой новый терминал:
+После публикации стабильного релиза GitHub команда устанавливает его нативный
+компилятор и соответствующие исходники для `bitc plus`. Если релиза ещё нет,
+установки из `main` не происходит. Открой новый терминал:
 
 ```sh
 bitc --version

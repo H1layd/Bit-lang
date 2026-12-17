@@ -80,15 +80,16 @@ by your code. First installation and developer tests have additional requirement
 
 ## Installation
 
-The installer supports macOS and x86-64 Linux. It needs `curl`, `tar` and `sh`.
-macOS and Linux bootstrap from native compiler seeds. Linux needs glibc 2.34+,
-but no binutils or libc startup/development files. Windows installation is not supported by this script.
+The installer supports macOS and x86-64 Linux. It needs `curl`, `sh` and
+`sha256sum` or `shasum`. Linux needs glibc 2.34+. This script does not install
+on Windows; see [native builds](docs/native-build.md).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh | sh
+curl -fsSL https://github.com/H1layd/Bit-lang/releases/latest/download/install.sh -o install-bit.sh && sh install-bit.sh
 ```
-It downloads the current `main` commit, bootstraps and checks self-hosting, installs
-`~/.bit/bin/bitc`, and updates shell PATH configuration. Open a new terminal:
+After a stable GitHub Release is published, this installs its native compiler
+and matching sources for `bitc plus`. It does not install from `main` if there is
+no stable release. Open a new terminal:
 
 ```sh
 bitc --version

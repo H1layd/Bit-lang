@@ -45,21 +45,20 @@ The checked-in native seeds are `bootstrap/bitc_arm64.macho`,
 right seed and checks two self-build generations for identical bytes. The wrapper
 script itself naturally uses its host shell; compiler build operations do not.
 
-`bitc upgrade` reads `bootstrap/sources.txt` from an exact source commit, downloads
-only the compiler's bit modules and the current host seed, validates the seed
-format, builds twice and compares the binaries before installation. It copies,
-changes file permissions and renames files through native runtime operations,
-without `tar`, `sh` or `chmod` child processes. POSIX native compiler execution uses
-`execv`, so an invalid seed is not retried as a shell script. Windows retires a
-running installed image before activation, with rollback if activation fails.
-A retained `bitc.replaced.exe` can be removed after the old process exits; the next
-upgrade attempts that cleanup. `bitc.old` / `bitc.old.exe` is the backup.
+`bitc upgrade` selects a published stable GitHub Release. It resolves the tag
+to the exact commit, verifies the manifest against its GitHub SHA-256 digest,
+and checks each downloaded input. The native compiler and sources for `bitc plus`
+come from the same release. The upgrader requires two matching self-builds and
+checks build identity before activating. Native file operations and permission
+changes do not invoke `tar`, `sh` or `chmod`. Windows renames a running compiler
+and restores it on activation failure. The backup is `bitc.old` or `bitc.old.exe`.
 
-The explicitly invoked first-install `install.sh` still needs its shell, `curl`
-and `tar` to obtain the initial compiler. This is distinct from an installed
-compiler's native update path. Developer generators/tests may use Python, C
-compilers, assemblers and OS inspection tools as generators or test oracles;
-normal users do not need them for `bitc build`.
+`install.sh` installs a verified prebuilt binary and matching sources. Neither
+command falls back to `main` when there is no stable release. An explicitly set
+`BIT_UPGRADE_SOURCE` remains available for offline development. Developer
+generators and tests may use Python, C compilers, assemblers and OS inspection
+tools; normal users do not need them for `bitc build`.
+
 
 ## Reproduction
 

@@ -39,8 +39,8 @@ bitc --version
 | `bitc asm file.bit [flags]` | generated assembly on stdout |
 | `bitc --version` / `bitc version` | semantic language version |
 | `bitc --version --verbose` | version, exact build identity and target |
-| `bitc upgrade --check` | compare the language with GitHub main |
-| `bitc upgrade [--force]` | install the current main language build |
+| `bitc upgrade --check` | check the latest published stable GitHub Release |
+| `bitc upgrade [--force]` | install the latest published stable GitHub Release |
 | `bitc search [text]` | list matching indexed package names |
 | `bitc add name [version]` | resolve and add a package |
 | `bitc update [name]` | refresh matching package versions |
@@ -89,13 +89,10 @@ Windows `run` is deliberately disabled even for a native Windows compiler; use b
 
 ## Installing and updating
 
-The installer downloads one exact commit archive, stamps `version.bit`, bootstraps,
-checks self-hosting and version output, then stages an executable in the install
-folder. Permissions must be set successfully before activation. A backup copy is
-prepared before activation. A previous executable is kept as `bitc.old` after
-success (`bitc.old.exe` on Windows). Windows renames the running old image before
-activation and restores it if activation fails; `bitc.replaced.exe` remains until
-the old process exits and can then be removed.
+Once a stable GitHub Release is published, `install.sh` installs its verified
+native binary and the sources from the same commit. It uses `sh`, `curl`, and
+`sha256sum` or `shasum`. Drafts, pre-releases and `main` are not stable releases.
+If no stable release exists, installation stops without replacing a compiler.
 
 The installer updates the selected shell and existing startup files, including
 existing Bash login profiles. It writes a POSIX environment file and, where
@@ -104,24 +101,26 @@ printed by the installer. To avoid startup-file edits, pass the environment sett
 to the installer process itself:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/H1layd/Bit-lang/main/install.sh -o install-bit.sh
-BIT_NO_MODIFY_PATH=1 sh install-bit.sh
+curl -fsSL https://github.com/H1layd/Bit-lang/releases/latest/download/install.sh -o install-bit.sh &&
+    BIT_NO_MODIFY_PATH=1 sh install-bit.sh
 ```
 `BIT_NO_MODIFY_PATH=1 curl ... | sh` only changes curl's environment, not sh's.
 A custom `BIT_HOME` should be used consistently by installation, package commands
 and upgrade. `upgrade` always targets its install folder, even when invoked as
 `./bitc upgrade`; it does not overwrite that arbitrary `./bitc` in place.
 
-A development build compares unequal to the current source hash, so `upgrade --check`
-can report a newer version even when the sources look identical. Main is a rolling
-source branch, not a separately tested stable release channel. Do not run concurrent
-installations/upgrades into the same folder. Tests use an isolated HOME and local
-mirror; they do not install into the developer's real account.
+`bitc upgrade` follows the same stable channel. It verifies the tag, full
+commit SHA, manifest hash provided by the GitHub API, and checksums of the inputs.
+It checks the target and version and requires two matching self-builds before
+activation. Successful upgrades keep `bitc.old` (`bitc.old.exe` on Windows).
+Windows renames a running image and restores it if activation fails; a retained
+`bitc.replaced.exe` can be removed after the process exits or on a later update.
+Native upgrade does not call `tar`, `sh` or `chmod`. See [native updates](native-build.md#bootstrap-and-update).
 
-Unlike the first-install shell script, installed `bitc upgrade` does not call
-`tar`, `sh` or `chmod`. It fetches the exact commit's native source manifest and
-host seed, checks the seed, then performs two matching self-builds. File operations
-and permission changes are native runtime operations. See [native updates](native-build.md#bootstrap-and-update).
+The checksums detect corrupted files and mismatches with trusted GitHub metadata;
+they are not a publisher signature. Do not run simultaneous upgrades or installs
+into one `BIT_HOME`. For development, bootstrap a local checkout with
+`bootstrap.sh` or `bootstrap.ps1`; the stable channel never falls back to `main`.
 
 Installed builds check version metadata in the background, at most once per six
 hours. Once a newer semantic version is cached, every invocation prints a short
@@ -143,6 +142,7 @@ and cached too. Development builds skip automatic checks. Use
 | `NO_COLOR` | suppress colored progress formatting |
 | `BIT_UPGRADE_SOURCE` | offline mirror: latest + SHA/ native tree; SHA.tar.gz for install.sh |
 | `BIT_NO_UPDATE_CHECK=1` | disable automatic language update checks and notices |
+| `BIT_RELEASE_FIXTURE` | test-only absolute local directory of release responses |
 | `BIT_RELEASE_SOURCE` | developer fixture: local release.bit for background checks |
 | `BIT_UPDATE_CHECK=1` | opt into automatic checks for a development/fixture build |
 | `TERM`, `CI` | terminal progress; CI also disables update checks |
