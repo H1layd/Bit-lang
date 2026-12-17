@@ -55,6 +55,17 @@ mas TK = (string);
 mas TV = (string);
 mas TN = (num);
 mas TL = (num);
+
+# Diagnostic offsets are 1-based byte positions in the original line. Store
+# these tables only on demand; convert to Unicode scalar columns on emission.
+bool DIAG_JSON = false;
+string DIAG_PHASE = "E_CLI";
+num DIAG_BYTE = 0;
+num DIAG_TOKEN = -1;
+num DIAG_IMPORT = -1;
+mas DIAG_START = (num);
+mas DIAG_END = (num);
+mas DIAG_NODE = (num);
 num P = 0;
 
 # ───────── узлы дерева программы ─────────
@@ -334,7 +345,96 @@ fn source_line(num line) {
     return line - start + 1;
 }
 
+# Do not produce invalid JSON if an OS path or a source fragment contains
+# malformed UTF-8. Invalid bytes are replaced by U+FFFD in the diagnostic.
+fn diagnostic_width(mas b, num i) {
+    num c = b >> get(i, -1);
+    if c < 128 { return 1; }
+    if c < 194 or c > 244 { return 0; }
+    num width = char_len(c);
+    num next_byte = b >> get(i + 1, -1);
+    if (c == 224 and next_byte < 160) or (c == 237 and next_byte >= 160)
+        or (c == 240 and next_byte < 144) or (c == 244 and next_byte >= 144) { return 0; }
+    for k in 1:width - 1 {
+        num tail = b >> get(i + k, -1);
+        if tail < 128 or tail > 191 { return 0; }
+    }
+    return width;
+}
+
+fn diagnostic_string(string value) {
+    mas b = value >> bytes;
+    mas parts = ("\"");
+    num start = 0;
+    num i = 0;
+    while i < b >> sz {
+        num c = b >> get(i, 0);
+        num width = diagnostic_width(b, i);
+        if c < 32 or c == 34 or c == 92 or width == 0 {
+            do(parts >> add(b >> text(start, i)));
+            if width == 0 { do(parts >> add("\\ufffd")); }
+            else if c < 32 { do(parts >> add("\\u00" + (c >> hex(2)))); }
+            else { do(parts >> add("\\" + (b >> text(i, i + 1)))); }
+            do(i >> ch(i + 1));
+            do(start >> ch(i));
+        } else { do(i >> ch(i + width)); }
+    }
+    do(parts >> add(b >> text(start, i)));
+    do(parts >> add("\""));
+    return parts >> join("");
+}
+
+fn diagnostic_column(num line, num offset) {
+    if offset < 1 { return "null"; }
+    mas b = (SRCL >> get(line - 1, "")) >> bytes;
+    if offset > (b >> sz) + 1 { return "null"; }
+    num col = 1;
+    num i = 0;
+    while i < offset - 1 {
+        num width = diagnostic_width(b, i);
+        if width == 0 { do(width >> ch(1)); }
+        do(i >> ch(i + width));
+        do(col >> ch(col + 1));
+    }
+    return "{col}";
+}
+
+fn diagnostic_emit(string code, string msg, num line, num offset) {
+    string filename = PATH;
+    string row = "null";
+    string col = "null";
+    if line >= 1 and line <= SRCL >> sz {
+        do(filename >> ch(SOURCE_NAMES >> get(source_index(line), PATH)));
+        do(row >> ch("{source_line(line)}"));
+        do(col >> ch(diagnostic_column(line, offset)));
+    }
+    string path = "null";
+    if filename != "" { do(path >> ch(diagnostic_string(filename))); }
+    string message = diagnostic_string(msg);
+    do(_bitc_cli_notice("{{\"file\":{path},\"line\":{row},\"column\":{col},\"code\":\"{code}\",\"message\":{message}}}\n"));
+    do(term >> exit(1));
+}
+
+fn diagnostic_fail(string code, string msg, num line) {
+    num token = DIAG_TOKEN;
+    if code == "E_LEX" { do(diagnostic_emit(code, msg, line, DIAG_BYTE)); }
+    if code == "E_IMPORT" { do(token >> ch(DIAG_IMPORT)); }
+    if code == "E_PARSE" {
+        do(token >> ch(P));
+        if DIAG_IMPORT >= 0 and TL >> get(DIAG_IMPORT, -1) == line {
+            do(code >> ch("E_IMPORT"));
+            do(token >> ch(DIAG_IMPORT));
+        }
+    }
+    num offset = 0;
+    if token >= 0 and TL >> get(token, -1) == line {
+        do(offset >> ch(DIAG_START >> get(token, 0)));
+    }
+    do(diagnostic_emit(code, msg, line, offset));
+}
+
 fn fail(string msg, num line) {
+    if DIAG_JSON { do(diagnostic_fail(DIAG_PHASE, msg, line)); }
     string name = SOURCE_NAMES >> get(source_index(line), PATH);
     num local_line = source_line(line);
     print("Error in {name}, line {local_line}:");
@@ -390,6 +490,7 @@ fn tok(string k, string v, num n, num line) {
     do(TV >> add(v));
     do(TN >> add(n));
     do(TL >> add(line));
+    if DIAG_JSON { do(DIAG_START >> add(DIAG_BYTE)); }
 }
 
 fn char_len(num c) {
@@ -492,17 +593,24 @@ fn brace_end(mas b, num start, num line) {
     return -1;
 }
 
-fn lex(string src, num line0, bool interpolation) {
+fn lex(string src, num line0, bool interpolation, num origin) {
     num start = TK >> sz;
     mas b = src >> bytes;
     num n = b >> sz;
     num i = 0;
     num line = line0;
+    num base = origin;
+    if DIAG_JSON { do(DIAG_PHASE >> ch("E_LEX")); }
     while i < n {
+        if DIAG_JSON {
+            if interpolation and origin == 0 { do(DIAG_BYTE >> ch(0)); }
+            else { do(DIAG_BYTE >> ch(base + i)); }
+        }
         num c = b >> get(i, 0);
         if c == 10 {
             do(line >> ch(line + 1));
             do(i >> ch(i + 1));
+            if DIAG_JSON { do(base >> ch(1 - i)); }
         } else if c == 32 or c == 9 or c == 13 {
             do(i >> ch(i + 1));
         } else if c == 35 {
@@ -670,6 +778,16 @@ fn lex(string src, num line0, bool interpolation) {
                 do(i >> ch(i + 1));
             }
         }
+        if DIAG_JSON and (DIAG_END >> sz) < (TK >> sz) {
+            if DIAG_BYTE > 0 { do(DIAG_END >> add(base + i)); }
+            else { do(DIAG_END >> add(0)); }
+        }
+    }
+    if DIAG_JSON {
+        do(DIAG_BYTE >> ch(base + n));
+        if interpolation and origin == 0 { do(DIAG_BYTE >> ch(0)); }
+        do(DIAG_END >> add(DIAG_BYTE));
+        do(DIAG_PHASE >> ch("E_PARSE"));
     }
     do(tok("eof", "", 0, line));
     return start;
@@ -733,7 +851,9 @@ fn expect(string v, string hint) {
 
 fn pend() {
     if not at(";") {
-        do(fail("missing ';' — every statement in bit ends with ;", TL >> get(P - 1, 1)));
+        string msg = "missing ';' — every statement in bit ends with ;";
+        if DIAG_JSON { do(diagnostic_emit("E_PARSE", msg, TL >> get(P - 1, 1), DIAG_END >> get(P - 1, 0))); }
+        do(fail(msg, TL >> get(P - 1, 1)));
     }
     do(take());
 }
@@ -765,6 +885,7 @@ fn node(string k, num line) {
     do(L2 >> add(0));
     do(C2 >> add(0));
     do(NL >> add(line));
+    if DIAG_JSON { do(DIAG_NODE >> add(-1)); }
     return n;
 }
 
@@ -1119,7 +1240,7 @@ fn add_source(string path, string text) {
     for line in split_lines(text) {
         do(SRCL >> add(line));
     }
-    return lex(text, first, false);
+    return lex(text, first, false, 1);
 }
 
 fn rn_clear() {
@@ -1252,6 +1373,13 @@ fn module_alias(string path) {
 }
 
 fn source_use(string parent) {
+    num saved_import = DIAG_IMPORT;
+    if DIAG_JSON { do(DIAG_IMPORT >> ch(P)); }
+    do(source_use_parse(parent));
+    if DIAG_JSON { do(DIAG_IMPORT >> ch(saved_import)); }
+}
+
+fn source_use_parse(string parent) {
     num line = pl(0);
     do(take());
     string pkg = "";
@@ -1511,6 +1639,13 @@ fn block_else(num header, bool layout) {
 }
 
 fn statement(bool layout) {
+    num token = P;
+    num n = parse_statement(layout);
+    if DIAG_JSON { do(mset(DIAG_NODE, n, token)); }
+    return n;
+}
+
+fn parse_statement(bool layout) {
     string k = pk(0);
     string v = pv(0);
     num line = pl(0);
@@ -1716,6 +1851,7 @@ fn decl() {
         num line = pl(0);
         string name = pname("variable name");
         num it = node("item", line);
+        if DIAG_JSON { do(mset(DIAG_NODE, it, P - 1)); }
         do(mset(NS, it, name));
         do(mset(NT, it, ty));
         do(mset(NV, it, -1));
@@ -1850,6 +1986,7 @@ fn mas_init() {
 }
 
 fn method(num obj) {
+    num token = P;
     string k = pk(0);
     if k != "id" and not (k == "kw" and (pv(0) == "file" or pv(0) == "dir" or pv(0) == "bytes" or pv(0) == "proc" or pv(0) == "num" or pv(0) == "dec")) {
         do(fail(">> must be followed by an action (get, add, ch, sz, input), found {describe(P)}", pl(0)));
@@ -1877,14 +2014,16 @@ fn method(num obj) {
         do(take());
     }
     num n = node("pipe", line);
+    if DIAG_JSON { do(mset(DIAG_NODE, n, token)); }
     do(mset(NA, n, obj));
     do(mset(NS, n, name));
     do(setl1(n, args));
     return n;
 }
 
-fn bin(string op, num line, num l, num r) {
-    num n = node("bin", line);
+fn bin(string op, num token, num l, num r) {
+    num n = node("bin", TL >> get(token, 1));
+    if DIAG_JSON { do(mset(DIAG_NODE, n, token)); }
     do(mset(NS, n, op));
     do(mset(NA, n, l));
     do(mset(NB, n, r));
@@ -1894,9 +2033,8 @@ fn bin(string op, num line, num l, num r) {
 fn expr_p() {
     num e = and_p();
     while at("or") {
-        num line = pl(0);
-        do(take());
-        do(e >> ch(bin("or", line, e, and_p())));
+        num token = take();
+        do(e >> ch(bin("or", token, e, and_p())));
     }
     return e;
 }
@@ -1904,9 +2042,8 @@ fn expr_p() {
 fn and_p() {
     num e = not_p();
     while at("and") {
-        num line = pl(0);
-        do(take());
-        do(e >> ch(bin("and", line, e, not_p())));
+        num token = take();
+        do(e >> ch(bin("and", token, e, not_p())));
     }
     return e;
 }
@@ -1916,6 +2053,7 @@ fn not_p() {
         num line = pl(0);
         do(take());
         num n = node("un", line);
+        if DIAG_JSON { do(mset(DIAG_NODE, n, P - 1)); }
         do(mset(NS, n, "not"));
         do(mset(NA, n, not_p()));
         return n;
@@ -1932,8 +2070,8 @@ fn cmp_p() {
     if (pk(0) == "sym") and is_cmp(pv(0)) {
         num line = pl(0);
         string op = pv(0);
-        do(take());
-        do(e >> ch(bin(op, line, e, add_p())));
+        num token = take();
+        do(e >> ch(bin(op, token, e, add_p())));
         if (pk(0) == "sym") and is_cmp(pv(0)) {
             do(fail("comparisons cannot be chained — join them with and", line));
         }
@@ -1944,10 +2082,9 @@ fn cmp_p() {
 fn add_p() {
     num e = mul_p();
     while at("+") or at("-") {
-        num line = pl(0);
         string op = pv(0);
-        do(take());
-        do(e >> ch(bin(op, line, e, mul_p())));
+        num token = take();
+        do(e >> ch(bin(op, token, e, mul_p())));
     }
     return e;
 }
@@ -1955,10 +2092,9 @@ fn add_p() {
 fn mul_p() {
     num e = unary_p();
     while at("*") or at("/") or at("%") {
-        num line = pl(0);
         string op = pv(0);
-        do(take());
-        do(e >> ch(bin(op, line, e, unary_p())));
+        num token = take();
+        do(e >> ch(bin(op, token, e, unary_p())));
     }
     return e;
 }
@@ -1977,6 +2113,7 @@ fn unary_p() {
         num line = pl(0);
         do(take());
         num n = node("un", line);
+        if DIAG_JSON { do(mset(DIAG_NODE, n, P - 1)); }
         do(mset(NS, n, "-"));
         do(mset(NA, n, unary_p()));
         return n;
@@ -1984,7 +2121,12 @@ fn unary_p() {
     return postfix_p();
 }
 
-fn postfix_p() { return postfix_tail(primary_p()); }
+fn postfix_p() {
+    num token = P;
+    num n = primary_p();
+    if DIAG_JSON and (DIAG_NODE >> get(n, -1)) < 0 { do(mset(DIAG_NODE, n, token)); }
+    return postfix_tail(n);
+}
 
 fn lambda_value(bool typed) {
     num line = pl(0);
@@ -2123,6 +2265,14 @@ fn lit(string s, num line) {
 fn interp(string raw, num line) {
     mas b = raw >> bytes;
     num n = b >> sz;
+    # Keep a cursor in the undecoded line. Escape sequences in the literal
+    # can have a different length from their decoded value.
+    num cursor = 0;
+    mas original = b;
+    if DIAG_JSON {
+        do(cursor >> ch(DIAG_START >> get(P - 1, 0)));
+        do(original >> ch(SRCL >> get(line - 1, "") >> bytes));
+    }
     mas parts = (num);
     mas buf = (string);
     num seg = 0;
@@ -2149,7 +2299,22 @@ fn interp(string raw, num line) {
                 mas fresh = (string);
                 do(buf >> ch(fresh));
                 num savep = P;
-                do(P >> ch(lex(inner, line, true)));
+                num origin = 0;
+                if cursor > 0 {
+                    while cursor < original >> sz {
+                        num x = original >> get(cursor, 0);
+                        if x == 123 and original >> get(cursor + 1, 0) != 123 { break; }
+                        if x == 123 or x == 92 { do(cursor >> ch(cursor + 2)); }
+                        else { do(cursor >> ch(cursor + 1)); }
+                    }
+                    if cursor < original >> sz {
+                        num left = i + 1;
+                        while left < j - 1 and is_space(b >> get(left, 0)) { do(left >> ch(left + 1)); }
+                        do(origin >> ch(cursor + left - i + 1));
+                        do(cursor >> ch(cursor + j - i));
+                    }
+                }
+                do(P >> ch(lex(inner, line, true, origin)));
                 num e = expr_p();
                 if pk(0) != "eof" {
                     do(fail("cannot tell what to insert into the string: {{{inner}}}", line));
@@ -2663,7 +2828,9 @@ fn lookup(string name, num line) {
     if fn_by_name(name) >= 0 {
         do(fail("{name} is a function, call it like this: {name}(...)", line));
     }
-    do(fail("variable {shown(name)} does not exist", line));
+    string msg = "variable {shown(name)} does not exist";
+    if DIAG_JSON { do(diagnostic_fail("E_NAME", msg, line)); }
+    do(fail(msg, line));
     return -1;
 }
 
@@ -3438,6 +3605,7 @@ fn drop_locals(num keep) {
 }
 
 fn block(num start, num cnt, bool newscope) {
+    num caller = DIAG_TOKEN;
     if newscope {
         do(sc_push());
     }
@@ -3445,6 +3613,7 @@ fn block(num start, num cnt, bool newscope) {
     num keep = OWNDEP;
     for k in 0:cnt - 1 {
         num s = item(start, k);
+        if DIAG_JSON { do(DIAG_TOKEN >> ch(DIAG_NODE >> get(s, -1))); }
         if ended {
             do(fail("this code never runs — it comes after return", ln(s)));
         }
@@ -3457,6 +3626,7 @@ fn block(num start, num cnt, bool newscope) {
     if newscope {
         do(sc_pop());
     }
+    if DIAG_JSON { do(DIAG_TOKEN >> ch(caller)); }
     return ended;
 }
 
@@ -3553,6 +3723,7 @@ fn int_div_check(num e, string target, num line) {
 }
 
 fn decl_item(num it, num rest, num count) {
+    if DIAG_JSON { do(DIAG_TOKEN >> ch(DIAG_NODE >> get(it, -1))); }
     string ty = ft(it);
     string name = fs(it);
     string mode = fm(it);
@@ -3582,6 +3753,7 @@ fn decl_item(num it, num rest, num count) {
         return;
     }
     if mode == "value" {
+        if DIAG_JSON and ln(fa(it)) == line { do(DIAG_TOKEN >> ch(DIAG_NODE >> get(fa(it), -1))); }
         do(expr(fa(it)));
         string t = RT;
         num src = RV;
@@ -3916,6 +4088,7 @@ fn is_valfn(string mn) {
 
 fn s_do(num s) {
     num e = fa(s);
+    if DIAG_JSON { do(DIAG_TOKEN >> ch(DIAG_NODE >> get(e, -1))); }
     string k = kind(e);
     if k == "call" {
         do(expr(e));
@@ -4911,6 +5084,8 @@ fn to_str(string t, num line) {
 }
 
 fn expr(num n) {
+    num caller = DIAG_TOKEN;
+    if DIAG_JSON { do(DIAG_TOKEN >> ch(DIAG_NODE >> get(n, -1))); }
     string k = kind(n);
     if k == "none" { do(op_imm(acc(), 0)); do(res("none"));
     } else if k == "num" {
@@ -4945,6 +5120,7 @@ fn expr(num n) {
     } else {
         do(fail("internal error: expression {k}", ln(n)));
     }
+    if DIAG_JSON { do(DIAG_TOKEN >> ch(caller)); }
 }
 
 fn e_mas_literal(num n) {
@@ -11012,6 +11188,10 @@ fn usage() {
 }
 
 fn stop(string msg) {
+    if DIAG_JSON {
+        if DIAG_IMPORT >= 0 { do(diagnostic_fail("E_IMPORT", msg, TL >> get(DIAG_IMPORT, 0))); }
+        do(diagnostic_emit(DIAG_PHASE, msg, 0, 0));
+    }
     print(msg);
     do(term >> exit(1));
 }
@@ -12037,9 +12217,35 @@ fn lang_update_notice() {
     } else { }
 }
 
+# Consume the option only for compiler commands, never inside another
+# option's value or in a program's argv after the -- separator.
+fn diagnostic_args(mas args) {
+    mas clean = (string);
+    bool rest = false;
+    bool value = false;
+    for a in args {
+        if rest or value {
+            do(clean >> add(a));
+            do(value >> ch(false));
+        } else if a == "--diagnostics=json" {
+            if DIAG_JSON { do(stop("duplicate --diagnostics=json")); }
+            do(DIAG_JSON >> ch(true));
+        } else {
+            do(clean >> add(a));
+            if a == "--" { do(rest >> ch(true)); }
+            if a == "-o" or a == "--arch" or a == "--os" or a == "--export" { do(value >> ch(true)); }
+        }
+    }
+    if DIAG_JSON and clean >> sz < 2 { do(stop("expected a bit source file")); }
+    return clean;
+}
+
 host {
     mas args = term >> args;
     string cmd = args >> get(0, "");
+    if (cmd == "build" or cmd == "run" or cmd == "asm" or cmd == "inspect") and args >> has("--diagnostics=json") {
+        do(args >> ch(diagnostic_args(args)));
+    }
     if cmd=="--internal-update-check" {
         string marker=args >> get(1,"");
         if marker!="" { do(lang_check_worker(marker)); }
@@ -12049,7 +12255,7 @@ host {
     if (cmd=="--version" or cmd=="version") and args >> get(1,"")!="--verbose" {
         do(legacy_version >> ch(lang_legacy_version_probe()));
     }
-    if not legacy_version and cmd != "upgrade" { do(lang_update_notice()); }
+    if not legacy_version and cmd != "upgrade" and not DIAG_JSON { do(lang_update_notice()); }
     if cmd == "--version" or cmd == "version" {
         print("bitc {rel.number()}");
         if legacy_version { do(_bitc_cli_notice("Build: {ver.build()}\n")); }
@@ -12154,6 +12360,7 @@ host {
     do(IS_ARM >> ch(arch == "arm64"));
     do(IS_LINUX >> ch(os == "linux"));
     do(IS_WINDOWS >> ch(os == "windows"));
+    if DIAG_JSON { do(DIAG_PHASE >> ch("E_IO")); }
     file f = PATH;
     if not f >> exists {
         do(stop("cannot open {PATH}"));
@@ -12173,7 +12380,11 @@ host {
         }
     }
     if BUILD_DLL { do(DLL_FILENAME >> ch(exe >> replace("\\", "/") >> split("/") >> last("bit.dll"))); }
-    string src = f >> read;
+    string src = "";
+    if DIAG_JSON {
+        recover { do(src >> ch(f >> read)); }
+        else { do(stop("cannot read {PATH}: {term >> error}")); }
+    } else { do(src >> ch(f >> read)); }
     string full = PATH;
     if not source_absolute(full) {
         dir folder = term >> folder;
@@ -12184,9 +12395,11 @@ host {
     do(P >> ch(add_source(PATH, src)));
     do(builtin_records());
     do(program(full, true));
+    if DIAG_JSON { do(DIAG_PHASE >> ch("E_SEMANTIC")); }
     do(check_record_fields());
     do(check_fns());
     string asm = assemble();
+    if DIAG_JSON { do(DIAG_PHASE >> ch("E_BUILD")); }
     if cmd == "asm" {
         print(asm);
         return;
