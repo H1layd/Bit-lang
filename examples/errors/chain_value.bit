@@ -1,3 +1,0 @@
-host {
-file f = "a.txt"; do(f >> read);
-}

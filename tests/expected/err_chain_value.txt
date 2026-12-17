@@ -1,3 +1,0 @@
-Error in examples/errors/chain_value.bit, line 2:
-  2 | file f = "a.txt"; do(f >> read);
-  read is not an action, keep its result: all x = ... >> read;
