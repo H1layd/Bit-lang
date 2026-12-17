@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Check exact release asset consistency and reproducibility."""
+
+import argparse
+import json
+import tarfile
+import tempfile
+import zipfile
+from pathlib import Path
+
+from package_release import (
+    RELEASE_MANIFEST, ROOT, SOURCE_ARCHIVE, SOURCE_LIST, TARGETS,
+    TrackedTree, git, release_version, sha256, source_inputs, write_tar_gz, write_zip,
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def digest(path):
+    return sha256(path.read_bytes())
+
+
+def check_archives(output, expected_files, binary):
+    if output.suffix == ".zip":
+        with zipfile.ZipFile(output) as archive:
+            require(archive.namelist() == expected_files, f"unexpected paths in {output.name}")
+            for info in archive.infolist():
+                require(info.date_time == (1980, 1, 1, 0, 0, 0), f"non-fixed time: {info}")
+            require(
+                archive.getinfo(binary.name).external_attr >> 16 == 0o100755,
+                "binary is not executable in ZIP metadata",
+            )
+            return archive.read(binary.name)
+    with tarfile.open(output, "r:gz") as archive:
+        require(archive.getnames() == expected_files, f"unexpected paths in {output.name}")
+        require(all(member.isfile() and member.mtime == 0 for member in archive), output.name)
+        require(archive.getmember(binary.name).mode == 0o755, "binary is not executable")
+        return archive.extractfile(binary.name).read()
+
+
+def check_package(directory):
+    commit = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
+    tree = TrackedTree(ROOT, commit)
+    version = release_version(tree)
+    source_list, sources = source_inputs(tree)
+    manifest = (directory / RELEASE_MANIFEST).read_bytes()
+    require(manifest.endswith(b"\n") and b"\r" not in manifest, "manifest must have LF lines")
+    rows = manifest.decode("ascii").splitlines()
+    require(
+        rows[:3] == ["bit-release-v1", f"tag v{version}", f"commit {commit}"],
+        "wrong release identity",
+    )
+    source_archive = directory / SOURCE_ARCHIVE
+    require(rows[3] == f"sources {digest(source_archive)}", "wrong source archive hash")
+    with tarfile.open(source_archive, "r:gz") as archived:
+        require(archived.getnames() == [SOURCE_LIST, *sources], "source list mismatch")
+        require(all(info.isfile() and info.mtime == 0 for info in archived), "source metadata")
+        require(archived.extractfile(SOURCE_LIST).read() == source_list, SOURCE_LIST)
+        for path, data in sources.items():
+            require(archived.extractfile(path).read() == data, f"wrong source bytes in {path}")
+    for index, (platform, arch) in enumerate(TARGETS, 4):
+        target = f"{platform}-{arch}"
+        exe = ".exe" if platform == "windows" else ""
+        binary = Path("bitc" + exe)
+        suffix = ".zip" if exe else ".tar.gz"
+        raw = directory / f"bitc-{target}{exe}"
+        wrapped = directory / f"bitc-{version}-{target}{suffix}"
+        require(rows[index] == f"{target} {digest(raw)}", f"wrong compiler hash for {target}")
+        require(
+            check_archives(wrapped, [binary.name, "LICENSE", "README.txt"], binary)
+            == raw.read_bytes(),
+            f"wrapped compiler differs from raw asset: {target}",
+        )
+    require(
+        rows[4 + len(TARGETS):] == [f"source {sha256(data)} {path}" for path, data in sources.items()],
+        "manifest does not pin the exact raw source tree",
+    )
+
+    machine = json.loads((directory / "manifest.json").read_text(encoding="ascii"))
+    require(machine["version"] == version and machine["source_commit"] == commit, "JSON identity")
+    records = machine["artifacts"]
+    require(len(records) == 10, "expected 4 archive + 4 raw + source archive + release manifest")
+    checksums = []
+    for record in records:
+        name = record["file"]
+        require("/" not in name and "\\" not in name, "asset name must be flat")
+        path = directory / name
+        require(path.stat().st_size == record["bytes"], f"wrong asset length: {name}")
+        require(digest(path) == record["sha256"], f"wrong asset digest: {name}")
+        checksums.append(f'{record["sha256"]}  {name}\n')
+    require(RELEASE_MANIFEST in {r["file"] for r in records}, "release manifest not in checksums")
+    require((directory / "SHA256SUMS").read_text(encoding="ascii") == "".join(checksums), "SHA256SUMS")
+    return commit, version, sources
+
+
+def check_reproducibility_primitives():
+    files = {"bitc": (b"example binary", 0o755), "README.txt": (b"readme\n", 0o644)}
+    with tempfile.TemporaryDirectory() as temp:
+        directory = Path(temp)
+        for writer, suffix in ((write_tar_gz, ".tar.gz"), (write_zip, ".zip")):
+            first, second = directory / ("a" + suffix), directory / ("b" + suffix)
+            writer(first, files)
+            writer(second, files)
+            require(first.read_bytes() == second.read_bytes(), f"timestamps or names leaked: {suffix}")
+
+
+def check_source_validation():
+    class SourceFixture:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def read(self, path):
+            if path == SOURCE_LIST:
+                return ("bit-sources-v1\n" + "\n".join(self.rows) + "\n").encode("ascii")
+            return path.encode("ascii")
+
+    valid = ["bitc.bit", "version.bit", "release.bit", "plugins.bit", "backend/file.bit"]
+    _, good = source_inputs(SourceFixture(valid))
+    require(list(good) == valid, "manifest order changed")
+    for rows in (
+        valid[1:],
+        valid + ["../outside.bit"],
+        valid + ["backend/../outside.bit"],
+        valid + ["/outside.bit"],
+        valid + ["backend//alias.bit"],
+        valid + ["backend\\alias.bit"],
+        valid + ["backend/ambiguous name.bit"],
+        valid + ["backend/file.bit"],
+        valid + ["backend/file.c"],
+    ):
+        try:
+            source_inputs(SourceFixture(rows))
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted invalid release source list: {rows}")
+
+    with tempfile.TemporaryDirectory() as temp:
+        directory = Path(temp)
+        git(directory, "init", "-q")
+        (directory / "file.bit").write_bytes(b"committed")
+        (directory / "link.bit").symlink_to("file.bit")
+        git(directory, "add", "file.bit", "link.bit")
+        git(directory, "-c", "user.name=Bit-lang Project", "-c", "user.email=bit-lang@users.noreply.github.com",
+            "commit", "-qm", "Package fixture")
+        commit = git(directory, "rev-parse", "HEAD").decode("ascii").strip()
+        (directory / "file.bit").write_bytes(b"working copy")
+        (directory / "local.bit").write_bytes(b"untracked")
+        tree = TrackedTree(directory, commit)
+        require(tree.read("file.bit") == b"committed", "read uncommitted source bytes")
+        for path in ("local.bit", "link.bit"):
+            try:
+                tree.read(path)
+            except ValueError:
+                continue
+            raise AssertionError(f"accepted untracked or non-file source: {path}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--packages", type=Path, help="directory produced by package_release.py")
+    parser.add_argument("--compare", type=Path, help="second independently built package directory")
+    args = parser.parse_args()
+    check_source_validation()
+    check_reproducibility_primitives()
+    if args.packages:
+        commit, version, sources = check_package(args.packages)
+        print(f"release packaging: v{version}, {commit}, four targets and {len(sources)} pinned files")
+    if args.compare:
+        require(args.packages is not None, "--compare requires --packages")
+        check_package(args.compare)
+        first = {p.name: digest(p) for p in args.packages.iterdir()}
+        second = {p.name: digest(p) for p in args.compare.iterdir()}
+        require(first == second, "independent builds differed")
+        print(f"release packaging: {len(first)} assets reproduced byte for byte")
+    print("release packaging: source validation and deterministic archive metadata passed")
+
+
+if __name__ == "__main__":
+    main()
