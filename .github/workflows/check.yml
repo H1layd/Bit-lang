@@ -126,3 +126,28 @@ jobs:
           name: release-candidate
           path: build/release/
           if-no-files-found: error
+
+  packaged-native:
+    name: Packaged archive / ${{ matrix.target }}
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: linux-x86_64}
+          - {os: macos-15, target: macos-arm64}
+          - {os: macos-15-intel, target: macos-x86_64}
+          - {os: windows-2022, target: windows-x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-candidate
+          path: build/release
+      - name: Run the packaged compiler on its native CPU
+        run: python tools/test_release_archive_native.py --packages build/release --target ${{ matrix.target }}
