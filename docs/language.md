@@ -692,20 +692,13 @@ different names in one program.
 
 ## Installing and upgrading the language
 
-`install.sh` (see the README) installs `bitc` into `~/.bit/bin` and puts that folder in `PATH`.
-
-| Command | What it does |
-|---|---|
-| `bitc --version` | the commit this compiler was built from, or `development build` for `./bitc` built by `bootstrap.sh` |
-| `bitc upgrade --check` | compare with the newest commit of `main` on GitHub, change nothing |
-| `bitc upgrade` | download that commit, build it, replace `~/.bit/bin/bitc` (the previous one stays as `bitc.old`) |
-| `bitc upgrade --force` | reinstall even if this is already the newest |
-
-The new compiler is built and asked for its version before anything is replaced, so a broken
-commit never replaces a working compiler. `bitc upgrade` always installs into `~/.bit/bin`
-(`BIT_HOME` changes it), whichever copy of `bitc` you ran. It needs `tar`, `sh`, `as` and `ld`;
-it does not work on Windows yet. `BIT_UPGRADE_SOURCE` replaces GitHub with a folder
-(`latest` and `<commit>.tar.gz`), which is how the tests run offline.
+`bitc --version` prints the language version; `bitc --version --verbose` adds the
+exact source commit or `dev`. `bitc upgrade --check` checks the latest published
+stable GitHub Release without replacing the installed compiler. `bitc upgrade`
+installs from that release on supported targets, including Windows; it never
+falls back to `main`. Without a stable release, bootstrap a development copy.
+The [CLI installation guide](cli.md#installing-and-updating) describes
+dependencies, matching sources, backups and the explicit older offline mirror.
 
 ## Failures: recover and else
 
@@ -1164,8 +1157,9 @@ across systems and differs from the previous `tasklist` output.
 | `term >> raw(true)` / `raw(false)` | turn the immediate keyboard mode on or off |
 | `term >> env("NAME", "value")` | set an environment variable in the current program |
 
-`fail` copies its message and keeps that copy until the program exits (about the
-message length per call). A thread can catch its own failure with `recover`;
+`fail` copies its message. For a caught failure, the thread keeps the last copy
+until it is replaced by the next caught failure or the thread's state is cleaned
+up. A thread can catch its own failure with `recover`;
 without a handler in that thread, the program prints the error and exits with code 1.
 
 When a program uses `term >> signalled`, SIGINT or SIGTERM on macOS and Linux makes

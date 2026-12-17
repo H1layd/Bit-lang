@@ -20,7 +20,7 @@ code examples and are maintained together.
 | [Release readiness](release-readiness.md) | Validation and known limits |
 | [Roadmap](roadmap.md) | Planned work and principles |
 | [Native builds](native-build.md) | Own ELF/Mach-O/PE and native upgrades |
-| [Effects proposal](effects-proposal.md) | Planned analysis; not implemented |
+| [Inferred effects](effects-proposal.md) | Implemented inspect report and proposed restrictions |
 | [Own Linux backend](own-linux.md) | Linux ELF layout and validation |
 | [Optional representation](optional-model.md) | Current model and earlier storage experiment |
 | [Performance measurements](performance.md) | Reproducible compiler and program benchmarks |

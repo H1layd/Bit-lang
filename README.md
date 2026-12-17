@@ -364,7 +364,6 @@ the creating thread. Linux window calls are build errors. See the
 - TCP/UDP socket addresses use numeric IPv4; DNS resolution is a separate operation.
 - TCP reads return chunks, not whole application messages. Define framing in your protocol.
 - Window handles require explicit close and creator-thread access. There is no Linux UI backend yet.
-- `term >> fail` retains a copied error message until process exit.
 - Default builds use native ELF/Mach-O/PE writers; explicit `BIT_LINKER=system` still needs its platform tools.
 
 See the [release-readiness notes](docs/release-readiness.md) and [roadmap](docs/roadmap.md)
@@ -430,6 +429,8 @@ Compiler assembly listings are generated under `build/bootstrap-asm/` when neede
 only the four native bootstrap executables are versioned. Build outputs, analysis
 reports, logs and backups stay local and are ignored by Git.
 
+
+Report security issues through the [security policy](SECURITY.md).
 
 ## License
 

@@ -18,8 +18,8 @@
 
 An installed compiler is normally `~/.bit/bin/bitc`; a repository compiler is
 `./bitc`. They can be different versions. `command -v bitc` shows the PATH selection
-in a POSIX shell. `bitc --version` prints the public language version, currently
-`bitc 0.1.3`. `bitc --version --verbose` also shows the source commit (or `dev`),
+in a POSIX shell. `bitc --version` prints the public language version, for example
+`bitc 0.2.0`. `bitc --version --verbose` also shows the source commit (or `dev`),
 target and native builder. The installer stamps build identity in `version.bit`;
 the language version is maintained separately in `release.bit`. A version number
 does not by itself mean a GitHub Release has been published.
@@ -48,7 +48,7 @@ bitc --version
 | `bitc update [name]` | refresh matching package versions |
 | `bitc remove name` | remove a direct package dependency |
 
-Use the source file immediately after run/build/asm. `-o` is only for build;
+Use the source file immediately after run/build/asm/inspect. `-o` is only for build;
 `--` is only for run. Unknown flags are errors. Target flags are `--os` and `--arch`.
 Package management and language upgrade are separate dispatch paths.
 
@@ -156,9 +156,11 @@ the first check may only become visible on the next invocation. Failures are qui
 and cached too. Development builds skip automatic checks. Use
 `BIT_NO_UPDATE_CHECK=1` to disable them; CI also disables them.
 
-On Windows, unpack the `windows-x86_64.zip` compiler and run
-`bitc.exe upgrade --force` to install it with the matching managed sources for
-`bitc plus`. This is a native upgrade, not the POSIX installer.
+On Windows, unpack `bitc-X.Y.Z-windows-x86_64.zip` from the chosen release. The
+unpacked compiler can build programs without a source snapshot.
+`bitc.exe upgrade --force` installs the **latest stable release** and its
+matching sources for `bitc plus`. This is not a way to pin an older release:
+keep its archive and set [`BIT_SOURCE` to the matching tree](plugins.md) if needed.
 
 
 ## Environment variables

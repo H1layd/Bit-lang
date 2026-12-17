@@ -4,20 +4,19 @@
 
 A living document: where the language is going and by which rules. Updated as work goes on.
 
-## Next four milestones
+## 0.2.0 and the next step
 
-1. **Prepare the first stable release.** Make `bitc upgrade` follow published
-   stable GitHub Releases instead of `main`. Remove only proven unused tracked
-   artifacts, pass native checks, and prepare matching binaries and sources.
-2. **JSON diagnostics.** Emit the file, line, column, error code, and message
-   in a machine-readable format. Keep the existing terminal output. This makes
-   diagnostics usable in CI and editors and lays groundwork for the deferred IDE.
-3. **Recursive records, then JSON.** Let a `Json` record contain `mas(Json)` and
-   `map(Json)`. This is the missing language support that has held up the `json` package.
-4. **Inspect inferred effects.** Start with `bitc inspect` and show inferred effects
-   as well as explicitly unknown calls. Defer `pure` and other restrictions until
-   hidden allocations and indirect calls have been audited. See the
-   [effect system proposal](effects-proposal.md).
+1. **Stable release path.** Installation and `bitc upgrade` use published stable
+   GitHub Releases instead of `main`. Verify the [release gates](release-readiness.md)
+   on one exact commit before publishing.
+2. **JSON diagnostics.** Implemented as `--diagnostics=json` with file, line,
+   column, error code and message. Normal terminal output remains the default.
+3. **Recursive records, then JSON.** Finite recursion through `mas`, `map` and
+   `mb` is implemented. A `Json` tree can now be represented; a separately
+   tested `json` package is still future work.
+4. **Inspect inferred effects.** Implemented as an explanatory `bitc inspect`
+   report, including unknown calls. `pure` and effect restrictions are not
+   implemented; see the [effect model](effects-proposal.md).
 
 ## Principles (above any feature)
 
