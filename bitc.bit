@@ -966,13 +966,17 @@ fn builtin_records() {
 }
 
 # Parse a concrete nested type without changing generic mas/map parameters.
-fn read_type() {
+fn read_type() { return read_type_inner(false); }
+
+# Only record fields can refer to a type that has not been declared yet.
+# Resolve those names after all record definitions and imports are available.
+fn read_type_inner(bool field) {
     num line = pl(0);
-    if not declared_type() { do(fail("expected a type", line)); }
+    if not declared_type() and not (field and pk(0) == "id") { do(fail("expected a type", line)); }
     string t = pv(0); do(take());
     if t == "mb" or t == "chan" or ((t == "mas" or t == "map") and at("(")) {
         do(expect("(", "{t} needs a payload type: {t}(num)"));
-        string inner = read_type();
+        string inner = read_type_inner(field);
         do(expect(")", ""));
         if inner == "all" or inner == "mas" or inner == "map" or inner == "lock" {
             do(fail("{t} needs a concrete value type", line));
@@ -1010,10 +1014,10 @@ fn record_def() {
     mas fields = (num);
     while pk(0) != "eof" and source_indent(pl(0)) > base {
         num line = pl(0);
-        if source_indent(line) != width or not declared_type() {
+        if source_indent(line) != width or (pk(0) != "id" and not declared_type()) {
             do(fail("a record field needs a type and the same indentation, for example num x;", line));
         }
-        string ty = read_type();
+        string ty = read_type_inner(true);
         if ty == "all" or ty == "mas" or ty == "map" { do(fail("a record field needs an explicit type", line)); }
         string field = pname("field name");
         if field == "ch" or field == "input" {
@@ -1032,6 +1036,44 @@ fn record_def() {
     }
     do(setl1(r, fields));
     do(RECORDS >> add(r));
+}
+
+# A required record field needs an existing value at construction. Only
+# follow those edges: a mas/map may be empty, and an mb may be none.
+# Keep the DFS stack on the heap even for very long chains of declarations.
+fn check_record_fields() {
+    map state = (num);
+    for root in RECORDS {
+        if state >> has(fs(root)) { next; }
+        mas active = (root,);
+        mas cursors = (0,);
+        do(state >> set(fs(root), 1));
+        while active >> sz > 0 {
+            num r = active >> last(-1);
+            num i = cursors >> last(0);
+            if i >= c1(r) {
+                do(state >> set(fs(r), 2));
+                do(active >> pop); do(cursors >> pop);
+                next;
+            }
+            do(mset(cursors, (cursors >> sz) - 1, i + 1));
+            num field = item(l1(r), i);
+            string ty = ft(field);
+            string name = ty >> split(":") >> last("");
+            if is_type(name) or enum_by_name(name) >= 0 { next; }
+            num child = record_by_name(name);
+            if child < 0 { do(fail("unknown record field type {shown(name)}", ln(field))); }
+            if ty != name { next; }
+            num status = state >> get(name, 0);
+            if status == 1 {
+                do(fail("recursive field {shown(fs(r))}.{fs(field)} requires {shown(name)} without a base case; use mas, map or mb to break the cycle", ln(field)));
+            }
+            if status == 0 {
+                do(state >> set(name, 1));
+                do(active >> add(child)); do(cursors >> add(0));
+            }
+        }
+    }
 }
 
 fn source_absolute(string path) {
@@ -12078,6 +12120,7 @@ host {
     do(P >> ch(add_source(PATH, src)));
     do(builtin_records());
     do(program(full, true));
+    do(check_record_fields());
     do(check_fns());
     string asm = assemble();
     if cmd == "asm" {

@@ -1,0 +1,9 @@
+# Two types with one required edge and one terminating map edge.
+record Entry:
+    Contents contents;
+record Contents:
+    map(Entry) children;
+fn empty() {
+    map children = (Entry);
+    return Entry(Contents(children));
+}

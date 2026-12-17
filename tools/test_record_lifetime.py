@@ -21,6 +21,7 @@ def main():
         common += ['--windows-host', args.windows_host]
     for fixture, roots in {
         'rt/record_string_lifetime.bit': [],
+        'rt/recursive_records.bit': [],
         'rt/record_thread_lifetime.bit': ['shared_record', 'vacant_record'],
         'rt/record_receiver_lifetime.bit': ['record_receiver', 'record_vacant'],
         'rt/record_modules_lifetime.bit': ['store__stored'],

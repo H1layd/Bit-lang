@@ -474,8 +474,34 @@ Channels cannot be printed; sorting an array of channels requires an explicit ke
 
 `record` declares a record. The constructor takes values in field order. `p >> x` reads a field,
 and `do(p >> x(7))` updates it. Assignment gives the same record another name, and `ch` rebinds
-the variable. Fields can use concrete types, earlier record types and collections with an
-element type such as `mas(string)` or `map(num)`.
+the variable. Fields use concrete types. A field may name the record itself or a record
+declared later. Each recursive path must pass through `mas`, `map` or `mb`: an empty
+collection or `none` gives the constructor a way to terminate. A required `Json child;`
+inside `Json` would have no such base case and is rejected.
+
+```bit
+record Json:
+    string text;
+    mas(Json) items;
+    map(Json) fields;
+
+fn node(string text) {
+    mas items = (Json);
+    map fields = (Json);
+    return Json(text, items, fields);
+}
+
+host {
+    Json root = node("root");
+    do(root >> items >> add(node("leaf")));
+    do(root >> fields >> set("key", root >> items >> first(root)));
+    print(root >> fields >> get("key") >> text);
+}
+```
+
+This prints `leaf`. The two entries share one child. This is a data model, not a JSON
+parser. As with other [shared values](memory.md), reference counting does not collect
+cycles: avoid linking a child back to an ancestor or break that link explicitly.
 
 A `map` has string keys and one value type. `set` adds or replaces an entry. `remove` ignores a
 missing key. `has` checks for a key and `sz` gives the key count. `get(key)` raises an error for

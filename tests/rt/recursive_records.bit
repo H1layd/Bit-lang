@@ -1,0 +1,92 @@
+use "recursive_model.bit" as model;
+
+record Json:
+    string text;
+    mas(Json) items;
+    map(Json) fields;
+
+record Link:
+    string label;
+    mb(Link) tail;
+
+record Parent:
+    mas(Child) children;
+record Child:
+    mb(Parent) parent;
+    string name;
+
+fn check(bool ok) {
+    if not ok { do(term >> fail("recursive record check failed")); }
+}
+
+fn leaf(string text) {
+    mas items = (Json);
+    map fields = (Json);
+    return Json(text, items, fields);
+}
+
+fn tree(num n) {
+    Json top = leaf("object");
+    Json array = leaf("array");
+    Json value = leaf("leaf-{n}");
+    do(array >> items >> add(value));
+    do(top >> fields >> set("values", array));
+    do(top >> fields >> set("same", value));
+    return top;
+}
+
+fn first(Json top) {
+    return top >> fields >> get("values") >> items >> get(0, top);
+}
+
+fn failed_fields() {
+    map fields = (Json);
+    do(fields >> set("held", leaf("never")));
+    do(term >> fail("failed field"));
+    return fields;
+}
+
+fn exercise(num n) {
+    Json top = tree(n);
+    Json alias = top;
+    Json saved = first(top);
+    do(saved >> text("edited-{n}"));
+    do(check((alias >> fields >> get("same") >> text) == "edited-{n}"));
+    # Retain shared descendants independently of both container entries.
+    do(alias >> fields >> get("values") >> items >> pop);
+    do(top >> fields >> remove("same"));
+    do(check((saved >> text) == "edited-{n}"));
+    Json temporary = first(tree(n));
+    do(check((temporary >> text) == "leaf-{n}"));
+    do(saved >> fields >> set("subtree", tree(n)));
+    do(check((first(saved >> fields >> get("subtree")) >> text) == "leaf-{n}"));
+    do(saved >> fields >> remove("subtree"));
+
+    Link link = Link("head", Link("tail-{n}", none));
+    Link tail = link >> tail >> get;
+    do(link >> tail(none));
+    do(check((tail >> label) == "tail-{n}" and not (tail >> tail >> has)));
+    mas children = (Child);
+    Parent parent = Parent(children);
+    do(children >> add(Child(none, "child-{n}")));
+    do(check((parent >> children >> first(Child(none, "")) >> name) == "child-{n}"));
+
+    model.Entry root = model.empty();
+    do(root >> contents >> children >> set("child", model.empty()));
+    model.Entry child = root >> contents >> children >> get("child");
+    do(root >> contents >> children >> remove("child"));
+    do(check((child >> contents >> children >> sz) == 0));
+
+    recover {
+        Json partial = Json("partial-{n}", (tree(n),), failed_fields());
+    } else { do(check((term >> error) == "failed field")); }
+    recover {
+        Json local = tree(n);
+        do(term >> fail("unwind"));
+    } else { do(check((term >> error) == "unwind")); }
+}
+
+host {
+    for n in 0:99 { do(exercise(n)); }
+    print(first(tree(42)) >> text);
+}

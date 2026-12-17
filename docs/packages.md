@@ -96,8 +96,8 @@ are still read as `value >> field`, not `value.field`.
 
 These are package versions, not the compiler's version number. Source implementations
 live in the separate [nibble repository](https://github.com/H1layd/nibble).
-The requested recursive JSON package is pending language support; this documentation
-does not claim that `bitc add json` is currently available.
+[Recursive records](language.md#records-maps-and-function-values) can now represent
+JSON arrays and objects. This does not install a parser or publish a `json` package.
 
 
 ## strx
