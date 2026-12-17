@@ -11676,6 +11676,43 @@ fn lang_plugins_carry(string tree) {
     return keep >> sz;
 }
 
+# Same build ID does not imply the running image was installed. An unpacked
+# release can repair a missing managed snapshot, but never replace a partial one.
+fn lang_release_snapshot(string home, string latest, mas manifest) {
+    string path = home + "/compiler-sources/" + latest;
+    dir folder = path;
+    if not (folder >> exists) {
+        file collision = path;
+        if collision >> exists { return 1; }
+        return 0;
+    }
+    num i = 8;
+    while i < manifest >> sz - 1 {
+        string name = (manifest >> get(i, "")) >> split(" ") >> get(2, "");
+        file expected = path + "/" + name;
+        dir unexpected = path + "/" + name;
+        if not (expected >> exists) or unexpected >> exists { return 1; }
+        do(i >> ch(i + 1));
+    }
+    return 2;
+}
+
+fn lang_release_is_installed(string home, string suffix, string tag, string latest) {
+    string destination = home + "/bin/bitc" + suffix;
+    file installed = destination;
+    if not (installed >> exists) { return false; }
+    string self = _bitc_cli_self() >> replace("\\", "/");
+    string dest = destination >> replace("\\", "/");
+    if _bitc_host_os() == "windows" {
+        do(self >> ch(self >> lower));
+        do(dest >> ch(dest >> lower));
+    }
+    if self == dest { return true; }
+    mas probe = (destination, "--version", "--verbose");
+    string output = run_native_tool(probe);
+    return term >> status == 0 and lang_release_reports(output, tag, latest);
+}
+
 fn lang_upgrade(mas args) {
     bool windows=_bitc_host_os()=="windows";
     string suffix=""; if windows { do(suffix >> ch(".exe")); }
@@ -11693,6 +11730,9 @@ fn lang_upgrade(mas args) {
         }
         do(k >> ch(k + 1));
     }
+    # Native seed/build probes are child processes. Do not let an older child
+    # launch an unrelated main-branch background check during this upgrade.
+    do(term >> env("BIT_NO_UPDATE_CHECK", "1"));
     string mine = ver.build();
     string src = term >> env("BIT_UPGRADE_SOURCE");
     string latest = "";
@@ -11712,23 +11752,47 @@ fn lang_upgrade(mas args) {
         } else { do(stop("cannot read the stable release: {term >> error}")); }
     }
     string tag = lang_short(latest);
-    if release_tag != "" { do(tag >> ch(release_tag)); }
+    string home = "";
+    bool managed_install = false;
+    bool older_release = false;
+    num snapshot_state = 0;
+    if release_tag != "" {
+        do(tag >> ch(release_tag));
+        string release_version = release_tag >> bytes >> text(1, release_tag >> sz);
+        string installed_version = rel.number();
+        do(older_release >> ch(nib_ver_ok(installed_version) and nib_ver_less(release_version, installed_version)));
+        do(home >> ch(nib_home()));
+        do(snapshot_state >> ch(lang_release_snapshot(home, latest, stable_manifest)));
+        if mine == latest and snapshot_state == 2 {
+            do(managed_install >> ch(lang_release_is_installed(home, suffix, release_tag, latest)));
+        }
+    }
     if check {
         print("this bitc: {mine}");
         if release_tag == "" { print("newest:    {latest}"); }
         else { print("stable:    {release_tag} ({latest})"); }
         if mine == latest {
-            print("up to date");
-        } else {
+            if release_tag == "" or managed_install { print("up to date"); }
+            else if snapshot_state == 1 { print("release is current, but the managed compiler sources are incomplete"); }
+            else { print("release is current, but not fully installed — run: bitc upgrade"); }
+        } else if release_tag == "" {
             print("a newer version exists — run: bitc upgrade");
+        } else if older_release {
+            print("the stable release is older than this bitc; use --force to install it");
+        } else {
+            print("a different stable release is available — run: bitc upgrade");
         }
         return;
     }
-    if mine == latest and not force {
+    if older_release and not force { do(stop("stable release {release_tag} is older than this bitc; use bitc upgrade --force to install it")); }
+    if release_tag != "" and snapshot_state == 1 {
+        do(stop("managed compiler sources at {home}/compiler-sources/{latest} are incomplete; not replacing them"));
+    }
+    if mine == latest and not force and (release_tag == "" or managed_install) {
         print("bitc {tag} is already the newest");
         return;
     }
-    string home = nib_home();
+    if home == "" { do(home >> ch(nib_home())); }
     string work = home + "/lang/build-" + lang_short(latest);
     string tree = work + "/tree";
     dir w = work;
