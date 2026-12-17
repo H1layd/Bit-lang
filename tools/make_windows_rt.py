@@ -451,7 +451,6 @@ _bit_recover_enter:                  # rdi = frame
     mov [rbx], r12
     mov rax, [rbx + 8]
     mov [r12 + 176], rax
-    mov qword ptr [rbx + 32], 0
     mov rax, r12
     lea rsp, [rbp - 16]
     pop r12
@@ -529,7 +528,7 @@ _bit_drop_owned:
     jnz _bit_mas_release
     jmp _bit_drop_str
 
-_bit_set_errcode:                    # rdi = код для этого потока
+_bit_set_errcode:                    # rdi = pending code for the next raise; word 7 is scratch
     push rbp
     mov rbp, rsp
     push rbx
@@ -537,7 +536,7 @@ _bit_set_errcode:                    # rdi = код для этого поток
     sub rsp, 32
     mov rbx, rdi
     call _bit_tstate
-    mov [rax + 32], rbx
+    mov [rax + 56], rbx
     lea rsp, [rbp - 8]
     pop rbx
     pop rbp
@@ -601,6 +600,9 @@ Lrt_die_common:                      # rdx = owned message allocation, or null
     jz 5f
     mov [rbx + 16], r12
     mov [rbx + 24], r13
+    mov rcx, [rbx + 56]
+    mov [rbx + 32], rcx
+    mov qword ptr [rbx + 56], 0
     mov rcx, [rax + 168]
     mov [rbx], rcx
     mov r13, rax

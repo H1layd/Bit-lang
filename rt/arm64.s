@@ -139,7 +139,6 @@ _bit_recover_enter:                 // x0 = frame allocated by the compiler
     str x19, [x20]
     ldr x1, [x20, #8]
     str x1, [x19, #176]
-    str xzr, [x20, #32]
     mov x0, x19
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
@@ -234,13 +233,13 @@ _bit_longjmp:                       // x0 = буфер, x1 = значение �
     mov x0, x1
     ret
 
-_bit_set_errcode:                   // x0 = код → запомнить для этого потока
+_bit_set_errcode:                   // x0 = pending code for the next raise; word 7 is scratch
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     stp x19, x20, [sp, #-16]!
     mov x19, x0
     bl _bit_tstate
-    str x19, [x0, #32]
+    str x19, [x0, #56]
     ldp x19, x20, [sp], #16
     ldp x29, x30, [sp], #16
     ret
@@ -551,6 +550,9 @@ Lrt_die_common:                     // x2 = owned message allocation, or null
     cbz x10, 5f
     str x20, [x19, #16]
     str x21, [x19, #24]
+    ldr x11, [x19, #56]
+    str x11, [x19, #32]
+    str xzr, [x19, #56]
     ldr x11, [x10, #168]
     str x11, [x19]
     mov x22, x10

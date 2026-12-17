@@ -1,3 +1,49 @@
+fn check_error_pair(num code, string message) {
+    if (term >> error_code) != code or (term >> error) != message {
+        do(term >> fail("expected {code}: {message}; got {term >> error_code}: {term >> error}"));
+    }
+}
+
+fn check_recover_pair(conn c) {
+    do(check_error_pair(0, ""));
+    recover { string unused = c >> recv(1, 20); }
+    else { do(check_error_pair(2, "recv timed out")); }
+    do(check_error_pair(2, "recv timed out"));
+
+    # Entering and leaving an unrelated successful block does not change the last error.
+    recover { do(check_error_pair(2, "recv timed out")); }
+    else { do(term >> fail("successful recover changed the last error")); }
+
+    thread worker {
+        do(check_error_pair(0, ""));
+        recover { do(term >> fail("worker")); }
+        else { do(check_error_pair(0, "worker")); }
+    }
+    do(worker >> wait);
+    do(check_error_pair(2, "recv timed out"));
+
+    recover {
+        recover {
+            bytes unused = c >> recv_bytes(1, 20);
+            do(unused >> free);
+        } else {
+            do(check_error_pair(2, "recv timed out"));
+            do(term >> fail("outer"));
+        }
+    } else { do(check_error_pair(0, "outer")); }
+    do(check_error_pair(0, "outer"));
+
+    recover {
+        recover { string unused = c >> recv(1, 20); }
+        else {
+            do(check_error_pair(2, "recv timed out"));
+            num unused_value = "bad" >> num;
+        }
+    } else { do(check_error_pair(0, "invalid num: expected a decimal integer in range")); }
+    do(check_error_pair(0, "invalid num: expected a decimal integer in range"));
+    print("error pair ok");
+}
+
 host {
     string endpoint = term >> args >> get(0, "");
     string mode = term >> args >> get(1, "");
@@ -16,6 +62,11 @@ host {
         return;
     }
     conn c = endpoint >> connect(1000);
+    if mode == "recover_pair" {
+        do(check_recover_pair(c));
+        do(c >> close);
+        return;
+    }
     if mode == "timeout" {
         recover {
             bytes unexpected = c >> recv_bytes(4, 50);
