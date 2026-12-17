@@ -10919,17 +10919,19 @@ fn nib_use_path(string pkg, num line) {
 # copies it into the compiler sources, rebuilds the compiler with it and replaces the
 # running compiler; the previous one is kept as bitc.old. The plugin code runs inside the compiler,
 # so its sha256 is shown and has to be confirmed.
-fn plug_source_tree() {
-    string s = term >> env("BIT_SOURCE");
-    if s != "" { return s; }
-    string home = nib_home();
-    string build = ver.build();
+fn plug_source_tree_for(string home, string build) {
     if nib_sha_ok(build) {
         string managed = home + "/compiler-sources/" + build;
         file snapshot = managed + "/bitc.bit";
         if snapshot >> exists { return managed; }
     }
     return home + "/src";
+}
+
+fn plug_source_tree() {
+    string s = term >> env("BIT_SOURCE");
+    if s != "" { return s; }
+    return plug_source_tree_for(nib_home(), ver.build());
 }
 
 fn plug_tree() {
@@ -11893,10 +11895,32 @@ fn lang_same_binary(string first,string second) {
     } else { do(left >> free); do(term >> fail(term >> error)); }
     return false;
 }
-# Plugins live in the source tree and an upgrade builds a fresh one, so the module plugins are
-# carried over. Patch plugins fit one compiler version only, they are left behind with a note.
-fn lang_plugins_carry(string tree) {
-    string old = plug_source_tree();
+# When starting upgrade from an unpacked release, the running build belongs to
+# the *new* image. Resolve the plugin sources from the installed image instead.
+fn lang_release_plugin_source(string home, string suffix) {
+    string explicit = term >> env("BIT_SOURCE");
+    if explicit != "" { return explicit; }
+    string destination = home + "/bin/bitc" + suffix;
+    file installed = destination;
+    if not (installed >> exists) { return ""; }
+    mas probe = (destination, "--version", "--verbose");
+    string output = run_native_tool(probe);
+    if term >> status != 0 { do(term >> fail("cannot identify the installed compiler's plugin sources: {destination}")); }
+    mas lines = split_lines(output);
+    string identity = lines >> get(1, "") >> trim;
+    if not starts(identity, "Build: ") {
+        do(term >> fail("cannot identify the installed compiler's plugin sources: {destination}"));
+    }
+    string build = identity >> bytes >> text(7, identity >> sz);
+    if build != "dev" and not nib_sha_ok(build) {
+        do(term >> fail("cannot identify the installed compiler's plugin sources: {destination}"));
+    }
+    return plug_source_tree_for(home, build);
+}
+
+# Patch plugins fit one compiler version only and are left behind with a note.
+fn lang_plugins_carry(string tree, string old) {
+    if old == "" { return 0; }
     file marker = old + "/bitc.bit";
     if not (marker >> exists) { return 0; }
     mas keep = (string);
@@ -12040,6 +12064,11 @@ fn lang_upgrade(mas args) {
         return;
     }
     if home == "" { do(home >> ch(nib_home())); }
+    string plugin_source = "";
+    recover {
+        if release_tag != "" { do(plugin_source >> ch(lang_release_plugin_source(home, suffix))); }
+        else { do(plugin_source >> ch(plug_source_tree())); }
+    } else { do(stop("{term >> error}; the installed compiler is untouched")); }
     string work = home + "/lang/build-" + lang_short(latest);
     string tree = work + "/tree";
     dir w = work;
@@ -12100,7 +12129,7 @@ fn lang_upgrade(mas args) {
     num carried=0;
     if plain >> exists {
         do(plain >> copy(work+"/plugins.stub"));
-        do(carried >> ch(lang_plugins_carry(tree)));
+        do(carried >> ch(lang_plugins_carry(tree, plugin_source)));
     }
     mas first_build=(seed,"build",tree+"/bitc.bit","-o",intermediate);
     string first_output=run_native_tool(first_build);

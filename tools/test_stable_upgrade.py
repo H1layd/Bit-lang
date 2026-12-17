@@ -226,20 +226,44 @@ def test(compiler):
         fail('release checksum mismatch', '--force')
         with release.image.open('r+b') as stream:
             stream.truncate(release.image.stat().st_size - len(b'changed binary bytes'))
-        execute([installed, 'upgrade'], env, cwd, contains=f'bitc is now {release.tag} ({release.commit})')
-        require(sha256(backup) == before, 'previous executable not kept byte-for-byte')
+        # Simulate the archived CLI path used for migrating from a compiler
+        # without release-aware upgrade. The old identity belongs to installed,
+        # not to the verified release image now driving the upgrade.
+        previous = Release(base / 'previous', 'v0.1.9', 'c' * 40, target)
+        previous.build_probe(compiler, env, base)
+        shutil.copy2(previous.image, installed)
+        previous_hash = sha256(installed)
+        previous_snapshot = home / 'compiler-sources' / previous.commit
+        (previous_snapshot / 'plugins').mkdir(parents=True)
+        (previous_snapshot / 'bitc.bit').write_bytes(original_source)
+        previous_plugin = previous_snapshot / 'plugins/bits.bit'
+        shutil.copyfile(ROOT / 'examples/plugins/bits.bit', previous_plugin)
+        listing = f'bits {sha256(previous_plugin)}\n'
+        (previous_snapshot / 'plugins/list').write_text(listing, encoding='utf-8')
+        result = execute([release.image, 'upgrade', '--force'], env, cwd, contains='kept 1 plugin')
+        require(f'bitc is now {release.tag} ({release.commit})' in result, result)
+        require(sha256(backup) == previous_hash, 'previous executable not kept byte-for-byte')
         execute([installed, '--version', '--verbose'], env, cwd, contains=f'Build: {release.commit}')
         for path in SOURCE_PATHS:
-            if path != 'version.bit':
+            if path not in ('version.bit', 'plugins.bit'):
                 require((snapshot / path).read_bytes() == (release.sources / path).read_bytes(), path)
         require(release.commit in (snapshot / 'version.bit').read_text(), 'snapshot commit not stamped')
+        require((snapshot / 'plugins/list').read_text() == listing, 'plugin list not carried')
+        require((snapshot / 'plugins/bits.bit').read_bytes() == previous_plugin.read_bytes(), 'plugin input changed')
+        require((previous_snapshot / 'plugins/list').read_text() == listing, 'old plugin list modified')
+        require(execute([installed, 'plus'], env, cwd).strip().startswith('bits '), 'plugin inventory missing bits')
+        program = base / 'plugin-smoke.bit'
+        program.write_text('host { print(popcount(15)); }\n', encoding='utf-8')
+        app = base / ('plugin-smoke' + suffix)
+        execute([installed, 'build', program, '-o', app], env, cwd)
+        require(execute([app], env, cwd).strip() == '4', 'carried plugin did not execute')
         same = sha256(installed)
         execute([installed, 'upgrade'], env, cwd, contains='already the newest')
-        require(sha256(installed) == same and sha256(backup) == before, 'no-op replaced an image')
+        require(sha256(installed) == same and sha256(backup) == previous_hash, 'no-op replaced an image')
         execute([installed, 'plus', 'ui'], env, cwd, contains='plugin ui', input_text='ui\n')
         execute([installed, 'plus'], env, cwd, contains='ui')
         execute([installed, '--version', '--verbose'], env, cwd, contains=f'Build: {release.commit}')
-        print('stable upgrade: real download layout, native self-build, exact snapshot, no-op and plus ui with empty PATH', flush=True)
+        print('stable upgrade: real download layout, native self-build, exact snapshot, archived upgrade carries bits, no-op and plus ui with empty PATH', flush=True)
 
         probe = Release(base / 'probes', 'v8.7.6', 'b' * 40, target)
         (probe.sources / 'release.bit').write_bytes(b'fn number() { return "8.7.6"; }\n')
