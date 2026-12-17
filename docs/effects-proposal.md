@@ -1,12 +1,39 @@
 # Effect system proposal
 
-Status: design proposal, not implemented. Existing programs do not accept `pure`,
-`effect(...)` or `bitc inspect` yet. The syntax below is illustrative and needs a
-separate language review.
+## Inspect a program
 
-The useful promise is a checked account of what code may do, including its
-runtime and dependencies. An omitted annotation should infer effects, not grant
-purity. Unknown behavior must remain visible.
+Run `bitc inspect app.bit` (optionally `--os OS --arch CPU`). The compiler
+resolves imports and type-checks and lowers functions in memory. It does not
+link, run the program, write build outputs, check for updates or fetch missing
+packages. Restore dependencies first if the cache is incomplete.
+
+For example, given `fn load() { file f = "data"; return f >> read; }` and
+`host { do(load()); }`, one explanation is
+`file: program -> host -> load -> file.read at line 1`. The file is not opened
+by the inspected program. Each category has one witness path, not a list of
+every operation. Helper locations can refer to the enclosing statement.
+
+- `program` combines global initialization and `host`. Function and
+  function/effect counts exclude this synthetic node but include unreachable
+  concrete functions and instantiated specializations. Uninstantiated bodies
+  are listed separately, not silently reported as effect-free.
+- The compiler propagates effects through resolved calls to a fixed point,
+  including cycles, methods, modules and thread bodies. `recover` masks
+  escaping `fail` from its protected block, not effects already performed
+  or failures in the handler. A child thread has its own recovery context.
+- Formatting, ownership bookkeeping, boxing and closure creation can allocate.
+  Creating a closure does not call it. Indirect calls include known targets
+  with matching signatures **and** retain `any`. The separate unknown-site
+  count covers lowered call sites, not every caller that inherits `any`.
+  Plugins, external programs, raw calls and helpers without summaries are
+  unknown. Loading code or changing memory can invalidate language assumptions.
+- This is an explanatory first pass, **not** a proof of purity, an audit of
+  native code or a sandbox. Alias handling is conservative, so even local
+  containers may show `state`. Runtime summaries still need auditing before
+  enforcing bounds. `none inferred` is not a checked annotation.
+
+Only the report is implemented. `pure` and `effect(...)` are proposals, not
+accepted syntax. Existing programs need no annotations.
 
 ## Proposed scope
 
@@ -41,7 +68,7 @@ parameter effects require escape/alias analysis; until available, classify such
 mutation conservatively. Effects are upper bounds, not statements that an action
 necessarily happens on every execution.
 
-## Soundness requirements
+## Requirements for future checked bounds
 
 - Give every builtin and runtime helper an audited effect summary. String
   formatting, array growth, reference counting, failure formatting and optional
@@ -63,17 +90,16 @@ necessarily happens on every execution.
 - Reachability pruning or proving an operation cannot fail can improve a bound,
   but missing analysis must make it more conservative, not less.
 
-This is a compiler guarantee for well-defined bit code and audited runtime
+Such a guarantee would cover only well-defined bit code and audited runtime
 operations. It is not an OS sandbox, permission dialog, malware classifier or
 proof about another process or dynamically replaced system library.
 
 ## Incremental delivery
 
-1. Inventory builtin effects and add transitive inference with conservative
-   callback handling. Tests cover every effect category and recursive call cycles.
-2. Add `bitc inspect app.bit` with per-function reasons and dependency paths.
-   Report unknown effects separately. Counts must distinguish function categories
-   from call sites and must say whether unreachable functions are included.
+1. Initial inventory and transitive inference: implemented. See
+   [inspection tests](../tools/test_inspect.py) for every category and cycles.
+2. Read-only report with explanation paths and unknown sites: implemented.
+   Audit hidden allocation and indirect calls before adding restrictions.
 3. Review annotation spelling, then add opt-in checked bounds. An annotation is a
    restriction, not an unchecked assertion by the author.
 4. Improve alias/escape precision and callback polymorphism after the basic

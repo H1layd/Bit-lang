@@ -1,0 +1,200 @@
+# Effect inventory for the compiler’s typed lowering pass. It runs only for
+# inspect, before linking. Record emitted operations, not words in source text.
+# Node zero models global initialization and dispatch to the host block.
+mas CATEGORIES = ("alloc", "file", "net", "proc", "mem", "state", "term",
+                  "env", "time", "random", "sync", "fail", "any");
+map HELPERS = (string);
+map PLUGINS = (string);
+mas NAMES = (string);
+mas LOCATIONS = (string);
+mas HEAD = (num);
+mas CALLER = (num);
+mas PREVIOUS = (num);
+mas CAUGHT = (bool);
+mas REASONS = (string);
+mas PENDING = (num);
+mas UNKNOWN = (string);
+mas VALUE_TYPES = (string);
+mas VALUE_TARGETS = (num);
+mas CALL_TYPES = (string);
+mas CALL_OWNERS = (num);
+mas CALL_HANDLED = (bool);
+
+fn put(mas values, num index, all value) {
+    if index >= 0 and index < values >> sz { do(values >> set(index, value)); }
+    else { do(term >> fail("bad effect graph index")); }
+}
+
+fn group(string names, string effects) {
+    for name in names >> split(" ") { do(HELPERS >> set("_bit_" + name, effects)); }
+}
+
+fn inventory() {
+    # Unknown helpers always fall through to any, never to an empty summary.
+    do(group("string_str bool_str str_eq str_contains str_index str_starts str_ends str_sz str_hex setjmp", ""));
+    do(group("print cli_tty cli_notice clear term_write eof", "term"));
+    do(group("term_key term_raw", "term state alloc"));
+    do(group("input_str input_bool input_num input_dec", "term state alloc fail"));
+    do(group("term_error term_stderr term_errcode status signalled", "state alloc"));
+    do(group("args env os_user cli_self", "env state alloc"));
+    do(group("env_set term_folder term_go os_host os_cpus", "env state alloc fail"));
+    do(group("os_now", "time state"));
+    do(group("os_clock", "time state alloc fail"));
+    do(group("wait", "time sync"));
+    do(group("random_seed", "random state"));
+    do(group("sys_random random_range", "random state alloc fail"));
+    do(group("die fail", "alloc fail"));
+    # Lazy per-thread state, unwind records, retained values and registries.
+    do(group("recover_enter recover_leave own_str own_mas drop_owned drop_str", "alloc"));
+    do(group("str_adopt str_retain str_release mas_retain mas_release mas_register", "alloc"));
+    do(group("mas_register_adopt_strings mas_register_backed_strings mas_register_ref_copy mas_register_string_copy", "alloc"));
+    do(group("alloc cat num_str dec_str bytes_str file_str dir_str to_str basename str_trim", "alloc"));
+    do(group("str_upper str_lower str_slice str_lines str_bytes str_split str_replace", "alloc"));
+    do(group("num_hex dec_fixed str_pad str_pad_left str_repeat str_code num_char str_num_checked str_dec_checked", "alloc fail"));
+    do(group("mas_new mas_set_strings mas_set_refs mas_str mas_text mas_slice mas_join mas_join_num mas_join_dec", "alloc"));
+    do(group("mas_add mas_add_str mas_add_ref mas_insert mas_insert_ref mas_insert_str mas_sort mas_sort_by", "alloc state fail"));
+    do(group("mas_pop mas_pop_ref mas_pop_str mas_remove mas_remove_str mas_remove_ref mas_set mas_set_str mas_set_ref", "alloc state fail"));
+    do(group("mas_sum map_keys map_values map_set map_remove", "alloc state fail"));
+    do(group("map_find", "state"));
+    do(group("sys_hex sys_b64 sys_unhex sys_unb64 sys_aes256_ctr", "alloc fail"));
+    do(group("chan_new chan_send chan_recv chan_close user_lock_new user_lock_enter user_lock_leave thread_start thread_wait", "sync alloc state fail"));
+    do(group("file_exists dir_exists", "file state alloc"));
+    do(group("file_read file_write file_append file_remove file_load file_load_at file_save file_save_at", "file state alloc fail"));
+    do(group("file_mtime file_line file_lines file_size file_slice fileinfo_from_paths", "file state alloc fail"));
+    do(group("dir_make dir_list dir_walk dir_remove dir_remove_all move copy permissions_get permissions_set read_only_get read_only_set mkdtemp", "file state alloc fail"));
+    do(group("sock_close sock_peer sock_recv sock_recv_timed sock_recv_bytes sock_send sock_send_bytes", "net state alloc fail"));
+    do(group("resolve tcp_accept tcp_connect tcp_connect_timed tcp_listen tcp_listen_at udp_connect fetch http_post ping", "net state alloc fail"));
+    do(group("download", "net file state alloc fail"));
+    do(group("self_pid exit", "proc"));
+    do(group("os_procs proc_find proc_name proc_alive proc_wait proc_kill proc_maps", "proc state alloc fail"));
+    do(group("proc_scan proc_read proc_read_num proc_write proc_write_num", "proc state mem alloc fail any"));
+    do(group("run run_live proc_start exec spawn_status compiler_run_direct compiler_capture_direct cli_background", "proc state alloc fail any"));
+    do(group("mas_argv", "alloc fail"));
+    do(group("mem_used mem_total mem_free", "mem state"));
+    do(group("bytes_new bytes_add bytes_free bytes_addr bytes_put bytes_num bytes_slice bytes_text sys_jit sys_seal", "mem state alloc fail"));
+    do(group("sys_jit_call sys_oscall", "mem state alloc fail any"));
+    do(HELPERS >> set("_chmod", "file state alloc fail"));
+    do(HELPERS >> set("chmod@PLT", "file state alloc fail"));
+}
+
+fn node(string name, string location) {
+    do(NAMES >> add(name));
+    do(LOCATIONS >> add(location));
+    do(HEAD >> add(-1));
+    for category in CATEGORIES { do(REASONS >> add("")); }
+}
+
+# Reverse edges: when a callee acquires an effect, visit its callers.
+fn edge(num owner, num target, bool handled) {
+    do(CALLER >> add(owner));
+    do(PREVIOUS >> add(HEAD >> get(target, -1)));
+    do(CAUGHT >> add(handled));
+    do(put(HEAD, target, (CALLER >> sz) - 1));
+}
+
+# The first witness for a (function, category) pair is sufficient. Queue a
+# pair once, even in a recursive component. Empty string means undiscovered.
+fn witness(num at, string why) {
+    if REASONS >> get(at, "") != "" { return; }
+    do(put(REASONS, at, why));
+    do(PENDING >> add(at));
+}
+
+fn event(num owner, bool handled, string effects, string why) {
+    if effects == "" { return; }
+    for category in effects >> split(" ") {
+        if handled and category == "fail" { next; }
+        if category == "any" { do(UNKNOWN >> add((NAMES >> get(owner, "?")) + " -> " + why)); }
+        num index = CATEGORIES >> find(category);
+        if index < 0 { do(term >> fail("unknown effect category " + category)); }
+        do(witness(owner * (CATEGORIES >> sz) + index, why));
+    }
+}
+
+fn plugin(string symbol, string name) {
+    do(PLUGINS >> set(symbol, name));
+}
+
+fn runtime(num owner, bool handled, string symbol, num line) {
+    string custom = PLUGINS >> get(symbol, "");
+    if custom != "" {
+        do(event(owner, handled, "any alloc fail", "compiler plugin {custom} at line {line}"));
+        return;
+    }
+    if symbol >> starts("_f_") { return; } # direct typed call edges are recorded separately
+    string effects = HELPERS >> get(symbol, "any alloc fail");
+    string why = symbol >> replace("_bit_", "") >> replace("_", ".");
+    do(event(owner, handled, effects, why + " at line {line}"));
+}
+
+# Capture creation is not a call. At an indirect call retain 'any' even if
+# one known target currently matches: the callback type gives no effects bound.
+fn reference(num target, string signature) {
+    if VALUE_TARGETS >> has(target) { return; }
+    do(VALUE_TYPES >> add(signature)); do(VALUE_TARGETS >> add(target));
+}
+
+fn indirect(num owner, bool handled, string signature, string name, num line) {
+    do(CALL_OWNERS >> add(owner)); do(CALL_HANDLED >> add(handled)); do(CALL_TYPES >> add(signature));
+    do(event(owner, handled, "any alloc fail", "indirect call {name} at line {line}"));
+}
+
+fn solve() {
+    for i in 0:(CALL_TYPES >> sz) - 1 {
+        for j in 0:(VALUE_TYPES >> sz) - 1 {
+            if CALL_TYPES >> get(i, "") == VALUE_TYPES >> get(j, "") {
+                do(edge(CALL_OWNERS >> get(i, 0), VALUE_TARGETS >> get(j, 0), CALL_HANDLED >> get(i, false)));
+            }
+        }
+    }
+    num width = CATEGORIES >> sz;
+    num cursor = 0;
+    while cursor < PENDING >> sz {
+        num slot = PENDING >> get(cursor, 0);
+        num target = slot / width;
+        num category = slot % width;
+        num current = HEAD >> get(target, -1);
+        while current >= 0 {
+            num owner = CALLER >> get(current, 0);
+            num at = owner * width + category;
+            bool blocked = CAUGHT >> get(current, false) and CATEGORIES >> get(category, "") == "fail";
+            if not blocked and REASONS >> get(at, "") == "" {
+                do(witness(at, (NAMES >> get(target, "?")) + " -> " + (REASONS >> get(slot, ""))));
+            }
+            do(current >> ch(PREVIOUS >> get(current, -1)));
+        }
+        do(cursor >> ch(cursor + 1));
+    }
+}
+
+fn report(mas skipped) {
+    do(solve());
+    print("Inferred effects (conservative, not proof of purity or a sandbox)");
+    print("Includes unreachable concrete functions and instantiated specializations; program = globals + host.");
+    print("Indirect calls include matching known targets and remain unknown. Native, raw and external code is not audited.");
+    num width = CATEGORIES >> sz;
+    num pairs = 0;
+    for id in 0:(NAMES >> sz) - 1 {
+        string name = NAMES >> get(id, "?");
+        mas found = (string);
+        mas details = (string);
+        for k in 0:width - 1 {
+            string reason = REASONS >> get(id * width + k, "");
+            if reason != "" {
+                string category = CATEGORIES >> get(k, "");
+                do(found >> add(category));
+                do(details >> add("  {category}: {name} -> {reason}"));
+                if id != 0 { do(pairs >> ch(pairs + 1)); }
+            }
+        }
+        string summary = found >> join(", ");
+        if summary == "" { do(summary >> ch("none inferred")); }
+        string location = LOCATIONS >> get(id, "");
+        print("{name} [{location}]: {summary}");
+        for detail in details { print(detail); }
+    }
+    for name in skipped { print("Not instantiated: {name} (unknown; body not analyzed)"); }
+    print("Functions: {(NAMES >> sz) - 1}; function/effect pairs: {pairs}; not instantiated: {skipped >> sz}");
+    print("Unknown call sites: {UNKNOWN >> sz}");
+    for why in UNKNOWN { print("  ? {why}"); }
+}

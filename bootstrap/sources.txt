@@ -9,6 +9,7 @@ backend/arm64_encode.bit
 backend/assemble.bit
 backend/elf.bit
 backend/float_bits.bit
+backend/inspect.bit
 backend/macho.bit
 backend/macos_asm.bit
 backend/pe.bit

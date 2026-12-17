@@ -13,6 +13,7 @@ use "backend/elf.bit" as ownelf;
 use "backend/pe.bit" as ownpe;
 use "backend/macho.bit" as ownmach;
 use "backend/sha256.bit" as sha;
+use "backend/inspect.bit" as effects;
 use "plugins.bit" as plug;
 use "version.bit" as ver;
 use "release.bit" as rel;
@@ -24,6 +25,8 @@ bool IS_ARM = true;
 bool IS_LINUX = false;
 bool IS_WINDOWS = false;
 bool OPTIMIZE = false;
+bool INSPECT = false;
+num EFFECT_LINE = 0;
 bool SIGNALS_USED = false;
 bool BUILD_DLL = false;
 bool DLL_STRING_PARAMETER = false;
@@ -3081,6 +3084,7 @@ fn op_ldmem(string reg, string l) {
 }
 
 fn op_call(string f) {
+    if INSPECT and not DRY { do(effects.runtime(CUR + 1, RECDEP > 0, f, EFFECT_LINE)); }
     if IS_ARM {
         do(em("bl {f}"));
     } else {
@@ -3168,6 +3172,7 @@ fn op_inc(string r) {
 
 fn load_var(string reg, num v) {
     if VGLOB >> get(v, 0) == 1 {
+        if INSPECT and not DRY { do(effects.event(CUR + 1, false, "state", "global read " + shown(VN >> get(v, "")))); }
         string l = VLAB >> get(v, "");
         if IS_ARM {
             do(em("adrp x9, {l}@PAGE"));
@@ -3182,6 +3187,7 @@ fn load_var(string reg, num v) {
 
 fn store_var(string reg, num v) {
     if VGLOB >> get(v, 0) == 1 {
+        if INSPECT and not DRY { do(effects.event(CUR + 1, false, "state", "global write " + shown(VN >> get(v, "")))); }
         string l = VLAB >> get(v, "");
         if IS_ARM {
             do(em("adrp x9, {l}@PAGE"));
@@ -3203,6 +3209,7 @@ fn store_var(string reg, num v) {
 
 fn die_stub(string msg, num line) {
     num local_line = source_line(line);
+    if INSPECT and not DRY { do(effects.event(CUR + 1, RECDEP > 0, "alloc fail", "checked operation at line {local_line}")); }
     string l = newlab("err");
     string m = strlab(msg);
     do(STUBS >> add(l + ":"));
@@ -3617,7 +3624,10 @@ fn block(num start, num cnt, bool newscope) {
         if ended {
             do(fail("this code never runs — it comes after return", ln(s)));
         }
+        num outer = EFFECT_LINE;
+        if INSPECT and not DRY { do(EFFECT_LINE >> ch(source_line(ln(s)))); }
         do(ended >> ch(stmt(s, start + k, cnt - k)));
+        if INSPECT and not DRY { do(EFFECT_LINE >> ch(outer)); }
     }
     if not ended {
         do(drop_locals(keep));
@@ -4321,6 +4331,8 @@ fn s_spawn(num s) {
     num f = fa(s);
     num inst = instance(f, "");
     string lbl = ILAB >> get(inst, "");
+    # A worker thread does not inherit the launching thread's recover handler.
+    if INSPECT and not DRY { do(effects.edge(CUR + 1, inst + 1, false)); }
     if IS_ARM {
         do(em("adrp x0, {lbl}@PAGE"));
         do(em("add x0, x0, {lbl}@PAGEOFF"));
@@ -5293,6 +5305,7 @@ fn fn_value_ref(num f, num line) {
     }
     string label = ILAB >> get(inst, "");
     string fty = fn_value_type(key, result);
+    if INSPECT and not DRY { do(effects.reference(inst + 1, fty)); }
     if caps >> sz == 0 {
         if not (FNV_LABELS >> has(label)) { do(FNV_LABELS >> add(label)); }
         do(op_addr(acc(), "Lfnv_{label}"));
@@ -5345,6 +5358,11 @@ fn e_var(num n) {
         do(v >> ch(lookup(name, line)));
     }
     bool glob = VGLOB >> get(v, 0) == 1;
+    if INSPECT and not DRY {
+        string ty = vty(v);
+        if ty == "bytes" { do(effects.event(CUR + 1, false, "mem state", "byte buffer " + name)); }
+        else if is_mas(ty) or is_map(ty) { do(effects.event(CUR + 1, false, "state", "possibly shared container " + name)); }
+    }
     if not glob and sget(ST, v, 0) == 0 {
         do(fail("variable {name} is empty — store a value in it first: do({name} >> ch(...));", line));
     }
@@ -6137,6 +6155,7 @@ fn record_new(num r, num n) {
 }
 
 fn record_pipe(num r, num ov, num e, bool writing) {
+    if INSPECT and not DRY { do(effects.event(CUR + 1, false, "state", "possibly shared record field " + fs(e))); }
     string field = fs(e);
     for i in 0:c1(r) - 1 {
         num f = item(l1(r), i);
@@ -6268,6 +6287,7 @@ fn push_extra_args(num extra) {
 }
 
 fn fn_value_call(num n, string ty) {
+    if INSPECT and not DRY { do(effects.indirect(CUR + 1, RECDEP > 0, ty, shown(fs(n)), source_line(ln(n)))); }
     num sig = ty >> bytes >> text(3, 1000) >> num;
     mas args = split(FN_VALUE_ARGS >> get(sig, ""), 44);
     num count = args >> sz;
@@ -6496,7 +6516,9 @@ fn e_call(num n) {
     }
     if f < 0 and binding < 0 and plug.names() >> has(name) {
         if not (PLUGIN_USED >> has(name)) { do(PLUGIN_USED >> add(name)); }
-        do(rt_call("_bit_" + plug.label(name), false, n, plug.signature(name), false, ""));
+        string symbol = "_bit_" + plug.label(name);
+        if INSPECT and not DRY { do(effects.plugin(symbol, name)); }
+        do(rt_call(symbol, false, n, plug.signature(name), false, ""));
         do(res(plug.result(name)));
         return;
     }
@@ -6612,6 +6634,7 @@ fn call_user(num f, string name, num line, num n, num shift) {
         do(fail("cannot tell what {name} returns — the functions call each other in a circle", line));
     }
     do(push_extra_args(extra));
+    if INSPECT and not DRY { do(effects.edge(CUR + 1, inst + 1, RECDEP > 0)); }
     do(op_call(ILAB >> get(inst, "")));
     do(drop_extra_args(extra));
     do(drop_call_strings(strings));
@@ -8120,6 +8143,7 @@ fn bytes_literal(num n, num line) {
 }
 
 fn bytes_number(num e, bool writing) {
+    if INSPECT and not DRY { do(effects.event(CUR + 1, false, "mem state", "byte buffer access")); }
     num line = ln(e);
     num format_index = 1;
     if writing {
@@ -9030,6 +9054,7 @@ fn e_pipe(num n, bool in_do) {
                 do(fail("{mn} is written without parentheses", line));
             }
         } else if f == "join" {
+            if INSPECT and not DRY { do(effects.event(CUR + 1, false, "alloc", "path concatenation")); }
             if c1(n) != 1 {
                 do(fail("{mn}(\"name\") takes one name", line));
             }
@@ -9284,6 +9309,7 @@ fn get_or(string ot, num m, num line, bool temporary_array) {
 }
 
 fn set_item(string ot, num ov, num known, num m, num line) {
+    if INSPECT and not DRY { do(effects.event(CUR + 1, false, "state", "possibly shared element assignment")); }
     if ot == "mas:?" {
         do(fail("the array has no elements yet — set has nothing to change", line));
     }
@@ -9443,6 +9469,7 @@ fn gen(num id, bool dry) {
     do(fresh_gen());
     do(DRY >> ch(dry));
     do(CUR >> ch(id));
+    if INSPECT and not DRY { do(EFFECT_LINE >> ch(source_line(ln(f)))); }
     mas ats = split(IARGS >> get(id, ""), 44);
     num argregs = 6;
     if IS_ARM {
@@ -9468,6 +9495,7 @@ fn gen(num id, bool dry) {
     string captures = ICAP_NAMES >> get(id, "");
     num envslot = -1;
     if captures != "" {
+        if INSPECT and not DRY { do(effects.event(CUR + 1, false, "state", "captured environment " + captures)); }
         do(envslot >> ch(slot()));
         if IS_ARM {
             do(op_st("x15", envslot));
@@ -9536,6 +9564,14 @@ fn instance_with_captures(num f, string key, string capture_names, string captur
     num id = IKEY >> sz;
     do(IKEY >> add(k));
     do(IFN >> add(f));
+    if INSPECT {
+        string info = SOURCE_NAMES >> get(source_index(ln(f)), PATH) + ":{source_line(ln(f))}";
+        string readable = shown(fs(f));
+        if readable == "main" { do(readable >> ch("host")); }
+        if key != "" { do(readable >> ch(readable + "(" + key + ")")); }
+        if capture_types != "" { do(info >> ch(info + ", captures " + capture_types)); }
+        do(effects.node(readable, info));
+    }
     do(ILAB >> add("_f_{mangle(fs(f))}_{id}"));
     do(IRET >> add(""));
     do(ICODE >> add(""));
@@ -9653,6 +9689,7 @@ fn init_globals() {
     do(DRY >> ch(false));
     do(CUR >> ch(-1));
     for d in GLOBS {
+        if INSPECT { do(EFFECT_LINE >> ch(source_line(ln(d)))); }
         for j in 0:c1(d) - 1 {
             num it = item(l1(d), j);
             string name = fs(it);
@@ -9781,6 +9818,10 @@ fn assemble() {
     do(WINDOW_USED >> ch(false));
     do(SYSTEM_PRIMITIVES_USED >> ch(false));
     do(SIGNALS_USED >> ch(false));
+    if INSPECT {
+        do(effects.inventory());
+        do(effects.node("program", PATH));
+    }
     do(init_globals());
     num mf = fn_by_name("main"), mi = -1;
     if not BUILD_DLL { do(mi >> ch(instance(mf, ""))); }
@@ -9804,6 +9845,15 @@ fn assemble() {
         }
     }
     do(run_queue());
+    if INSPECT {
+        do(effects.edge(0, mi + 1, false));
+        mas skipped = (string);
+        for f in FNS {
+            if not (IFN >> has(f)) { do(skipped >> add(shown(fs(f)))); }
+        }
+        do(effects.report(skipped));
+        return "";
+    }
     mas out = (string);
     string ml = ILAB >> get(mi, "");
     if BUILD_DLL {
@@ -10445,6 +10495,7 @@ fn nib_install(mas lk, bool show) {
     string where = nib_cache(lk);
     file done = where + "/.ok";
     if nib_cache_ready(lk) { return where; }
+    if INSPECT { do(stop("inspect is read-only: package {name} is not cached; restore dependencies first")); }
     dir d = where;
     recover {
         if d >> exists {
@@ -11170,6 +11221,7 @@ fn usage() {
     print("  bitc run   file.bit [flags] [-- arguments]   build and run");
     print("  bitc build file.bit [-o name] [flags]       build a program");
     print("  bitc asm   file.bit [flags]                show the machine instructions");
+    print("  bitc inspect file.bit [--os OS] [--arch CPU]  explain inferred effects without running");
     print("");
     print("  bitc add name [version]   add a nibble package (bit.deps, bit.lock)");
     print("  bitc remove name          remove a package");
@@ -12255,7 +12307,8 @@ host {
     if (cmd=="--version" or cmd=="version") and args >> get(1,"")!="--verbose" {
         do(legacy_version >> ch(lang_legacy_version_probe()));
     }
-    if not legacy_version and cmd != "upgrade" and not DIAG_JSON { do(lang_update_notice()); }
+    do(INSPECT >> ch(cmd == "inspect"));
+    if not legacy_version and cmd != "upgrade" and not DIAG_JSON and not INSPECT { do(lang_update_notice()); }
     if cmd == "--version" or cmd == "version" {
         print("bitc {rel.number()}");
         if legacy_version { do(_bitc_cli_notice("Build: {ver.build()}\n")); }
@@ -12278,7 +12331,7 @@ host {
         do(plug_cli(args));
         return;
     }
-    if args >> sz < 2 or not (cmd == "run" or cmd == "build" or cmd == "asm") {
+    if args >> sz < 2 or not (cmd == "run" or cmd == "build" or cmd == "asm" or INSPECT) {
         do(usage());
     }
     do(PATH >> ch(args >> get(1, "")));
@@ -12399,6 +12452,7 @@ host {
     do(check_record_fields());
     do(check_fns());
     string asm = assemble();
+    if INSPECT { return; }
     if DIAG_JSON { do(DIAG_PHASE >> ch("E_BUILD")); }
     if cmd == "asm" {
         print(asm);
