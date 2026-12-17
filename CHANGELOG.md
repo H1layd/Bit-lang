@@ -2,7 +2,20 @@
 
 [Русский](CHANGELOG.ru.md)
 
-## Unreleased — system primitives
+## 0.2.0 — in development
+
+- Prepare native release builds for macOS (ARM64 and x86-64), x86-64 Linux, and
+  x86-64 Windows. Build identity remains a separate full source commit SHA.
+- Move installation and `bitc upgrade` to published stable GitHub Releases. An
+  absent or invalid release does not install from `main`. The release manifest
+  ties the binaries and compiler sources for `bitc plus` to one tagged commit.
+- Preserve the native self-build check, backup, rollback and module-plugin
+  carryover. Existing explicit offline mirrors are still supported.
+- Fix whole-number and decimal input boundaries and compiler path narrowing;
+  correct nested calls and closures, file and string cleanup, and package
+  resolution and update diagnostics. Keep the existing language syntax.
+
+## After 0.1.9 — system primitives and compiler plugins
 
 - `bitc upgrade` keeps your plugins: function plugins are carried into the new build and the compiler is installed with them. If it does not build with them it is installed without plugins and says so; plugins that replace compiler functions are left behind with a note. The upgrade test covers both cases.
 

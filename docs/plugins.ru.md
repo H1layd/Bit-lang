@@ -71,7 +71,7 @@ bitc plus ui
 
 ```
 # patches: usage
-# compiler: 0.1.9
+# compiler: 0.2.0
 
 fn usage() {
     print("привет");
