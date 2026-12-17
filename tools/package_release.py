@@ -23,11 +23,14 @@ TARGETS = (
     ("windows", "x86_64"),
 )
 SOURCE_LIST = "bootstrap/sources.txt"
-REQUIRED_SOURCES = {"bitc.bit", "version.bit", "release.bit", "plugins.bit"}
+REQUIRED_SOURCES = {"bitc.bit", "version.bit", "release.bit", "plugins.bit", "official/ui.bit"}
 SOURCE_ARCHIVE = "bit-sources.tar.gz"
 RELEASE_MANIFEST = "bit-release-v1.txt"
-STABLE_VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-SOURCE_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.bit")
+VERSION_PART = r"(?:0|[1-9][0-9]{0,8})"
+STABLE_VERSION = r"\.".join([VERSION_PART] * 3)
+SOURCE_PATH = re.compile(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*\.bit")
+WINDOWS_DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])")
+PAYLOAD_LIMIT = 16 * 1024 * 1024
 
 
 def git(root, *args):
@@ -71,15 +74,21 @@ def source_inputs(tree):
     if not rows or rows[0] != "bit-sources-v1":
         raise ValueError(f"{SOURCE_LIST} must start with bit-sources-v1")
     sources = {}
+    total = 0
     for raw in rows[1:]:
         path = raw.strip()
         if not path or path.startswith("#"):
             continue
-        if not SOURCE_PATH.fullmatch(path) or {".", ".."} & set(path.split("/")):
+        if (len(path) > 160 or not SOURCE_PATH.fullmatch(path) or
+                any(WINDOWS_DEVICE.fullmatch(part) for part in path[:-4].split("/"))):
             raise ValueError(f"invalid compiler source path: {path!r}")
         if path in sources or len(sources) >= 256:
             raise ValueError(f"duplicate or excessive compiler source entry: {path!r}")
-        sources[path] = tree.read(path)
+        data = tree.read(path)
+        total += len(data)
+        if not data or total > PAYLOAD_LIMIT:
+            raise ValueError(f"empty or excessive compiler source entry: {path!r}")
+        sources[path] = data
     if not REQUIRED_SOURCES.issubset(sources):
         missing = sorted(REQUIRED_SOURCES - sources.keys())
         raise ValueError(f"{SOURCE_LIST} is missing: {', '.join(missing)}")
@@ -178,6 +187,8 @@ def build_package(root, compiler, output, requested_tag=None):
                 env=env,
                 check=True,
             )
+            if not 0 < binary.stat().st_size <= PAYLOAD_LIMIT:
+                raise ValueError(f"invalid release compiler size for {osname}-{arch}")
             data = binary.read_bytes()
             target = f"{osname}-{arch}"
             raw_name = f"bitc-{target}" + (".exe" if windows else "")
@@ -186,11 +197,15 @@ def build_package(root, compiler, output, requested_tag=None):
             raw.chmod(0o755)
             platform_hashes[target] = record(raw_name, data)
             name = f"bitc-{version}-{target}" + (".zip" if windows else ".tar.gz")
+            plus_help = (
+                "To install matching compiler sources for bitc plus, run bitc.exe upgrade --force.\n"
+                if windows else
+                "For matching compiler sources for bitc plus, use the stable install.sh.\n"
+            )
             readme = (
                 f"Bit {version}\nSource: {commit}\nTarget: {osname}/{arch}\n"
                 "System libraries remain required. See https://github.com/H1layd/Bit-lang\n"
-                "For a compiler with the matching sources required by bitc plus, use the "
-                "stable installer rather than unpacking this binary-only archive.\n"
+                f"{plus_help}"
             ).encode("ascii")
             files = {
                 binary.name: (data, 0o755),

@@ -118,7 +118,7 @@ def check_source_validation():
                 return ("bit-sources-v1\n" + "\n".join(self.rows) + "\n").encode("ascii")
             return path.encode("ascii")
 
-    valid = ["bitc.bit", "version.bit", "release.bit", "plugins.bit", "backend/file.bit"]
+    valid = ["bitc.bit", "version.bit", "release.bit", "plugins.bit", "official/ui.bit", "backend/file.bit"]
     _, good = source_inputs(SourceFixture(valid))
     require(list(good) == valid, "manifest order changed")
     for rows in (
@@ -127,6 +127,10 @@ def check_source_validation():
         valid + ["backend/../outside.bit"],
         valid + ["/outside.bit"],
         valid + ["backend//alias.bit"],
+        valid + ["backend/UPPER.bit"],
+        valid + ["backend/nul.bit"],
+        valid + ["com1/alias.bit"],
+        valid + ["backend/trailing.dot.bit"],
         valid + ["backend\\alias.bit"],
         valid + ["backend/ambiguous name.bit"],
         valid + ["backend/file.bit"],
