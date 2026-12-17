@@ -128,6 +128,11 @@ def stable_manifest(tag, commit, archive_hash, platform_hashes, sources):
     return ("\n".join(rows) + "\n").encode("ascii")
 
 
+def require_empty_output(output):
+    if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
+        raise ValueError(f"release output must be a new or empty directory: {output}")
+
+
 def build_package(root, compiler, output, requested_tag=None):
     subprocess.run(
         ["git", "diff", "--exit-code", "HEAD", "--"],
@@ -146,6 +151,7 @@ def build_package(root, compiler, output, requested_tag=None):
     source_list, sources = source_inputs(tracked)
     license_text = tracked.read("LICENSE")
     installer = tracked.read("install.sh")
+    require_empty_output(output)
     output = output.resolve()
     compiler = compiler.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -237,13 +243,12 @@ def build_package(root, compiler, output, requested_tag=None):
                 {"version": version, "source_commit": commit, "artifacts": records}, indent=2
             ) + "\n").encode("ascii")
         )
-        # Publish only generated names and move the machine manifest last. The
-        # whole candidate is built before touching any existing output directory.
-        output.mkdir(parents=True, exist_ok=True)
-        for file in sorted(assets.iterdir()):
-            if file.name != RELEASE_MANIFEST:
-                file.replace(output / file.name)
-        (assets / RELEASE_MANIFEST).replace(output / RELEASE_MANIFEST)
+        # Check again in case another build reached this directory first. Never
+        # publish a directory that mixes assets from two commit or version IDs.
+        require_empty_output(output)
+        if output.exists():
+            output.rmdir()
+        assets.rename(output)
 
 
 def main():

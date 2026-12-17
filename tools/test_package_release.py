@@ -10,7 +10,7 @@ from pathlib import Path
 
 from package_release import (
     RELEASE_MANIFEST, ROOT, SOURCE_ARCHIVE, SOURCE_LIST, TARGETS,
-    TrackedTree, git, release_version, sha256, source_inputs, write_tar_gz, write_zip,
+    TrackedTree, git, release_version, require_empty_output, sha256, source_inputs, write_tar_gz, write_zip,
 )
 
 
@@ -92,6 +92,9 @@ def check_package(directory):
         require(path.stat().st_size == record["bytes"], f"wrong asset length: {name}")
         require(digest(path) == record["sha256"], f"wrong asset digest: {name}")
         checksums.append(f'{record["sha256"]}  {name}\n')
+    require({p.name for p in directory.iterdir()} ==
+            {r['file'] for r in records} | {'SHA256SUMS', 'manifest.json'},
+            "extra or missing files in release output")
     require(RELEASE_MANIFEST in {r["file"] for r in records}, "release manifest not in checksums")
     require((directory / "SHA256SUMS").read_text(encoding="ascii") == "".join(checksums), "SHA256SUMS")
     return commit, version, sources
@@ -163,12 +166,29 @@ def check_source_validation():
             raise AssertionError(f"accepted untracked or non-file source: {path}")
 
 
+def check_fresh_output():
+    with tempfile.TemporaryDirectory() as temp:
+        output = Path(temp, "release")
+        require_empty_output(output)
+        output.mkdir()
+        require_empty_output(output)
+        old = output / "bitc-0.1.9-linux-x86_64.tar.gz"
+        old.write_bytes(b"old release")
+        try:
+            require_empty_output(output)
+        except ValueError:
+            require(old.read_bytes() == b"old release", "previous output was modified")
+        else:
+            raise AssertionError("accepted a stale release directory")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--packages", type=Path, help="directory produced by package_release.py")
     parser.add_argument("--compare", type=Path, help="second independently built package directory")
     args = parser.parse_args()
     check_source_validation()
+    check_fresh_output()
     check_reproducibility_primitives()
     if args.packages:
         commit, version, sources = check_package(args.packages)
