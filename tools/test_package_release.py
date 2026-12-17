@@ -82,7 +82,8 @@ def check_package(directory):
     machine = json.loads((directory / "manifest.json").read_text(encoding="ascii"))
     require(machine["version"] == version and machine["source_commit"] == commit, "JSON identity")
     records = machine["artifacts"]
-    require(len(records) == 10, "expected 4 archive + 4 raw + source archive + release manifest")
+    require(len(records) == 11, "expected 4 archive + 4 raw + source archive + installer + manifest")
+    require((directory / "install.sh").read_bytes() == tree.read("install.sh"), "installer not pinned")
     checksums = []
     for record in records:
         name = record["file"]

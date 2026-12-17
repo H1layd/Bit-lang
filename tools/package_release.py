@@ -136,6 +136,7 @@ def build_package(root, compiler, output, requested_tag=None):
         raise ValueError(f"release tag must match release.bit: expected {tag}")
     source_list, sources = source_inputs(tracked)
     license_text = tracked.read("LICENSE")
+    installer = tracked.read("install.sh")
     output = output.resolve()
     compiler = compiler.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -206,6 +207,9 @@ def build_package(root, compiler, output, requested_tag=None):
         raw_sources.update({path: (data, 0o644) for path, data in sources.items()})
         write_tar_gz(assets / SOURCE_ARCHIVE, raw_sources)
         archive_hash = record(SOURCE_ARCHIVE)
+        (assets / "install.sh").write_bytes(installer)
+        (assets / "install.sh").chmod(0o755)
+        record("install.sh", installer)
         (assets / RELEASE_MANIFEST).write_bytes(
             stable_manifest(tag, commit, archive_hash, platform_hashes, sources)
         )
