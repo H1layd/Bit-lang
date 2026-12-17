@@ -129,6 +129,10 @@ the first check may only become visible on the next invocation. Failures are qui
 and cached too. Development builds skip automatic checks. Use
 `BIT_NO_UPDATE_CHECK=1` to disable them; CI also disables them.
 
+On Windows, unpack the `windows-x86_64.zip` compiler and run
+`bitc.exe upgrade --force` to install it with the matching managed sources for
+`bitc plus`. This is a native upgrade, not the POSIX installer.
+
 
 ## Environment variables
 

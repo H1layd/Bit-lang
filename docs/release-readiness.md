@@ -54,6 +54,15 @@ macOS and Windows were rerun, while a fresh Arch run is still pending.
 
 ## Publication
 
+To prepare an unpublished compiler release from an exact, clean, checked-out
+commit, run `python3 tools/package_release.py --tag vX.Y.Z --output build/release`.
+The tag must match `release.bit`. Then run
+`python3 tools/test_package_release.py --packages build/release`. The destination
+must be new or empty: previous release assets are never deleted or mixed in.
+Once the native gates pass, publish the artifacts and `bit-release-v1.txt`
+together under the matching stable GitHub tag. The packager itself creates
+no Git tag and publishes nothing. `SHA256SUMS` is not a developer signature.
+
 Do not infer package publication from local commits. Each index SHA must refer to
 a reachable commit containing that package, and the index must be published last.
 History translation changes SHAs; repair package indices and retain a backup and

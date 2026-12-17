@@ -121,6 +121,10 @@ curl -fsSL https://github.com/H1layd/Bit-lang/releases/latest/download/install.s
 в один `BIT_HOME`. Для разработки используй локальную копию и `bootstrap.sh`
 или `bootstrap.ps1`; стабильный канал не переходит на `main` автоматически.
 
+На Windows распакуй компилятор из `windows-x86_64.zip` и выполни
+`bitc.exe upgrade --force`, чтобы установить его вместе с исходниками для
+`bitc plus`. Это нативное обновление, не запуск POSIX-установщика.
+
 
 ## Переменные окружения
 
