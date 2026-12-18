@@ -63,8 +63,8 @@ fn inventory() {
     do(group("file_mtime file_line file_lines file_size file_slice fileinfo_from_paths", "file state alloc fail"));
     do(group("dir_make dir_list dir_walk dir_remove dir_remove_all move copy permissions_get permissions_set read_only_get read_only_set mkdtemp", "file state alloc fail"));
     do(group("sock_close sock_peer sock_recv sock_recv_timed sock_recv_bytes sock_send sock_send_bytes", "net state alloc fail"));
-    do(group("resolve tcp_accept tcp_connect tcp_connect_timed tcp_listen tcp_listen_at udp_connect fetch http_post ping", "net state alloc fail"));
-    do(group("download", "net file state alloc fail"));
+    do(group("resolve tcp_accept tcp_connect tcp_connect_timed tcp_listen tcp_listen_at udp_connect fetch fetch_bounded http_post ping", "net state alloc fail"));
+    do(group("download download_bounded", "net file state alloc fail"));
     do(group("self_pid exit", "proc"));
     do(group("os_procs proc_find proc_name proc_alive proc_wait proc_kill proc_maps", "proc state alloc fail"));
     do(group("proc_scan proc_read proc_read_num proc_write proc_write_num", "proc state mem alloc fail any"));

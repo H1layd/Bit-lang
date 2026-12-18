@@ -144,6 +144,14 @@ Windows renames a running image and restores it if activation fails; a retained
 `bitc.replaced.exe` can be removed after the process exits or on a later update.
 Native upgrade does not call `tar`, `sh` or `chmod`. See [native updates](native-build.md#bootstrap-and-update).
 
+The stable release download is limited to 1 MiB per metadata response, 64 KiB
+for its manifest, 16 MiB for the native compiler, and 16 MiB total for compiler
+sources. The budget is 180 seconds for the download phase, with up to 60 seconds
+per transfer and up to 10 seconds for connection setup. Windows checks the
+remaining budget between synchronous WinHTTP operations; an operation already
+in progress can take until its configured native timeout. These limits do not
+apply to self-build, the explicit legacy mirror, or ordinary HTTP methods.
+
 The checksums detect corrupted files and mismatches with trusted GitHub metadata;
 they are not a publisher signature. Stable upgrade accepts at most 1 MiB per
 metadata response, a 64 KiB release manifest, a 16 MiB native compiler, and

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Regenerate the macOS HTTP bridge embedded in both runtimes."""
+import argparse
 from pathlib import Path
 import re
 import subprocess
@@ -11,10 +12,17 @@ END = '// END GENERATED MACOS HTTP BRIDGE'
 SOURCE = ROOT / 'rt/http/native.c'
 
 
-def generate(arch):
+def generate(arch, zig=None, curl_headers=None):
     with tempfile.TemporaryDirectory(prefix='bit-macos-http-') as folder:
         output = Path(folder) / 'http.s'
-        command = ['clang', '-arch', arch, '-mmacosx-version-min=11.0', '-O1',
+        if zig:
+            target = 'aarch64' if arch == 'arm64' else arch
+            command = [zig, 'cc', '-target', f'{target}-macos.11.0']
+        else:
+            command = ['clang', '-arch', arch, '-mmacosx-version-min=11.0']
+        if curl_headers:
+            command += ['-I', str(curl_headers)]
+        command += ['-O1', '-g0',
                    '-fno-stack-protector', '-fno-asynchronous-unwind-tables',
                    '-Wno-deprecated-declarations', '-S', str(SOURCE), '-o', str(output)]
         if arch == 'x86_64':
@@ -41,6 +49,10 @@ def update(path, assembly):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--zig', help='cross-compiler executable (default: native Apple clang)')
+    parser.add_argument('--curl-headers', type=Path, help='include directory containing curl/curl.h')
+    args = parser.parse_args()
     for arch, filename in (('arm64', 'rt/arm64.s'), ('x86_64', 'rt/x86_64.s')):
-        update(ROOT / filename, generate(arch))
+        update(ROOT / filename, generate(arch, args.zig, args.curl_headers))
         print(f'{filename}: macOS HTTP bridge generated')

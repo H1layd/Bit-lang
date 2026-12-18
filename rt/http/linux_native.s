@@ -10,6 +10,8 @@ _bit_fetch:                             # @_bit_fetch
 	mov	rcx, rsi
 	xor	esi, esi
 	xor	edx, edx
+	xor	r8d, r8d
+	xor	r9d, r9d
 	pop	rbp
 	jmp	http_request                    # TAILCALL
 .Lbit_http_func_end0:
@@ -26,32 +28,37 @@ http_request:                           # @http_request
 	push	r13
 	push	r12
 	push	rbx
-	sub	rsp, 88
-	mov	qword ptr [rbp - 72], rcx       # 8-byte Spill
-	mov	r12, rdx
-	mov	r14, rsi
-	mov	r13, rdi
+	sub	rsp, 120
+	mov	qword ptr [rbp - 152], r9       # 8-byte Spill
+	mov	r15, rcx
+	mov	r13, rdx
+	mov	r12, rsi
+	mov	r14, rdi
 	xorps	xmm0, xmm0
-	movaps	xmmword ptr [rbp - 96], xmm0
 	movaps	xmmword ptr [rbp - 112], xmm0
+	movaps	xmmword ptr [rbp - 96], xmm0
 	movaps	xmmword ptr [rbp - 128], xmm0
-	mov	qword ptr [rbp - 80], 0
-	lea	rsi, [rip + .Lbit_http_.str.4]
+	movaps	xmmword ptr [rbp - 144], xmm0
+	mov	qword ptr [rbp - 72], r8        # 8-byte Spill
+	mov	qword ptr [rbp - 112], r8
+	lea	rsi, [rip + .Lbit_http_.str.3]
 	mov	ebx, 8
 	mov	edx, 8
 	call	strncasecmp@PLT
 	test	eax, eax
+	mov	qword ptr [rbp - 64], r15       # 8-byte Spill
 	je	.Lbit_http_BB1_2
 # %bb.1:
-	lea	rsi, [rip + .Lbit_http_.str.5]
+	lea	rsi, [rip + .Lbit_http_.str.7]
 	mov	ebx, 7
 	mov	edx, 7
-	mov	rdi, r13
+	mov	rdi, r14
 	call	strncasecmp@PLT
 	test	eax, eax
-	jne	.Lbit_http_BB1_25
+	jne	.Lbit_http_BB1_73
 .Lbit_http_BB1_2:
-	movzx	edx, byte ptr [r13 + rbx]
+	movzx	edx, byte ptr [r14 + rbx]
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
 	cmp	rdx, 63
 	ja	.Lbit_http_BB1_4
 # %bb.3:
@@ -65,37 +72,40 @@ http_request:                           # @http_request
 	test	dl, dl
 	jne	.Lbit_http_BB1_25
 # %bb.6:
+	mov	qword ptr [rbp - 80], r12       # 8-byte Spill
 	lea	rdi, [rip + http_once]
 	lea	rsi, [rip + http_initialize]
 	call	pthread_once@PLT
 	cmp	byte ptr [rip + http_available], 0
-	je	.Lbit_http_BB1_63
+	je	.Lbit_http_BB1_72
 # %bb.7:
 	call	qword ptr [rip + easy_init_fn]
 	test	rax, rax
 	je	.Lbit_http_BB1_25
 # %bb.8:
-	mov	r15, rax
-	mov	qword ptr [rbp - 64], r14       # 8-byte Spill
-	test	r12, r12
-	je	.Lbit_http_BB1_26
+	mov	r12, rax
+	test	r13, r13
+	je	.Lbit_http_BB1_27
 # %bb.9:
-	mov	rdi, r12
+	mov	rdi, r13
 	mov	esi, 47
 	call	strrchr@PLT
-	mov	r14, rax
-	sub	r14, r12
-	add	r14, 1
+	mov	rbx, rax
+	sub	rbx, r13
+	add	rbx, 1
 	test	rax, rax
-	cmove	r14, rax
-	mov	ebx, -1
-	cmp	r14, -18
-	jbe	.Lbit_http_BB1_38
+	cmove	rbx, rax
+	mov	al, 1
+	mov	dword ptr [rbp - 52], eax       # 4-byte Spill
+	mov	dword ptr [rbp - 56], -1        # 4-byte Folded Spill
+	cmp	rbx, -18
+	jbe	.Lbit_http_BB1_40
 # %bb.10:
-	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
-	jmp	.Lbit_http_BB1_41
+	xor	r15d, r15d
+	xor	ebx, ebx
+	jmp	.Lbit_http_BB1_29
 .Lbit_http_BB1_11:
-	add	rbx, r13
+	add	rbx, r14
 	mov	ecx, 1
 	movabs	rax, -9223231265006682112
 	jmp	.Lbit_http_BB1_14
@@ -161,222 +171,277 @@ http_request:                           # @http_request
 	test	sil, dl
 	je	.Lbit_http_BB1_12
 .Lbit_http_BB1_25:
-	mov	rdi, qword ptr [rbp - 128]
+	mov	rdi, qword ptr [rbp - 144]
 	call	free@PLT
-	lea	rdi, [rip + .Lbit_http_.str.3]
-	mov	rsi, qword ptr [rbp - 72]       # 8-byte Reload
-	call	_bit_die@PLT
+	cmp	qword ptr [rbp - 72], 0         # 8-byte Folded Reload
+	jne	.Lbit_http_BB1_67
 .Lbit_http_BB1_26:
-	mov	qword ptr [rbp - 56], r12       # 8-byte Spill
-	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
-	xor	r12d, r12d
+	lea	rdi, [rip + .Lbit_http_.str.6]
+	mov	rsi, qword ptr [rbp - 64]       # 8-byte Reload
+	call	_bit_die@PLT
 .Lbit_http_BB1_27:
-	mov	rdi, r15
+	xor	r15d, r15d
+	xor	ebx, ebx
+.Lbit_http_BB1_28:
+	mov	rdi, r12
 	mov	esi, 10002
-	mov	rdx, r13
+	mov	rdx, r14
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
-	mov	r14b, 1
-	mov	ebx, -1
+	mov	cl, 1
+	mov	dword ptr [rbp - 52], ecx       # 4-byte Spill
+	mov	dword ptr [rbp - 56], -1        # 4-byte Folded Spill
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.28:
-	lea	rdx, [rip + .Lbit_http_.str.2]
+	je	.Lbit_http_BB1_43
+.Lbit_http_BB1_29:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	jmp	.Lbit_http_BB1_30
+.Lbit_http_BB1_40:
+	lea	rdi, [rbx + 17]
+	call	malloc@PLT
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	test	rax, rax
+	je	.Lbit_http_BB1_65
+# %bb.41:
+	mov	r15, rax
+	mov	rdi, rax
+	mov	rsi, r13
+	mov	rdx, rbx
+	call	memcpy@PLT
+	movaps	xmm0, xmmword ptr [rip + .Lbit_http___const.http_request.suffix]
+	movups	xmmword ptr [r15 + rbx], xmm0
+	mov	byte ptr [r15 + rbx + 16], 0
 	mov	rdi, r15
+	call	mkstemp@PLT
+	test	eax, eax
+	mov	dword ptr [rbp - 56], eax       # 4-byte Spill
+	js	.Lbit_http_BB1_66
+# %bb.42:
+	lea	rsi, [rip + .Lbit_http_.str.1]
+	mov	edi, eax
+	call	fdopen@PLT
+	mov	qword ptr [rbp - 104], rax
+	mov	ebx, 1
+	test	rax, rax
+	jne	.Lbit_http_BB1_28
+	jmp	.Lbit_http_BB1_30
+.Lbit_http_BB1_43:
+	lea	rdx, [rip + .Lbit_http_.str.2]
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	mov	rdi, r12
 	mov	esi, 10018
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.29:
+	jne	.Lbit_http_BB1_30
+# %bb.44:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
 	mov	edx, 1
-	mov	rdi, r15
+	mov	rdi, r12
 	mov	esi, 52
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.30:
+	jne	.Lbit_http_BB1_30
+# %bb.45:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
 	mov	edx, 20
-	mov	rdi, r15
+	mov	rdi, r12
 	mov	esi, 68
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.31:
+	jne	.Lbit_http_BB1_30
+# %bb.46:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
 	mov	edx, 3
-	mov	rdi, r15
+	mov	rdi, r12
 	mov	esi, 181
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.32:
+	jne	.Lbit_http_BB1_30
+# %bb.47:
+	mov	rcx, qword ptr [rip + easy_setopt_fn]
+	cmp	qword ptr [rbp - 72], 0         # 8-byte Folded Reload
 	mov	edx, 3
-	mov	rdi, r15
+	je	.Lbit_http_BB1_49
+# %bb.48:
+	lea	rsi, [rip + .Lbit_http_.str.3]
+	mov	edx, 8
+	mov	rdi, r14
+	mov	r14, rcx
+	call	strncasecmp@PLT
+	mov	rcx, r14
+	cmp	eax, 1
+	mov	edx, 3
+	sbb	rdx, 0
+.Lbit_http_BB1_49:
+	mov	rdi, r12
 	mov	esi, 182
 	xor	eax, eax
-	call	qword ptr [rip + easy_setopt_fn]
+	call	rcx
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.33:
+	jne	.Lbit_http_BB1_29
+# %bb.50:
 	mov	edx, 1
-	mov	rdi, r15
+	mov	rdi, r12
 	mov	esi, 99
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.34:
+	jne	.Lbit_http_BB1_29
+# %bb.51:
+	cmp	qword ptr [rbp - 72], 0         # 8-byte Folded Reload
+	je	.Lbit_http_BB1_55
+# %bb.52:
+	mov	r14, qword ptr [rbp - 152]      # 8-byte Reload
+	cmp	r14, 10000
+	mov	edx, 10000
+	cmovl	rdx, r14
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 156
+	xor	eax, eax
+	call	qword ptr [rip + easy_setopt_fn]
+	test	eax, eax
+	jne	.Lbit_http_BB1_30
+# %bb.53:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 155
+	mov	rdx, r14
+	xor	eax, eax
+	call	qword ptr [rip + easy_setopt_fn]
+	test	eax, eax
+	jne	.Lbit_http_BB1_30
+# %bb.54:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 30117
+	mov	rdx, qword ptr [rbp - 72]       # 8-byte Reload
+	xor	eax, eax
+	call	qword ptr [rip + easy_setopt_fn]
+	test	eax, eax
+	jne	.Lbit_http_BB1_30
+.Lbit_http_BB1_55:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
 	mov	edx, 1
-	mov	rdi, r15
+	mov	rdi, r12
 	mov	esi, 64
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.35:
+	jne	.Lbit_http_BB1_30
+# %bb.56:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
 	mov	edx, 2
-	mov	rdi, r15
+	mov	rdi, r12
 	mov	esi, 81
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_43
-# %bb.36:
+	jne	.Lbit_http_BB1_30
+# %bb.57:
 	lea	rdx, [rip + http_body]
-	mov	rdi, r15
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	mov	rdi, r12
 	mov	esi, 20011
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_42
-# %bb.54:
-	lea	rdx, [rbp - 128]
-	mov	rdi, r15
+	jne	.Lbit_http_BB1_30
+# %bb.58:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	lea	rdx, [rbp - 144]
+	mov	rdi, r12
 	mov	esi, 10001
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_42
-# %bb.56:
+	jne	.Lbit_http_BB1_30
+# %bb.59:
 	lea	rdx, [rip + http_header]
-	mov	rdi, r15
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	mov	rdi, r12
 	mov	esi, 20079
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_42
-# %bb.58:
-	lea	rdx, [rbp - 128]
-	mov	rdi, r15
+	jne	.Lbit_http_BB1_30
+# %bb.60:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	lea	rdx, [rbp - 144]
+	mov	rdi, r12
 	mov	esi, 10029
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_42
-# %bb.60:
-	cmp	qword ptr [rbp - 64], 0         # 8-byte Folded Reload
-	je	.Lbit_http_BB1_64
+	jne	.Lbit_http_BB1_30
 # %bb.61:
-	mov	rdi, r15
+	cmp	qword ptr [rbp - 80], 0         # 8-byte Folded Reload
+	je	.Lbit_http_BB1_63
+# %bb.62:
+	mov	rdi, r12
 	mov	esi, 10015
-	mov	rdx, qword ptr [rbp - 64]       # 8-byte Reload
+	mov	rdx, qword ptr [rbp - 80]       # 8-byte Reload
 	xor	eax, eax
 	call	qword ptr [rip + easy_setopt_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_42
-.Lbit_http_BB1_64:
-	mov	rdi, r15
+	jne	.Lbit_http_BB1_29
+.Lbit_http_BB1_63:
+	mov	rdi, r12
 	call	qword ptr [rip + easy_perform_fn]
 	test	eax, eax
-	jne	.Lbit_http_BB1_42
-# %bb.66:
-	mov	rdi, qword ptr [rbp - 96]
-	test	rdi, rdi
-	je	.Lbit_http_BB1_69
-# %bb.67:
-	call	fclose@PLT
-	mov	qword ptr [rbp - 96], 0
-	test	eax, eax
-	jne	.Lbit_http_BB1_42
-# %bb.72:
+	je	.Lbit_http_BB1_74
+# %bb.64:
+                                        # kill: def $eax killed $eax def $rax
+	mov	qword ptr [rbp - 48], rax       # 8-byte Spill
+	jmp	.Lbit_http_BB1_30
+.Lbit_http_BB1_65:
+	xor	r15d, r15d
+.Lbit_http_BB1_66:
+	xor	ebx, ebx
+.Lbit_http_BB1_30:
 	mov	rdi, r12
-	mov	rsi, qword ptr [rbp - 56]       # 8-byte Reload
-	call	rename@PLT
-	test	eax, eax
-	jne	.Lbit_http_BB1_42
-	jmp	.Lbit_http_BB1_74
-.Lbit_http_BB1_38:
-	mov	qword ptr [rbp - 56], r12       # 8-byte Spill
-	lea	rdi, [r14 + 17]
-	call	malloc@PLT
-	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
-	test	rax, rax
-	je	.Lbit_http_BB1_41
-# %bb.39:
-	mov	r12, rax
-	mov	rdi, rax
-	mov	rsi, qword ptr [rbp - 56]       # 8-byte Reload
-	mov	rdx, r14
-	call	memcpy@PLT
-	movaps	xmm0, xmmword ptr [rip + .Lbit_http___const.http_request.suffix]
-	movups	xmmword ptr [r12 + r14], xmm0
-	mov	byte ptr [r12 + r14 + 16], 0
-	mov	rdi, r12
-	call	mkstemp@PLT
-	mov	ebx, eax
-	test	eax, eax
-	js	.Lbit_http_BB1_42
-# %bb.40:
-	lea	rsi, [rip + .Lbit_http_.str.1]
-	mov	edi, ebx
-	call	fdopen@PLT
-	mov	qword ptr [rbp - 96], rax
-	mov	ecx, 1
-	mov	qword ptr [rbp - 48], rcx       # 8-byte Spill
-	test	rax, rax
-	mov	r14b, 1
-	jne	.Lbit_http_BB1_27
-	jmp	.Lbit_http_BB1_43
-.Lbit_http_BB1_41:
-	xor	r12d, r12d
-.Lbit_http_BB1_42:
-	mov	r14b, 1
-.Lbit_http_BB1_43:
-	mov	rdi, r15
 	call	qword ptr [rip + easy_cleanup_fn]
-	mov	rdi, qword ptr [rbp - 96]
+	mov	rdi, qword ptr [rbp - 104]
 	test	rdi, rdi
-	je	.Lbit_http_BB1_45
-# %bb.44:
+	je	.Lbit_http_BB1_32
+# %bb.31:
 	call	fclose@PLT
-.Lbit_http_BB1_45:
-	test	ebx, ebx
-	js	.Lbit_http_BB1_47
-# %bb.46:
-	mov	edi, ebx
+.Lbit_http_BB1_32:
+	mov	edi, dword ptr [rbp - 56]       # 4-byte Reload
+	test	edi, edi
+	js	.Lbit_http_BB1_34
+# %bb.33:
 	call	close@PLT
-.Lbit_http_BB1_47:
-	test	r12, r12
-	je	.Lbit_http_BB1_51
-# %bb.48:
-	mov	rax, qword ptr [rbp - 48]       # 8-byte Reload
-	and	al, r14b
-	je	.Lbit_http_BB1_50
-# %bb.49:
-	mov	rdi, r12
+.Lbit_http_BB1_34:
+	test	r15, r15
+	je	.Lbit_http_BB1_38
+# %bb.35:
+	test	ebx, ebx
+	sete	al
+	mov	ebx, dword ptr [rbp - 52]       # 4-byte Reload
+	mov	ecx, ebx
+	xor	cl, 1
+	or	cl, al
+	jne	.Lbit_http_BB1_37
+# %bb.36:
+	mov	rdi, r15
 	call	unlink@PLT
-.Lbit_http_BB1_50:
-	mov	rdi, r12
+.Lbit_http_BB1_37:
+	mov	rdi, r15
 	call	free@PLT
-.Lbit_http_BB1_51:
-	test	r14b, r14b
+	test	bl, bl
+	je	.Lbit_http_BB1_39
+	jmp	.Lbit_http_BB1_25
+.Lbit_http_BB1_38:
+	cmp	byte ptr [rbp - 52], 0          # 1-byte Folded Reload
 	jne	.Lbit_http_BB1_25
-# %bb.52:
-	mov	rax, qword ptr [rbp - 128]
-	add	rsp, 88
+.Lbit_http_BB1_39:
+	mov	rax, qword ptr [rbp - 144]
+	add	rsp, 120
 	pop	rbx
 	pop	r12
 	pop	r13
@@ -384,23 +449,59 @@ http_request:                           # @http_request
 	pop	r15
 	pop	rbp
 	ret
-.Lbit_http_BB1_63:
-	lea	rdi, [rip + .Lbit_http_.str]
-	mov	rsi, qword ptr [rbp - 72]       # 8-byte Reload
-	call	_bit_die@PLT
-.Lbit_http_BB1_69:
-	cmp	qword ptr [rbp - 128], 0
-	jne	.Lbit_http_BB1_74
+.Lbit_http_BB1_67:
+	cmp	dword ptr [rbp - 48], 63        # 4-byte Folded Reload
+	je	.Lbit_http_BB1_71
+# %bb.68:
+	cmp	dword ptr [rbp - 96], 0
+	jne	.Lbit_http_BB1_71
+# %bb.69:
+	cmp	dword ptr [rbp - 48], 28        # 4-byte Folded Reload
+	jne	.Lbit_http_BB1_26
 # %bb.70:
+	lea	rdi, [rip + .Lbit_http_.str.5]
+	mov	rsi, qword ptr [rbp - 64]       # 8-byte Reload
+	call	_bit_die@PLT
+.Lbit_http_BB1_71:
+	lea	rdi, [rip + .Lbit_http_.str.4]
+	mov	rsi, qword ptr [rbp - 64]       # 8-byte Reload
+	call	_bit_die@PLT
+.Lbit_http_BB1_72:
+	lea	rdi, [rip + .Lbit_http_.str]
+	mov	rsi, qword ptr [rbp - 64]       # 8-byte Reload
+	call	_bit_die@PLT
+.Lbit_http_BB1_73:
+	mov	qword ptr [rbp - 48], 0         # 8-byte Folded Spill
+	jmp	.Lbit_http_BB1_25
+.Lbit_http_BB1_74:
+	mov	rdi, qword ptr [rbp - 104]
+	test	rdi, rdi
+	je	.Lbit_http_BB1_77
+# %bb.75:
+	call	fclose@PLT
+	mov	qword ptr [rbp - 104], 0
+	test	eax, eax
+	jne	.Lbit_http_BB1_30
+# %bb.76:
+	mov	rdi, r15
+	mov	rsi, r13
+	call	rename@PLT
+	test	eax, eax
+	jne	.Lbit_http_BB1_30
+	jmp	.Lbit_http_BB1_79
+.Lbit_http_BB1_77:
+	cmp	qword ptr [rbp - 144], 0
+	jne	.Lbit_http_BB1_79
+# %bb.78:
 	mov	edi, 1
 	mov	esi, 1
 	call	calloc@PLT
-	mov	qword ptr [rbp - 128], rax
+	mov	qword ptr [rbp - 144], rax
 	test	rax, rax
-	je	.Lbit_http_BB1_42
-.Lbit_http_BB1_74:
-	xor	r14d, r14d
-	jmp	.Lbit_http_BB1_43
+	je	.Lbit_http_BB1_30
+.Lbit_http_BB1_79:
+	mov	dword ptr [rbp - 52], 0         # 4-byte Folded Spill
+	jmp	.Lbit_http_BB1_29
 .Lbit_http_func_end1:
 	.size	http_request, .Lbit_http_func_end1-http_request
                                         # -- End function
@@ -413,6 +514,8 @@ _bit_http_post:                         # @_bit_http_post
 	mov	rbp, rsp
 	mov	rcx, rdx
 	xor	edx, edx
+	xor	r8d, r8d
+	xor	r9d, r9d
 	pop	rbp
 	jmp	http_request                    # TAILCALL
 .Lbit_http_func_end2:
@@ -428,10 +531,68 @@ _bit_download:                          # @_bit_download
 	mov	rcx, rdx
 	mov	rdx, rsi
 	xor	esi, esi
+	xor	r8d, r8d
+	xor	r9d, r9d
 	pop	rbp
 	jmp	http_request                    # TAILCALL
 .Lbit_http_func_end3:
 	.size	_bit_download, .Lbit_http_func_end3-_bit_download
+                                        # -- End function
+	.globl	_bit_fetch_bounded              # -- Begin function _bit_fetch_bounded
+	.p2align	4
+	.type	_bit_fetch_bounded,@function
+_bit_fetch_bounded:                     # @_bit_fetch_bounded
+# %bb.0:
+	lea	rax, [rsi - 16777217]
+	cmp	rax, -16777216
+	jb	.Lbit_http_BB4_2
+# %bb.1:
+	mov	r9, rdx
+	lea	rax, [rdx - 60001]
+	cmp	rax, -60001
+	jbe	.Lbit_http_BB4_2
+# %bb.3:
+	mov	r8, rsi
+	xor	esi, esi
+	xor	edx, edx
+	jmp	http_request                    # TAILCALL
+.Lbit_http_BB4_2:
+	push	rbp
+	mov	rbp, rsp
+	lea	rdi, [rip + .Lbit_http_.str.19]
+	mov	rsi, rcx
+	call	_bit_die@PLT
+.Lbit_http_func_end4:
+	.size	_bit_fetch_bounded, .Lbit_http_func_end4-_bit_fetch_bounded
+                                        # -- End function
+	.globl	_bit_download_bounded           # -- Begin function _bit_download_bounded
+	.p2align	4
+	.type	_bit_download_bounded,@function
+_bit_download_bounded:                  # @_bit_download_bounded
+# %bb.0:
+	mov	r9, rcx
+	mov	rax, rdx
+	lea	rcx, [rdx - 16777217]
+	cmp	rcx, -16777216
+	jb	.Lbit_http_BB5_2
+# %bb.1:
+	lea	rcx, [r9 - 60001]
+	cmp	rcx, -60001
+	jbe	.Lbit_http_BB5_2
+# %bb.3:
+	mov	rdx, rsi
+	xor	esi, esi
+	mov	rcx, r8
+	mov	r8, rax
+	jmp	http_request                    # TAILCALL
+.Lbit_http_BB5_2:
+	push	rbp
+	mov	rbp, rsp
+	lea	rdi, [rip + .Lbit_http_.str.19]
+	mov	rsi, r8
+	call	_bit_die@PLT
+.Lbit_http_func_end5:
+	.size	_bit_download_bounded, .Lbit_http_func_end5-_bit_download_bounded
                                         # -- End function
 	.p2align	4                               # -- Begin function http_initialize
 	.type	http_initialize,@function
@@ -441,30 +602,30 @@ http_initialize:                        # @http_initialize
 	mov	rbp, rsp
 	push	r14
 	push	rbx
-	lea	rdi, [rip + .Lbit_http_.str.6]
+	lea	rdi, [rip + .Lbit_http_.str.8]
 	mov	esi, 2
 	call	dlopen@PLT
 	test	rax, rax
-	je	.Lbit_http_BB4_4
+	je	.Lbit_http_BB6_4
 # %bb.1:
 	mov	r14, rax
-	lea	rsi, [rip + .Lbit_http_.str.7]
+	lea	rsi, [rip + .Lbit_http_.str.9]
 	mov	rdi, rax
 	call	dlsym@PLT
 	mov	rbx, rax
-	lea	rsi, [rip + .Lbit_http_.str.8]
-	mov	rdi, r14
-	call	dlsym@PLT
-	mov	qword ptr [rip + easy_init_fn], rax
-	lea	rsi, [rip + .Lbit_http_.str.9]
-	mov	rdi, r14
-	call	dlsym@PLT
-	mov	qword ptr [rip + easy_setopt_fn], rax
 	lea	rsi, [rip + .Lbit_http_.str.10]
 	mov	rdi, r14
 	call	dlsym@PLT
-	mov	qword ptr [rip + easy_perform_fn], rax
+	mov	qword ptr [rip + easy_init_fn], rax
 	lea	rsi, [rip + .Lbit_http_.str.11]
+	mov	rdi, r14
+	call	dlsym@PLT
+	mov	qword ptr [rip + easy_setopt_fn], rax
+	lea	rsi, [rip + .Lbit_http_.str.12]
+	mov	rdi, r14
+	call	dlsym@PLT
+	mov	qword ptr [rip + easy_perform_fn], rax
+	lea	rsi, [rip + .Lbit_http_.str.13]
 	mov	rdi, r14
 	call	dlsym@PLT
 	mov	qword ptr [rip + easy_cleanup_fn], rax
@@ -488,21 +649,21 @@ http_initialize:                        # @http_initialize
 	sete	cl
 	and	cl, al
 	cmp	cl, 1
-	jne	.Lbit_http_BB4_4
+	jne	.Lbit_http_BB6_4
 # %bb.2:
 	mov	edi, 3
 	call	rbx
 	test	eax, eax
-	jne	.Lbit_http_BB4_4
+	jne	.Lbit_http_BB6_4
 # %bb.3:
 	mov	byte ptr [rip + http_available], 1
-.Lbit_http_BB4_4:
+.Lbit_http_BB6_4:
 	pop	rbx
 	pop	r14
 	pop	rbp
 	ret
-.Lbit_http_func_end4:
-	.size	http_initialize, .Lbit_http_func_end4-http_initialize
+.Lbit_http_func_end6:
+	.size	http_initialize, .Lbit_http_func_end6-http_initialize
                                         # -- End function
 	.p2align	4                               # -- Begin function http_body
 	.type	http_body,@function
@@ -512,100 +673,136 @@ http_body:                              # @http_body
 	mov	rbp, rsp
 	push	r15
 	push	r14
+	push	r13
 	push	r12
 	push	rbx
+	push	rax
+	mov	r14, rcx
 	mov	rbx, rdx
 	test	rdx, rdx
-	je	.Lbit_http_BB5_3
+	je	.Lbit_http_BB7_3
 # %bb.1:
 	mov	rax, rbx
 	mul	rsi
-	jo	.Lbit_http_BB5_2
-.Lbit_http_BB5_3:
+	jno	.Lbit_http_BB7_3
+.Lbit_http_BB7_2:
+	xor	ebx, ebx
+	jmp	.Lbit_http_BB7_24
+.Lbit_http_BB7_3:
 	imul	rbx, rsi
-	mov	rax, qword ptr [rcx + 32]
-	test	rax, rax
-	je	.Lbit_http_BB5_5
+	mov	r13, qword ptr [r14 + 32]
+	test	r13, r13
+	je	.Lbit_http_BB7_6
 # %bb.4:
+	mov	r15, qword ptr [r14 + 8]
+	mov	rax, r13
+	sub	rax, r15
+	cmp	rbx, rax
+	jbe	.Lbit_http_BB7_8
+# %bb.5:
+	mov	dword ptr [r14 + 48], 1
+	xor	ebx, ebx
+	jmp	.Lbit_http_BB7_24
+.Lbit_http_BB7_6:
+	mov	rcx, qword ptr [r14 + 40]
+	test	rcx, rcx
+	jne	.Lbit_http_BB7_9
+# %bb.7:
+	mov	r15, qword ptr [r14 + 8]
+	jmp	.Lbit_http_BB7_13
+.Lbit_http_BB7_8:
+	mov	rcx, qword ptr [r14 + 40]
+	test	rcx, rcx
+	je	.Lbit_http_BB7_11
+.Lbit_http_BB7_9:
 	mov	esi, 1
 	mov	rdx, rbx
-	mov	rcx, rax
-	pop	rbx
-	pop	r12
-	pop	r14
-	pop	r15
-	pop	rbp
-	jmp	fwrite@PLT                      # TAILCALL
-.Lbit_http_BB5_5:
-	mov	rdx, qword ptr [rcx + 8]
+	call	fwrite@PLT
+	mov	rbx, rax
+	cmp	qword ptr [r14 + 32], 0
+	je	.Lbit_http_BB7_24
+# %bb.10:
+	add	qword ptr [r14 + 8], rbx
+	jmp	.Lbit_http_BB7_24
+.Lbit_http_BB7_11:
+	mov	r12, rdi
+	xor	esi, esi
+	mov	rdx, rbx
+	call	memchr@PLT
+	mov	rdi, r12
+	test	rax, rax
+	jne	.Lbit_http_BB7_2
+.Lbit_http_BB7_13:
 	mov	rax, -2
-	sub	rax, rdx
+	sub	rax, r15
 	cmp	rbx, rax
-	jbe	.Lbit_http_BB5_7
-.Lbit_http_BB5_2:
-	xor	ebx, ebx
-.Lbit_http_BB5_16:
+	ja	.Lbit_http_BB7_2
+# %bb.15:
+	lea	rcx, [rbx + r15]
+	add	rcx, 1
+	mov	rdx, qword ptr [r14 + 16]
+	cmp	rcx, rdx
+	jbe	.Lbit_http_BB7_19
+# %bb.16:
+	test	rdx, rdx
+	mov	eax, 4096
+	cmovne	rax, rdx
+	cmp	rax, rcx
+	jae	.Lbit_http_BB7_21
+	.p2align	4
+.Lbit_http_BB7_17:                               # =>This Inner Loop Header: Depth=1
+	test	rax, rax
+	js	.Lbit_http_BB7_20
+# %bb.18:                               #   in Loop: Header=BB7_17 Depth=1
+	add	rax, rax
+	cmp	rax, rcx
+	jb	.Lbit_http_BB7_17
+	jmp	.Lbit_http_BB7_21
+.Lbit_http_BB7_19:
+	mov	r12, rdi
+	mov	rax, qword ptr [r14]
+	jmp	.Lbit_http_BB7_23
+.Lbit_http_BB7_20:
+	mov	rax, rcx
+.Lbit_http_BB7_21:
+	mov	r12, rdi
+	lea	r15, [r13 + 1]
+	cmp	rax, r15
+	cmovb	r15, rax
+	test	r13, r13
+	cmove	r15, rax
+	mov	rdi, qword ptr [r14]
+	mov	rsi, r15
+	call	realloc@PLT
+	test	rax, rax
+	je	.Lbit_http_BB7_2
+# %bb.22:
+	mov	qword ptr [r14], rax
+	mov	qword ptr [r14 + 16], r15
+	mov	r15, qword ptr [r14 + 8]
+.Lbit_http_BB7_23:
+	add	r15, rax
+	mov	rdi, r15
+	mov	rsi, r12
+	mov	rdx, rbx
+	call	memcpy@PLT
+	mov	rax, qword ptr [r14 + 8]
+	add	rax, rbx
+	mov	qword ptr [r14 + 8], rax
+	mov	rcx, qword ptr [r14]
+	mov	byte ptr [rcx + rax], 0
+.Lbit_http_BB7_24:
 	mov	rax, rbx
+	add	rsp, 8
 	pop	rbx
 	pop	r12
+	pop	r13
 	pop	r14
 	pop	r15
 	pop	rbp
 	ret
-.Lbit_http_BB5_7:
-	lea	rax, [rbx + rdx]
-	add	rax, 1
-	mov	rsi, qword ptr [rcx + 16]
-	cmp	rax, rsi
-	jbe	.Lbit_http_BB5_11
-# %bb.8:
-	test	rsi, rsi
-	mov	r14d, 4096
-	cmovne	r14, rsi
-	cmp	r14, rax
-	jae	.Lbit_http_BB5_13
-	.p2align	4
-.Lbit_http_BB5_9:                                # =>This Inner Loop Header: Depth=1
-	test	r14, r14
-	js	.Lbit_http_BB5_12
-# %bb.10:                               #   in Loop: Header=BB5_9 Depth=1
-	add	r14, r14
-	cmp	r14, rax
-	jb	.Lbit_http_BB5_9
-	jmp	.Lbit_http_BB5_13
-.Lbit_http_BB5_11:
-	mov	r15, rdi
-	mov	r12, rcx
-	mov	rax, qword ptr [rcx]
-	jmp	.Lbit_http_BB5_15
-.Lbit_http_BB5_12:
-	mov	r14, rax
-.Lbit_http_BB5_13:
-	mov	r15, rdi
-	mov	r12, rcx
-	mov	rdi, qword ptr [rcx]
-	mov	rsi, r14
-	call	realloc@PLT
-	test	rax, rax
-	je	.Lbit_http_BB5_2
-# %bb.14:
-	mov	qword ptr [r12], rax
-	mov	qword ptr [r12 + 16], r14
-	mov	rdx, qword ptr [r12 + 8]
-.Lbit_http_BB5_15:
-	add	rdx, rax
-	mov	rdi, rdx
-	mov	rsi, r15
-	mov	rdx, rbx
-	call	memcpy@PLT
-	mov	rax, qword ptr [r12 + 8]
-	add	rax, rbx
-	mov	qword ptr [r12 + 8], rax
-	mov	rcx, qword ptr [r12]
-	mov	byte ptr [rcx + rax], 0
-	jmp	.Lbit_http_BB5_16
-.Lbit_http_func_end5:
-	.size	http_body, .Lbit_http_func_end5-http_body
+.Lbit_http_func_end7:
+	.size	http_body, .Lbit_http_func_end7-http_body
                                         # -- End function
 	.p2align	4                               # -- Begin function http_header
 	.type	http_header,@function
@@ -619,41 +816,41 @@ http_header:                            # @http_header
 	push	rbx
 	mov	rbx, rdx
 	test	rdx, rdx
-	je	.Lbit_http_BB6_2
+	je	.Lbit_http_BB8_2
 # %bb.1:
 	mov	rax, rbx
 	mul	rsi
-	jo	.Lbit_http_BB6_12
-.Lbit_http_BB6_2:
+	jo	.Lbit_http_BB8_12
+.Lbit_http_BB8_2:
 	imul	rbx, rsi
 	cmp	rbx, 8192
-	ja	.Lbit_http_BB6_12
+	ja	.Lbit_http_BB8_12
 # %bb.3:
 	mov	rax, qword ptr [rcx + 24]
 	mov	edx, 65536
 	sub	rdx, rax
 	cmp	rbx, rdx
-	ja	.Lbit_http_BB6_12
+	ja	.Lbit_http_BB8_12
 # %bb.4:
 	add	rax, rbx
 	mov	qword ptr [rcx + 24], rax
 	cmp	rbx, 5
-	jb	.Lbit_http_BB6_30
+	jb	.Lbit_http_BB8_30
 # %bb.5:
 	mov	eax, 1347703880
 	xor	eax, dword ptr [rdi]
 	movzx	edx, byte ptr [rdi + 4]
 	xor	edx, 47
 	or	edx, eax
-	je	.Lbit_http_BB6_6
+	je	.Lbit_http_BB8_6
 # %bb.7:
 	cmp	rbx, 15
-	jb	.Lbit_http_BB6_30
+	jb	.Lbit_http_BB8_30
 # %bb.8:
 	cmp	byte ptr [rdi + 14], 58
-	jne	.Lbit_http_BB6_13
+	jne	.Lbit_http_BB8_13
 # %bb.9:
-	lea	rsi, [rip + .Lbit_http_.str.13]
+	lea	rsi, [rip + .Lbit_http_.str.15]
 	mov	edx, 14
 	mov	r14, rdi
 	mov	r15, rcx
@@ -661,15 +858,15 @@ http_header:                            # @http_header
 	mov	rcx, r15
 	mov	rdi, r14
 	test	eax, eax
-	je	.Lbit_http_BB6_10
-.Lbit_http_BB6_13:
+	je	.Lbit_http_BB8_10
+.Lbit_http_BB8_13:
 	cmp	rbx, 18
-	jb	.Lbit_http_BB6_30
+	jb	.Lbit_http_BB8_30
 # %bb.14:
 	cmp	byte ptr [rdi + 17], 58
-	jne	.Lbit_http_BB6_30
+	jne	.Lbit_http_BB8_30
 # %bb.15:
-	lea	rsi, [rip + .Lbit_http_.str.14]
+	lea	rsi, [rip + .Lbit_http_.str.16]
 	mov	edx, 17
 	mov	r14, rdi
 	mov	r15, rcx
@@ -677,24 +874,24 @@ http_header:                            # @http_header
 	mov	rcx, r15
 	mov	rdi, r14
 	test	eax, eax
-	je	.Lbit_http_BB6_16
-.Lbit_http_BB6_30:
+	je	.Lbit_http_BB8_16
+.Lbit_http_BB8_30:
 	mov	r15, rcx
-	lea	rdx, [rip + .Lbit_http_.str.16]
+	lea	rdx, [rip + .Lbit_http_.str.18]
 	mov	r14, rdi
 	mov	rsi, rbx
 	call	header_name
 	test	eax, eax
-	je	.Lbit_http_BB6_53
+	je	.Lbit_http_BB8_53
 # %bb.31:
-	mov	eax, dword ptr [r15 + 52]
+	mov	eax, dword ptr [r15 + 60]
 	lea	ecx, [rax + 1]
-	mov	dword ptr [r15 + 52], ecx
+	mov	dword ptr [r15 + 60], ecx
 	test	eax, eax
-	je	.Lbit_http_BB6_32
-.Lbit_http_BB6_12:
+	je	.Lbit_http_BB8_32
+.Lbit_http_BB8_12:
 	xor	ebx, ebx
-.Lbit_http_BB6_53:
+.Lbit_http_BB8_53:
 	mov	rax, rbx
 	pop	rbx
 	pop	r12
@@ -702,162 +899,162 @@ http_header:                            # @http_header
 	pop	r15
 	pop	rbp
 	ret
-.Lbit_http_BB6_6:
+.Lbit_http_BB8_6:
 	mov	qword ptr [rcx + 24], rbx
-	mov	dword ptr [rcx + 52], 0
-	mov	qword ptr [rcx + 44], 0
-	jmp	.Lbit_http_BB6_53
-.Lbit_http_BB6_32:
+	mov	dword ptr [rcx + 60], 0
+	mov	qword ptr [rcx + 52], 0
+	jmp	.Lbit_http_BB8_53
+.Lbit_http_BB8_32:
 	mov	rax, r14
 	add	r14, 9
 	add	rax, rbx
 	cmp	rbx, 10
-	jae	.Lbit_http_BB6_33
-	jmp	.Lbit_http_BB6_36
+	jae	.Lbit_http_BB8_33
+	jmp	.Lbit_http_BB8_36
 	.p2align	4
-.Lbit_http_BB6_35:                               #   in Loop: Header=BB6_33 Depth=1
+.Lbit_http_BB8_35:                               #   in Loop: Header=BB8_33 Depth=1
 	add	r14, 1
 	cmp	r14, rax
-	jae	.Lbit_http_BB6_36
-.Lbit_http_BB6_33:                               # =>This Inner Loop Header: Depth=1
+	jae	.Lbit_http_BB8_36
+.Lbit_http_BB8_33:                               # =>This Inner Loop Header: Depth=1
 	movzx	ecx, byte ptr [r14]
 	cmp	ecx, 32
-	je	.Lbit_http_BB6_35
-# %bb.34:                               #   in Loop: Header=BB6_33 Depth=1
+	je	.Lbit_http_BB8_35
+# %bb.34:                               #   in Loop: Header=BB8_33 Depth=1
 	cmp	ecx, 9
-	je	.Lbit_http_BB6_35
-.Lbit_http_BB6_36:
+	je	.Lbit_http_BB8_35
+.Lbit_http_BB8_36:
 	mov	r12, rax
 	sub	r12, r14
 	cmp	r12, 2
-	jl	.Lbit_http_BB6_53
+	jl	.Lbit_http_BB8_53
 # %bb.37:
 	cmp	byte ptr [r14], 47
-	jne	.Lbit_http_BB6_40
+	jne	.Lbit_http_BB8_40
 # %bb.38:
 	cmp	byte ptr [r14 + 1], 47
-	jne	.Lbit_http_BB6_40
+	jne	.Lbit_http_BB8_40
 # %bb.39:
 	add	r14, 2
-	jmp	.Lbit_http_BB6_47
-.Lbit_http_BB6_40:
+	jmp	.Lbit_http_BB8_47
+.Lbit_http_BB8_40:
 	cmp	r12, 7
-	jb	.Lbit_http_BB6_53
+	jb	.Lbit_http_BB8_53
 # %bb.41:
 	mov	r15, rax
-	lea	rsi, [rip + .Lbit_http_.str.5]
+	lea	rsi, [rip + .Lbit_http_.str.7]
 	mov	edx, 7
 	mov	rdi, r14
 	call	strncasecmp@PLT
 	test	eax, eax
-	je	.Lbit_http_BB6_42
+	je	.Lbit_http_BB8_42
 # %bb.43:
 	cmp	r12, 7
-	je	.Lbit_http_BB6_53
+	je	.Lbit_http_BB8_53
 # %bb.44:
-	lea	rsi, [rip + .Lbit_http_.str.4]
+	lea	rsi, [rip + .Lbit_http_.str.3]
 	mov	edx, 8
 	mov	rdi, r14
 	call	strncasecmp@PLT
 	test	eax, eax
-	jne	.Lbit_http_BB6_53
+	jne	.Lbit_http_BB8_53
 # %bb.45:
 	add	r14, 8
-	jmp	.Lbit_http_BB6_46
-.Lbit_http_BB6_10:
-	mov	eax, dword ptr [rcx + 44]
+	jmp	.Lbit_http_BB8_46
+.Lbit_http_BB8_10:
+	mov	eax, dword ptr [rcx + 52]
 	lea	edx, [rax + 1]
-	mov	dword ptr [rcx + 44], edx
+	mov	dword ptr [rcx + 52], edx
 	test	eax, eax
-	jne	.Lbit_http_BB6_12
+	jne	.Lbit_http_BB8_12
 # %bb.11:
-	cmp	dword ptr [rcx + 48], 0
-	jne	.Lbit_http_BB6_12
-	jmp	.Lbit_http_BB6_53
-.Lbit_http_BB6_42:
+	cmp	dword ptr [rcx + 56], 0
+	jne	.Lbit_http_BB8_12
+	jmp	.Lbit_http_BB8_53
+.Lbit_http_BB8_42:
 	add	r14, 7
-.Lbit_http_BB6_46:
+.Lbit_http_BB8_46:
 	mov	rax, r15
-.Lbit_http_BB6_47:
+.Lbit_http_BB8_47:
 	cmp	r14, rax
-	jae	.Lbit_http_BB6_53
+	jae	.Lbit_http_BB8_53
 # %bb.48:
 	movabs	rcx, 9007336727248905
-	jmp	.Lbit_http_BB6_49
-.Lbit_http_BB6_52:                               #   in Loop: Header=BB6_49 Depth=1
+	jmp	.Lbit_http_BB8_49
+.Lbit_http_BB8_52:                               #   in Loop: Header=BB8_49 Depth=1
 	add	r14, 1
 	cmp	r14, rax
-	jae	.Lbit_http_BB6_53
-.Lbit_http_BB6_49:                               # =>This Inner Loop Header: Depth=1
+	jae	.Lbit_http_BB8_53
+.Lbit_http_BB8_49:                               # =>This Inner Loop Header: Depth=1
 	movzx	edx, byte ptr [r14]
 	add	edx, -10
 	cmp	edx, 54
-	ja	.Lbit_http_BB6_52
-# %bb.50:                               #   in Loop: Header=BB6_49 Depth=1
+	ja	.Lbit_http_BB8_52
+# %bb.50:                               #   in Loop: Header=BB8_49 Depth=1
 	bt	rcx, rdx
-	jb	.Lbit_http_BB6_53
-# %bb.51:                               #   in Loop: Header=BB6_49 Depth=1
+	jb	.Lbit_http_BB8_53
+# %bb.51:                               #   in Loop: Header=BB8_49 Depth=1
 	cmp	rdx, 54
-	jne	.Lbit_http_BB6_52
-	jmp	.Lbit_http_BB6_12
-.Lbit_http_BB6_16:
-	mov	eax, dword ptr [rcx + 48]
+	jne	.Lbit_http_BB8_52
+	jmp	.Lbit_http_BB8_12
+.Lbit_http_BB8_16:
+	mov	eax, dword ptr [rcx + 56]
 	lea	edx, [rax + 1]
-	mov	dword ptr [rcx + 48], edx
+	mov	dword ptr [rcx + 56], edx
 	test	eax, eax
-	jne	.Lbit_http_BB6_12
+	jne	.Lbit_http_BB8_12
 # %bb.17:
-	cmp	dword ptr [rcx + 44], 0
-	jne	.Lbit_http_BB6_12
+	cmp	dword ptr [rcx + 52], 0
+	jne	.Lbit_http_BB8_12
 # %bb.18:
 	lea	rax, [rdi + 18]
 	add	rdi, rbx
 	cmp	rbx, 18
-	jne	.Lbit_http_BB6_19
-	jmp	.Lbit_http_BB6_22
-.Lbit_http_BB6_21:                               #   in Loop: Header=BB6_19 Depth=1
+	jne	.Lbit_http_BB8_19
+	jmp	.Lbit_http_BB8_22
+.Lbit_http_BB8_21:                               #   in Loop: Header=BB8_19 Depth=1
 	add	rax, 1
 	cmp	rax, rdi
-	jae	.Lbit_http_BB6_22
-.Lbit_http_BB6_19:                               # =>This Inner Loop Header: Depth=1
+	jae	.Lbit_http_BB8_22
+.Lbit_http_BB8_19:                               # =>This Inner Loop Header: Depth=1
 	movzx	ecx, byte ptr [rax]
 	cmp	ecx, 32
-	je	.Lbit_http_BB6_21
-# %bb.20:                               #   in Loop: Header=BB6_19 Depth=1
+	je	.Lbit_http_BB8_21
+# %bb.20:                               #   in Loop: Header=BB8_19 Depth=1
 	cmp	ecx, 9
-	je	.Lbit_http_BB6_21
-.Lbit_http_BB6_22:
+	je	.Lbit_http_BB8_21
+.Lbit_http_BB8_22:
 	cmp	rdi, rax
-	jbe	.Lbit_http_BB6_28
+	jbe	.Lbit_http_BB8_28
 # %bb.23:
 	movabs	rcx, 4294977024
-.Lbit_http_BB6_24:                               # =>This Inner Loop Header: Depth=1
+.Lbit_http_BB8_24:                               # =>This Inner Loop Header: Depth=1
 	movzx	edx, byte ptr [rdi - 1]
 	cmp	rdx, 32
-	ja	.Lbit_http_BB6_28
-# %bb.25:                               #   in Loop: Header=BB6_24 Depth=1
+	ja	.Lbit_http_BB8_28
+# %bb.25:                               #   in Loop: Header=BB8_24 Depth=1
 	bt	rcx, rdx
-	jae	.Lbit_http_BB6_28
-# %bb.26:                               #   in Loop: Header=BB6_24 Depth=1
+	jae	.Lbit_http_BB8_28
+# %bb.26:                               #   in Loop: Header=BB8_24 Depth=1
 	add	rdi, -1
 	cmp	rdi, rax
-	ja	.Lbit_http_BB6_24
+	ja	.Lbit_http_BB8_24
 # %bb.27:
 	mov	rdi, rax
-.Lbit_http_BB6_28:
+.Lbit_http_BB8_28:
 	sub	rdi, rax
 	cmp	rdi, 7
-	jne	.Lbit_http_BB6_12
+	jne	.Lbit_http_BB8_12
 # %bb.29:
-	lea	rsi, [rip + .Lbit_http_.str.15]
+	lea	rsi, [rip + .Lbit_http_.str.17]
 	mov	edx, 7
 	mov	rdi, rax
 	call	strncasecmp@PLT
 	test	eax, eax
-	jne	.Lbit_http_BB6_12
-	jmp	.Lbit_http_BB6_53
-.Lbit_http_func_end6:
-	.size	http_header, .Lbit_http_func_end6-http_header
+	jne	.Lbit_http_BB8_12
+	jmp	.Lbit_http_BB8_53
+.Lbit_http_func_end8:
+	.size	http_header, .Lbit_http_func_end8-http_header
                                         # -- End function
 	.p2align	4                               # -- Begin function header_name
 	.type	header_name,@function
@@ -877,10 +1074,10 @@ header_name:                            # @header_name
 	mov	rdx, rax
 	xor	eax, eax
 	cmp	r15, rdx
-	jbe	.Lbit_http_BB7_3
+	jbe	.Lbit_http_BB9_3
 # %bb.1:
 	cmp	byte ptr [r14 + rdx], 58
-	jne	.Lbit_http_BB7_3
+	jne	.Lbit_http_BB9_3
 # %bb.2:
 	mov	rdi, r14
 	mov	rsi, rbx
@@ -889,15 +1086,15 @@ header_name:                            # @header_name
 	xor	eax, eax
 	test	ecx, ecx
 	sete	al
-.Lbit_http_BB7_3:
+.Lbit_http_BB9_3:
 	add	rsp, 8
 	pop	rbx
 	pop	r14
 	pop	r15
 	pop	rbp
 	ret
-.Lbit_http_func_end7:
-	.size	header_name, .Lbit_http_func_end7-header_name
+.Lbit_http_func_end9:
+	.size	header_name, .Lbit_http_func_end9-header_name
                                         # -- End function
 	.type	http_once,@object               # @http_once
 	.local	http_once
@@ -935,79 +1132,94 @@ header_name:                            # @header_name
 	.asciz	"bit/1.0"
 	.size	.Lbit_http_.str.2, 8
 
+	.type	.Lbit_http_.str.3,@object                # @.str.3
+.Lbit_http_.str.3:
+	.asciz	"https://"
+	.size	.Lbit_http_.str.3, 9
+
 	.type	easy_perform_fn,@object         # @easy_perform_fn
 	.local	easy_perform_fn
 	.comm	easy_perform_fn,8,8
 	.type	easy_cleanup_fn,@object         # @easy_cleanup_fn
 	.local	easy_cleanup_fn
 	.comm	easy_cleanup_fn,8,8
-	.type	.Lbit_http_.str.3,@object                # @.str.3
-.Lbit_http_.str.3:
-	.asciz	"HTTP request error"
-	.size	.Lbit_http_.str.3, 19
-
 	.type	.Lbit_http_.str.4,@object                # @.str.4
 .Lbit_http_.str.4:
-	.asciz	"https://"
-	.size	.Lbit_http_.str.4, 9
+	.asciz	"release HTTP body exceeds the size limit"
+	.size	.Lbit_http_.str.4, 41
 
 	.type	.Lbit_http_.str.5,@object                # @.str.5
 .Lbit_http_.str.5:
-	.asciz	"http://"
-	.size	.Lbit_http_.str.5, 8
+	.asciz	"release HTTP transfer timed out"
+	.size	.Lbit_http_.str.5, 32
 
 	.type	.Lbit_http_.str.6,@object                # @.str.6
 .Lbit_http_.str.6:
-	.asciz	"libcurl.so.4"
-	.size	.Lbit_http_.str.6, 13
+	.asciz	"HTTP request error"
+	.size	.Lbit_http_.str.6, 19
 
 	.type	.Lbit_http_.str.7,@object                # @.str.7
 .Lbit_http_.str.7:
-	.asciz	"curl_global_init"
-	.size	.Lbit_http_.str.7, 17
+	.asciz	"http://"
+	.size	.Lbit_http_.str.7, 8
 
 	.type	.Lbit_http_.str.8,@object                # @.str.8
 .Lbit_http_.str.8:
-	.asciz	"curl_easy_init"
-	.size	.Lbit_http_.str.8, 15
+	.asciz	"libcurl.so.4"
+	.size	.Lbit_http_.str.8, 13
 
 	.type	.Lbit_http_.str.9,@object                # @.str.9
 .Lbit_http_.str.9:
-	.asciz	"curl_easy_setopt"
+	.asciz	"curl_global_init"
 	.size	.Lbit_http_.str.9, 17
 
 	.type	.Lbit_http_.str.10,@object               # @.str.10
 .Lbit_http_.str.10:
-	.asciz	"curl_easy_perform"
-	.size	.Lbit_http_.str.10, 18
+	.asciz	"curl_easy_init"
+	.size	.Lbit_http_.str.10, 15
 
 	.type	.Lbit_http_.str.11,@object               # @.str.11
 .Lbit_http_.str.11:
-	.asciz	"curl_easy_cleanup"
-	.size	.Lbit_http_.str.11, 18
+	.asciz	"curl_easy_setopt"
+	.size	.Lbit_http_.str.11, 17
 
 	.type	.Lbit_http_.str.12,@object               # @.str.12
 .Lbit_http_.str.12:
-	.asciz	"HTTP/"
-	.size	.Lbit_http_.str.12, 6
+	.asciz	"curl_easy_perform"
+	.size	.Lbit_http_.str.12, 18
 
 	.type	.Lbit_http_.str.13,@object               # @.str.13
 .Lbit_http_.str.13:
-	.asciz	"content-length"
-	.size	.Lbit_http_.str.13, 15
+	.asciz	"curl_easy_cleanup"
+	.size	.Lbit_http_.str.13, 18
 
 	.type	.Lbit_http_.str.14,@object               # @.str.14
 .Lbit_http_.str.14:
-	.asciz	"transfer-encoding"
-	.size	.Lbit_http_.str.14, 18
+	.asciz	"HTTP/"
+	.size	.Lbit_http_.str.14, 6
 
 	.type	.Lbit_http_.str.15,@object               # @.str.15
 .Lbit_http_.str.15:
-	.asciz	"chunked"
-	.size	.Lbit_http_.str.15, 8
+	.asciz	"content-length"
+	.size	.Lbit_http_.str.15, 15
 
 	.type	.Lbit_http_.str.16,@object               # @.str.16
 .Lbit_http_.str.16:
+	.asciz	"transfer-encoding"
+	.size	.Lbit_http_.str.16, 18
+
+	.type	.Lbit_http_.str.17,@object               # @.str.17
+.Lbit_http_.str.17:
+	.asciz	"chunked"
+	.size	.Lbit_http_.str.17, 8
+
+	.type	.Lbit_http_.str.18,@object               # @.str.18
+.Lbit_http_.str.18:
 	.asciz	"location"
-	.size	.Lbit_http_.str.16, 9
+	.size	.Lbit_http_.str.18, 9
+
+	.type	.Lbit_http_.str.19,@object               # @.str.19
+.Lbit_http_.str.19:
+	.asciz	"invalid release HTTP bounds"
+	.size	.Lbit_http_.str.19, 28
 .text

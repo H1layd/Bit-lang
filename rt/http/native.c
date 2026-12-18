@@ -15,6 +15,8 @@ extern void bit_die(const char *, long) __asm__("_bit_die") __attribute__((noret
 char *bit_fetch(const char *, long) __asm__("_bit_fetch");
 char *bit_http_post(const char *, const char *, long) __asm__("_bit_http_post");
 void bit_download(const char *, const char *, long) __asm__("_bit_download");
+char *bit_fetch_bounded(const char *, long, long, long) __asm__("_bit_fetch_bounded");
+void bit_download_bounded(const char *, const char *, long, long, long) __asm__("_bit_download_bounded");
 #else
 extern void bit_die(const char *, long) __attribute__((noreturn));
 #endif
@@ -44,9 +46,9 @@ static void http_initialize(void) {
 
 typedef struct {
     char *body;
-    size_t length, capacity, header_bytes;
+    size_t length, capacity, header_bytes, limit;
     FILE *file;
-    int error, length_seen, transfer_seen, location_seen;
+    int too_large, length_seen, transfer_seen, location_seen;
 } HttpOutput;
 
 static int url_allowed(const char *url) {
@@ -76,7 +78,16 @@ static size_t http_body(char *data, size_t size, size_t count, void *opaque) {
     HttpOutput *out = opaque;
     if (count && size > SIZE_MAX / count) return 0;
     size_t n = size * count;
-    if (out->file) return fwrite(data, 1, n, out->file);
+    if (out->limit && n > out->limit - out->length) {
+        out->too_large = 1;
+        return 0;
+    }
+    if (out->file) {
+        size_t written = fwrite(data, 1, n, out->file);
+        if (out->limit) out->length += written;
+        return written;
+    }
+    if (out->limit && memchr(data, 0, n)) return 0;
     if (n > SIZE_MAX - out->length - 1) return 0;
     size_t needed = out->length + n + 1;
     if (needed > out->capacity) {
@@ -85,6 +96,7 @@ static size_t http_body(char *data, size_t size, size_t count, void *opaque) {
             if (capacity > SIZE_MAX / 2) { capacity = needed; break; }
             capacity *= 2;
         }
+        if (out->limit && capacity > out->limit + 1) capacity = out->limit + 1;
         char *next = realloc(out->body, capacity);
         if (!next) return 0;
         out->body = next;
@@ -136,9 +148,12 @@ static size_t http_header(char *line, size_t size, size_t count, void *opaque) {
     return n;
 }
 
-static char *http_request(const char *url, const char *post, const char *path, long line) {
+static char *http_request(const char *url, const char *post, const char *path,
+                          long line, size_t limit, long timeout_ms) {
     CURL *easy = NULL;
     HttpOutput out = {0};
+    out.limit = limit;
+    CURLcode outcome = CURLE_OK;
     char *temporary = NULL;
     int fd = -1, ok = 0, temporary_created = 0;
     if (!url_allowed(url)) goto done;
@@ -173,8 +188,14 @@ static char *http_request(const char *url, const char *post, const char *path, l
     SET(CURLOPT_FOLLOWLOCATION, 1L);
     SET(CURLOPT_MAXREDIRS, 20L);
     SET(CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
-    SET(CURLOPT_REDIR_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+    SET(CURLOPT_REDIR_PROTOCOLS, (long)(limit && !strncasecmp(url, "https://", 8)
+        ? CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS)));
     SET(CURLOPT_NOSIGNAL, 1L);
+    if (limit) {
+        SET(CURLOPT_CONNECTTIMEOUT_MS, timeout_ms < 10000L ? timeout_ms : 10000L);
+        SET(CURLOPT_TIMEOUT_MS, timeout_ms);
+        SET(CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)limit);
+    }
     SET(CURLOPT_SSL_VERIFYPEER, 1L);
     SET(CURLOPT_SSL_VERIFYHOST, 2L);
     SET(CURLOPT_WRITEFUNCTION, http_body);
@@ -182,7 +203,8 @@ static char *http_request(const char *url, const char *post, const char *path, l
     SET(CURLOPT_HEADERFUNCTION, http_header);
     SET(CURLOPT_HEADERDATA, &out);
     if (post) SET(CURLOPT_POSTFIELDS, post);
-    if (easy_perform_fn(easy) != CURLE_OK) goto done;
+    outcome = easy_perform_fn(easy);
+    if (outcome != CURLE_OK) goto done;
     if (out.file) {
         int close_error = fclose(out.file);
         out.file = NULL;
@@ -197,10 +219,32 @@ done:
     if (out.file) fclose(out.file);
     if (fd >= 0) close(fd);
     if (temporary) { if (!ok && temporary_created) unlink(temporary); free(temporary); }
-    if (!ok) { free(out.body); bit_die("HTTP request error", line); }
+    if (!ok) {
+        free(out.body);
+        if (limit && (out.too_large || outcome == CURLE_FILESIZE_EXCEEDED))
+            bit_die("release HTTP body exceeds the size limit", line);
+        if (limit && outcome == CURLE_OPERATION_TIMEDOUT)
+            bit_die("release HTTP transfer timed out", line);
+        bit_die("HTTP request error", line);
+    }
     return out.body;
 }
 
-char *bit_fetch(const char *url, long line) { return http_request(url, NULL, NULL, line); }
-char *bit_http_post(const char *url, const char *body, long line) { return http_request(url, body, NULL, line); }
-void bit_download(const char *url, const char *path, long line) { (void)http_request(url, NULL, path, line); }
+char *bit_fetch(const char *url, long line) { return http_request(url, NULL, NULL, line, 0, 0); }
+char *bit_http_post(const char *url, const char *body, long line) { return http_request(url, body, NULL, line, 0, 0); }
+void bit_download(const char *url, const char *path, long line) { (void)http_request(url, NULL, path, line, 0, 0); }
+
+static void validate_release_bounds(long limit, long timeout_ms, long line) {
+    if (limit < 1 || limit > 16777216L || timeout_ms < 1 || timeout_ms > 60000L)
+        bit_die("invalid release HTTP bounds", line);
+}
+
+char *bit_fetch_bounded(const char *url, long limit, long timeout_ms, long line) {
+    validate_release_bounds(limit, timeout_ms, line);
+    return http_request(url, NULL, NULL, line, (size_t)limit, timeout_ms);
+}
+
+void bit_download_bounded(const char *url, const char *path, long limit, long timeout_ms, long line) {
+    validate_release_bounds(limit, timeout_ms, line);
+    (void)http_request(url, NULL, path, line, (size_t)limit, timeout_ms);
+}

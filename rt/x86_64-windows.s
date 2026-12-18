@@ -2903,20 +2903,64 @@ _bit_fetch:                         # rdi=url, rsi=source line
     mov rcx, rsi
     xor esi, esi
     xor edx, edx
+    xor r8d, r8d                  # ordinary HTTP: no release limits
+    xor r9d, r9d
     jmp _bit_http_native
 
 _bit_http_post:                     # rdi=url, rsi=body, rdx=source line
     mov rcx, rdx
     xor edx, edx
+    xor r8d, r8d                  # ordinary HTTP: no release limits
+    xor r9d, r9d
     jmp _bit_http_native
 
 _bit_download:                      # rdi=url, rsi=path, rdx=source line
     mov rcx, rdx
     mov rdx, rsi
     xor esi, esi
+    xor r8d, r8d                  # ordinary HTTP: no release limits
+    xor r9d, r9d
     jmp _bit_http_native
 
-_bit_http_native:                   # url, post body or 0, file path or 0, source line
+_bit_fetch_bounded:                 # url, cap, timeout ms, source line
+    mov r8, rsi
+    mov r9, rdx
+    xor esi, esi
+    xor edx, edx
+    jmp Lbit_http_bounded
+
+_bit_download_bounded:              # url, path, cap, timeout ms, source line
+    mov r9, rcx
+    mov rcx, r8
+    mov r8, rdx
+    mov rdx, rsi
+    xor esi, esi
+Lbit_http_bounded:
+    cmp r8, 1
+    jl Lbit_http_bad_bounds
+    cmp r8, 16777216
+    jg Lbit_http_bad_bounds
+    cmp r9, 1
+    jl Lbit_http_bad_bounds
+    cmp r9, 60000
+    jle _bit_http_native
+Lbit_http_bad_bounds:
+    lea rdi, [rip + Lrt_ehttp_bounds]
+    mov rsi, rcx
+    jmp _bit_die
+
+_bit_http_remaining:                # absolute tick -> milliseconds or 0
+    sub rsp, 40
+    mov [rsp + 32], rdi
+    call GetTickCount64
+    mov rcx, [rsp + 32]
+    sub rcx, rax
+    mov eax, 0
+    cmova rax, rcx
+    add rsp, 40
+    ret
+
+_bit_http_native:                   # url, post or 0, path or 0, line, cap, timeout ms
     push rbp
     mov rbp, rsp
     push rbx
@@ -2924,7 +2968,7 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     push r13
     push r14
     push r15
-    sub rsp, 488
+    sub rsp, 520
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
@@ -2954,6 +2998,14 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     mov qword ptr [rsp + 424], 0  # sibling temporary path
     mov dword ptr [rsp + 432], -1 # temporary file descriptor
     mov dword ptr [rsp + 448], 0  # temporary file exists
+    mov [rsp + 488], r8          # body cap; zero for ordinary HTTP
+    mov [rsp + 496], r9          # release deadline after conversion below
+    mov dword ptr [rsp + 512], 0 # release failure: 1 size, 2 timeout
+    test r9, r9
+    jz Lbit_http_url
+    call GetTickCount64
+    add [rsp + 496], rax
+Lbit_http_url:
     test rbx, rbx
     jz 90f
     cmp byte ptr [rbx], 0
@@ -3025,6 +3077,15 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     test rax, rax
     jz 90f
     mov [rsp + 456], rax
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_utf16
+    mov rcx, [rsp + 224]
+    lea rdx, [rip + Lrt_wh_timeouts]
+    call GetProcAddress
+    test rax, rax
+    jz 90f
+    mov [rsp + 504], rax
+Lbit_http_utf16:
     # Convert the UTF-8 URL to UTF-16 without accepting invalid sequences.
     mov ecx, 65001
     mov edx, 8                     # MB_ERR_INVALID_CHARS
@@ -3142,7 +3203,25 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     test rax, rax
     jz 90f
     mov [rsp + 200], rax
-    mov rcx, rax
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_connect
+    # Cap each synchronous resolve/connect/send/receive by the remaining budget.
+    mov rdi, [rsp + 496]
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_timeout
+    mov edx, 10000
+    cmp eax, edx
+    cmovb edx, eax
+    mov rcx, [rsp + 200]
+    mov r8d, edx
+    mov r9d, edx
+    mov [rsp + 32], rdx
+    call qword ptr [rsp + 504]
+    test eax, eax
+    jz 90f
+Lbit_http_connect:
+    mov rcx, [rsp + 200]
     mov rdx, [rsp + 184]
     movzx r8d, word ptr [rsp + 100] # port
     xor r9d, r9d
@@ -3185,7 +3264,22 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     cmp rax, rcx
     ja 90f
     mov [rsp + 280], rax
-5:  mov rcx, [rsp + 216]
+5:  cmp qword ptr [rsp + 488], 0
+    je Lbit_http_send
+    mov rdi, [rsp + 496]
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_timeout
+    mov [rsp + 464], eax
+    mov rcx, [rsp + 216]
+    mov edx, 7                    # WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT
+    lea r8, [rsp + 464]
+    mov r9d, 4
+    call qword ptr [rsp + 456]
+    test eax, eax
+    jz 90f
+Lbit_http_send:
+    mov rcx, [rsp + 216]
     xor edx, edx
     xor r8d, r8d
     test r12, r12
@@ -3199,12 +3293,27 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     mov qword ptr [rsp + 48], 0
     call qword ptr [rsp + 328]
     test eax, eax
+    jz Lbit_http_transfer_error
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_receive
+    mov rdi, [rsp + 496]
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_timeout
+    mov [rsp + 464], eax
+    mov rcx, [rsp + 216]
+    mov edx, 7                    # update absolute budget after sending
+    lea r8, [rsp + 464]
+    mov r9d, 4
+    call qword ptr [rsp + 456]
+    test eax, eax
     jz 90f
+Lbit_http_receive:
     mov rcx, [rsp + 216]
     xor edx, edx
     call qword ptr [rsp + 336]
     test eax, eax
-    jz 90f
+    jz Lbit_http_transfer_error
     # WinHttpReadData can report EOF without detecting a truncated response.
     # Record the advertised length and verify it after reading the body.
     mov dword ptr [rsp + 404], 0  # has content length
@@ -3280,7 +3389,19 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     cmp dword ptr [rsp + 420], 0
     jne 61f                     # 204/304 never carry a body
     mov dword ptr [rsp + 404], 1
-61: mov edi, 8192
+    mov rax, [rsp + 488]
+    test rax, rax
+    jz 61f
+    cmp [rsp + 392], rax
+    ja Lbit_http_large
+61: cmp qword ptr [rsp + 488], 0
+    je Lbit_http_buffer
+    mov rdi, [rsp + 496]
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_timeout
+Lbit_http_buffer:
+    mov edi, 8192
     call _bit_alloc
     mov [rsp + 376], rax
     test r13, r13
@@ -3304,17 +3425,65 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     mov dword ptr [rsp + 432], -1
     jmp 7f
 6:  mov edi, 8192
+    mov rax, [rsp + 488]
+    test rax, rax
+    jz Lbit_http_text_alloc
+    inc rax
+    cmp rax, rdi
+    cmovb rdi, rax
+Lbit_http_text_alloc:
+    mov [rsp + 256], rdi
     call _bit_alloc
     mov [rsp + 240], rax
-    mov qword ptr [rsp + 256], 8192
-7:  mov dword ptr [rsp + 272], 0
+7:  cmp qword ptr [rsp + 488], 0
+    je Lbit_http_read
+    mov rdi, [rsp + 496]
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_timeout
+    cmp eax, 10000
+    jae Lbit_http_read
+    mov [rsp + 464], eax
+    mov rcx, [rsp + 216]
+    mov edx, 6                    # WINHTTP_OPTION_RECEIVE_TIMEOUT
+    lea r8, [rsp + 464]
+    mov r9d, 4
+    call qword ptr [rsp + 456]
+    test eax, eax
+    jz 90f
+Lbit_http_read:
+    mov dword ptr [rsp + 272], 0
     mov rcx, [rsp + 216]
     mov rdx, [rsp + 376]
     mov r8d, 8192
     lea r9, [rsp + 272]
     call qword ptr [rsp + 344]
     test eax, eax
-    jz 90f
+    jz Lbit_http_transfer_error
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_byte_count
+    mov rdi, [rsp + 496]
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_timeout
+    mov eax, [rsp + 272]
+    mov rcx, [rsp + 488]
+    sub rcx, [rsp + 248]
+    cmp rax, rcx
+    ja Lbit_http_large
+    test r13, r13
+    jnz Lbit_http_byte_count
+    # Release metadata is text; reject NUL instead of exposing a partial string.
+    mov r10, [rsp + 376]
+    xor r11d, r11d
+Lbit_http_text_check:
+    cmp r11d, eax
+    jae Lbit_http_byte_count
+    cmp byte ptr [r10 + r11], 0
+    je 90f
+    inc r11d
+    jmp Lbit_http_text_check
+Lbit_http_byte_count:
     mov eax, [rsp + 272]
     test eax, eax
     jz 8f
@@ -3344,6 +3513,13 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     jc 90f
     cmp rsi, rax
     jb 72b
+    mov rcx, [rsp + 488]
+    test rcx, rcx
+    jz Lbit_http_text_grow
+    inc rcx
+    cmp rsi, rcx
+    cmova rsi, rcx
+Lbit_http_text_grow:
     mov [rsp + 256], rsi
     mov rdi, [rsp + 240]
     call _w_realloc
@@ -3383,6 +3559,18 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     mov r15, rax
     mov qword ptr [rsp + 240], 0
 81: mov qword ptr [rsp + 264], 0
+    jmp 90f
+Lbit_http_transfer_error:
+    cmp qword ptr [rsp + 488], 0
+    je 90f
+    call GetLastError
+    cmp eax, 12002               # ERROR_WINHTTP_TIMEOUT
+    jne 90f
+Lbit_http_timeout:
+    mov dword ptr [rsp + 512], 2
+    jmp 90f
+Lbit_http_large:
+    mov dword ptr [rsp + 512], 1
 90: mov rdi, [rsp + 232]
     test rdi, rdi
     jz 91f
@@ -3430,7 +3618,7 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     jne 99f
     mov qword ptr [rip + Lrt_status], 0
     mov rax, r15
-    add rsp, 488
+    add rsp, 520
     pop r15
     pop r14
     pop r13
@@ -3443,6 +3631,13 @@ _bit_http_native:                   # url, post body or 0, file path or 0, sourc
     call _w_free
     # URLs can contain credentials or tokens; do not include them in an error.
     lea rdi, [rip + Lrt_ehttp]
+    mov eax, [rsp + 512]
+    cmp eax, 1
+    lea rcx, [rip + Lrt_ehttp_large]
+    cmove rdi, rcx
+    cmp eax, 2
+    lea rcx, [rip + Lrt_ehttp_timeout]
+    cmove rdi, rcx
     mov rsi, r14
     call _bit_die
 
@@ -10551,6 +10746,7 @@ Lrt_wh_receive: .asciz "WinHttpReceiveResponse"
 Lrt_wh_read: .asciz "WinHttpReadData"
 Lrt_wh_query: .asciz "WinHttpQueryHeaders"
 Lrt_wh_setoption: .asciz "WinHttpSetOption"
+Lrt_wh_timeouts: .asciz "WinHttpSetTimeouts"
 Lrt_wh_close: .asciz "WinHttpCloseHandle"
 .p2align 1
 Lrt_wh_agent: .short 98,105,116,47,49,46,48,0
@@ -10585,6 +10781,9 @@ Lrt_esend: .asciz "send error"
 Lrt_erecv: .asciz "receive error"
 Lrt_edns: .asciz "cannot resolve the host address"
 Lrt_ehttp: .asciz "HTTP request error"
+Lrt_ehttp_large: .asciz "release HTTP body exceeds the size limit"
+Lrt_ehttp_timeout: .asciz "release HTTP transfer timed out"
+Lrt_ehttp_bounds: .asciz "invalid release HTTP bounds"
 Lrt_esignal: .asciz "cannot install the signal handler"
 Lrt_ethread: .asciz "cannot create a thread"
 Lrt_ewait_thread: .asciz "cannot wait for the thread"

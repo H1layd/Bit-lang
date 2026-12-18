@@ -8874,6 +8874,8 @@ _bit_fetch:                             ## @bit_fetch
 	mov	rcx, rsi
 	xor	esi, esi
 	xor	edx, edx
+	xor	r8d, r8d
+	xor	r9d, r9d
 	pop	rbp
 	jmp	_http_request                   ## TAILCALL
                                         ## -- End function
@@ -8887,92 +8889,422 @@ _http_request:                          ## @http_request
 	push	r13
 	push	r12
 	push	rbx
-	sub	rsp, 88
-	mov	r12, rcx
-	mov	r14, rdx
-	mov	r13, rsi
-	mov	rbx, rdi
+	sub	rsp, 120
+	mov	qword ptr [rbp - 152], r9       ## 8-byte Spill
+	mov	r15, rcx
+	mov	r13, rdx
+	mov	r12, rsi
+	mov	r14, rdi
 	xorps	xmm0, xmm0
-	movaps	xmmword ptr [rbp - 96], xmm0
 	movaps	xmmword ptr [rbp - 112], xmm0
+	movaps	xmmword ptr [rbp - 96], xmm0
 	movaps	xmmword ptr [rbp - 128], xmm0
-	mov	qword ptr [rbp - 80], 0
-	lea	rsi, [rip + L_.str.4]
-	mov	r15d, 8
+	movaps	xmmword ptr [rbp - 144], xmm0
+	mov	qword ptr [rbp - 72], r8        ## 8-byte Spill
+	mov	qword ptr [rbp - 112], r8
+	lea	rsi, [rip + L_.str.3]
+	mov	ebx, 8
 	mov	edx, 8
 	call	_strncasecmp
 	test	eax, eax
-	mov	qword ptr [rbp - 72], r12       ## 8-byte Spill
-	je	LBB1_3
+	mov	qword ptr [rbp - 64], r15       ## 8-byte Spill
+	je	LBB1_2
 ## %bb.1:
-	lea	rsi, [rip + L_.str.5]
-	mov	r15d, 7
+	lea	rsi, [rip + L_.str.7]
+	mov	ebx, 7
 	mov	edx, 7
-	mov	rdi, rbx
+	mov	rdi, r14
 	call	_strncasecmp
 	test	eax, eax
-	je	LBB1_3
-## %bb.2:
-	xor	r15d, r15d
-	mov	r13b, 1
-	mov	r14d, -1
-	jmp	LBB1_6
-LBB1_3:
-	mov	qword ptr [rbp - 64], r13       ## 8-byte Spill
-	mov	qword ptr [rbp - 56], r14       ## 8-byte Spill
-	movzx	edx, byte ptr [rbx + r15]
-	mov	r13b, 1
-	mov	r14d, -1
+	jne	LBB1_73
+LBB1_2:
+	movzx	edx, byte ptr [r14 + rbx]
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
 	cmp	rdx, 63
-	ja	LBB1_19
-## %bb.4:
+	ja	LBB1_4
+## %bb.3:
 	movabs	rax, -9223231265006682111
 	bt	rax, rdx
-	jae	LBB1_19
+	jb	LBB1_25
+LBB1_4:
+	cmp	dl, 33
+	jae	LBB1_11
 LBB1_5:
-	xor	r15d, r15d
-LBB1_6:
-	xor	r12d, r12d
-	xor	edi, edi
-LBB1_7:
-	test	rdi, rdi
-	je	LBB1_9
+	test	dl, dl
+	jne	LBB1_25
+## %bb.6:
+	mov	qword ptr [rbp - 80], r12       ## 8-byte Spill
+	lea	rdi, [rip + _http_once]
+	lea	rsi, [rip + _http_initialize]
+	call	_pthread_once
+	cmp	byte ptr [rip + _http_available], 0
+	je	LBB1_72
+## %bb.7:
+	call	qword ptr [rip + _easy_init_fn]
+	test	rax, rax
+	je	LBB1_25
 ## %bb.8:
-	call	qword ptr [rip + _easy_cleanup_fn]
-LBB1_9:
-	mov	rdi, qword ptr [rbp - 96]
-	test	rdi, rdi
-	je	LBB1_11
+	mov	r12, rax
+	test	r13, r13
+	je	LBB1_27
+## %bb.9:
+	mov	rdi, r13
+	mov	esi, 47
+	call	_strrchr
+	mov	rbx, rax
+	sub	rbx, r13
+	inc	rbx
+	test	rax, rax
+	cmove	rbx, rax
+	mov	al, 1
+	mov	dword ptr [rbp - 52], eax       ## 4-byte Spill
+	mov	dword ptr [rbp - 56], -1        ## 4-byte Folded Spill
+	cmp	rbx, -18
+	jbe	LBB1_40
 ## %bb.10:
-	call	_fclose
+	xor	r15d, r15d
+	xor	ebx, ebx
+	jmp	LBB1_29
 LBB1_11:
-	test	r14d, r14d
-	js	LBB1_13
-## %bb.12:
-	mov	edi, r14d
+	add	rbx, r14
+	mov	ecx, 1
+	movabs	rax, -9223231265006682112
+	jmp	LBB1_14
+	.p2align	4
+LBB1_12:                                ##   in Loop: Header=BB1_14 Depth=1
+	add	rbx, 2
+LBB1_13:                                ##   in Loop: Header=BB1_14 Depth=1
+	movzx	edx, byte ptr [rbx + 1]
+	inc	rbx
+	cmp	dl, 32
+	jbe	LBB1_5
+LBB1_14:                                ## =>This Inner Loop Header: Depth=1
+	cmp	dl, 92
+	je	LBB1_25
+## %bb.15:                              ##   in Loop: Header=BB1_14 Depth=1
+	movzx	esi, dl
+	cmp	esi, 127
+	je	LBB1_25
+## %bb.16:                              ##   in Loop: Header=BB1_14 Depth=1
+	test	ecx, ecx
+	setne	dil
+	cmp	dl, 64
+	sete	r8b
+	test	r8b, dil
+	jne	LBB1_25
+## %bb.17:                              ##   in Loop: Header=BB1_14 Depth=1
+	cmp	dl, 63
+	ja	LBB1_20
+## %bb.18:                              ##   in Loop: Header=BB1_14 Depth=1
+	bt	rax, rsi
+	jae	LBB1_20
+## %bb.19:                              ##   in Loop: Header=BB1_14 Depth=1
+	xor	ecx, ecx
+LBB1_20:                                ##   in Loop: Header=BB1_14 Depth=1
+	cmp	dl, 37
+	jne	LBB1_13
+## %bb.21:                              ##   in Loop: Header=BB1_14 Depth=1
+	movzx	esi, byte ptr [rbx + 1]
+	test	sil, sil
+	je	LBB1_25
+## %bb.22:                              ##   in Loop: Header=BB1_14 Depth=1
+	movzx	edx, byte ptr [rbx + 2]
+	test	dl, dl
+	je	LBB1_25
+## %bb.23:                              ##   in Loop: Header=BB1_14 Depth=1
+	or	sil, 32
+	lea	edi, [rsi - 48]
+	cmp	dil, 10
+	setae	dil
+	add	sil, -97
+	cmp	sil, 6
+	setae	sil
+	test	dil, sil
+	jne	LBB1_25
+## %bb.24:                              ##   in Loop: Header=BB1_14 Depth=1
+	or	dl, 32
+	lea	esi, [rdx - 48]
+	cmp	sil, 10
+	setae	sil
+	add	dl, -97
+	cmp	dl, 6
+	setae	dl
+	test	sil, dl
+	je	LBB1_12
+LBB1_25:
+	mov	rdi, qword ptr [rbp - 144]
+	call	_free
+	cmp	qword ptr [rbp - 72], 0         ## 8-byte Folded Reload
+	jne	LBB1_67
+LBB1_26:
+	lea	rdi, [rip + L_.str.6]
+	mov	rsi, qword ptr [rbp - 64]       ## 8-byte Reload
+	call	_bit_die
+LBB1_27:
+	xor	r15d, r15d
+	xor	ebx, ebx
+LBB1_28:
+	mov	rdi, r12
+	mov	esi, 10002
+	mov	rdx, r14
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	mov	cl, 1
+	mov	dword ptr [rbp - 52], ecx       ## 4-byte Spill
+	mov	dword ptr [rbp - 56], -1        ## 4-byte Folded Spill
+	test	eax, eax
+	je	LBB1_43
+LBB1_29:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	jmp	LBB1_30
+LBB1_40:
+	lea	rdi, [rbx + 17]
+	call	_malloc
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	test	rax, rax
+	je	LBB1_65
+## %bb.41:
+	mov	r15, rax
+	mov	rdi, rax
+	mov	rsi, r13
+	mov	rdx, rbx
+	call	_memcpy
+	movabs	rax, 8101803301540553262
+	mov	qword ptr [r15 + rbx], rax
+	movabs	rax, 6365935209750736249
+	mov	qword ptr [r15 + rbx + 8], rax
+	mov	byte ptr [r15 + rbx + 16], 0
+	mov	rdi, r15
+	call	_mkstemp
+	test	eax, eax
+	mov	dword ptr [rbp - 56], eax       ## 4-byte Spill
+	js	LBB1_66
+## %bb.42:
+	lea	rsi, [rip + L_.str.1]
+	mov	edi, eax
+	call	_fdopen
+	mov	qword ptr [rbp - 104], rax
+	mov	ebx, 1
+	test	rax, rax
+	jne	LBB1_28
+	jmp	LBB1_30
+LBB1_43:
+	lea	rdx, [rip + L_.str.2]
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 10018
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.44:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	edx, 1
+	mov	rdi, r12
+	mov	esi, 52
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.45:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	edx, 20
+	mov	rdi, r12
+	mov	esi, 68
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.46:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	edx, 3
+	mov	rdi, r12
+	mov	esi, 181
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.47:
+	mov	rcx, qword ptr [rip + _easy_setopt_fn]
+	cmp	qword ptr [rbp - 72], 0         ## 8-byte Folded Reload
+	mov	edx, 3
+	je	LBB1_49
+## %bb.48:
+	lea	rsi, [rip + L_.str.3]
+	mov	edx, 8
+	mov	rdi, r14
+	mov	r14, rcx
+	call	_strncasecmp
+	mov	rcx, r14
+	cmp	eax, 1
+	mov	edx, 3
+	sbb	rdx, 0
+LBB1_49:
+	mov	rdi, r12
+	mov	esi, 182
+	xor	eax, eax
+	call	rcx
+	test	eax, eax
+	jne	LBB1_29
+## %bb.50:
+	mov	edx, 1
+	mov	rdi, r12
+	mov	esi, 99
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_29
+## %bb.51:
+	cmp	qword ptr [rbp - 72], 0         ## 8-byte Folded Reload
+	je	LBB1_55
+## %bb.52:
+	mov	r14, qword ptr [rbp - 152]      ## 8-byte Reload
+	cmp	r14, 10000
+	mov	edx, 10000
+	cmovl	rdx, r14
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 156
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.53:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 155
+	mov	rdx, r14
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.54:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 30117
+	mov	rdx, qword ptr [rbp - 72]       ## 8-byte Reload
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+LBB1_55:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	edx, 1
+	mov	rdi, r12
+	mov	esi, 64
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.56:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	edx, 2
+	mov	rdi, r12
+	mov	esi, 81
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.57:
+	lea	rdx, [rip + _http_body]
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 20011
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.58:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	lea	rdx, [rbp - 144]
+	mov	rdi, r12
+	mov	esi, 10001
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.59:
+	lea	rdx, [rip + _http_header]
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	mov	rdi, r12
+	mov	esi, 20079
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.60:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	lea	rdx, [rbp - 144]
+	mov	rdi, r12
+	mov	esi, 10029
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_30
+## %bb.61:
+	cmp	qword ptr [rbp - 80], 0         ## 8-byte Folded Reload
+	je	LBB1_63
+## %bb.62:
+	mov	rdi, r12
+	mov	esi, 10015
+	mov	rdx, qword ptr [rbp - 80]       ## 8-byte Reload
+	xor	eax, eax
+	call	qword ptr [rip + _easy_setopt_fn]
+	test	eax, eax
+	jne	LBB1_29
+LBB1_63:
+	mov	rdi, r12
+	call	qword ptr [rip + _easy_perform_fn]
+	test	eax, eax
+	je	LBB1_74
+## %bb.64:
+                                        ## kill: def $eax killed $eax def $rax
+	mov	qword ptr [rbp - 48], rax       ## 8-byte Spill
+	jmp	LBB1_30
+LBB1_65:
+	xor	r15d, r15d
+LBB1_66:
+	xor	ebx, ebx
+LBB1_30:
+	mov	rdi, r12
+	call	qword ptr [rip + _easy_cleanup_fn]
+	mov	rdi, qword ptr [rbp - 104]
+	test	rdi, rdi
+	je	LBB1_32
+## %bb.31:
+	call	_fclose
+LBB1_32:
+	mov	edi, dword ptr [rbp - 56]       ## 4-byte Reload
+	test	edi, edi
+	js	LBB1_34
+## %bb.33:
 	call	_close
-LBB1_13:
-	test	r12, r12
-	je	LBB1_17
-## %bb.14:
-	test	r15d, r15d
+LBB1_34:
+	test	r15, r15
+	je	LBB1_38
+## %bb.35:
+	test	ebx, ebx
 	sete	al
-	mov	ecx, r13d
+	mov	ebx, dword ptr [rbp - 52]       ## 4-byte Reload
+	mov	ecx, ebx
 	xor	cl, 1
 	or	cl, al
-	jne	LBB1_16
-## %bb.15:
-	mov	rdi, r12
+	jne	LBB1_37
+## %bb.36:
+	mov	rdi, r15
 	call	_unlink
-LBB1_16:
-	mov	rdi, r12
+LBB1_37:
+	mov	rdi, r15
 	call	_free
-LBB1_17:
-	mov	rax, qword ptr [rbp - 128]
-	test	r13b, r13b
-	jne	LBB1_64
-## %bb.18:
-	add	rsp, 88
+	test	bl, bl
+	je	LBB1_39
+	jmp	LBB1_25
+LBB1_38:
+	cmp	byte ptr [rbp - 52], 0          ## 1-byte Folded Reload
+	jne	LBB1_25
+LBB1_39:
+	mov	rax, qword ptr [rbp - 144]
+	add	rsp, 120
 	pop	rbx
 	pop	r12
 	pop	r13
@@ -8980,323 +9312,59 @@ LBB1_17:
 	pop	r15
 	pop	rbp
 	ret
-LBB1_19:
-	cmp	dl, 33
-	jae	LBB1_29
-## %bb.20:
-	mov	esi, edx
-LBB1_21:
-	test	sil, sil
-	jne	LBB1_5
-## %bb.22:
-	lea	rdi, [rip + _http_once]
-	lea	rsi, [rip + _http_initialize]
-	call	_pthread_once
-	cmp	byte ptr [rip + _http_available], 0
-	je	LBB1_71
-## %bb.23:
-	call	qword ptr [rip + _easy_init_fn]
-	test	rax, rax
-	je	LBB1_5
-## %bb.24:
-	mov	rdi, rax
-	mov	r14, qword ptr [rbp - 56]       ## 8-byte Reload
-	test	r14, r14
-	mov	qword ptr [rbp - 48], rax       ## 8-byte Spill
-	je	LBB1_48
-## %bb.25:
-	mov	rdi, r14
-	mov	esi, 47
-	call	_strrchr
-	mov	r15, rax
-	sub	r15, r14
-	inc	r15
-	test	rax, rax
-	cmove	r15, rax
-	mov	r14d, -1
-	cmp	r15, -18
-	ja	LBB1_45
-## %bb.26:
-	lea	rdi, [r15 + 17]
-	call	_malloc
-	test	rax, rax
-	je	LBB1_45
-## %bb.27:
-	mov	r12, rax
-	mov	rdi, rax
-	mov	rsi, qword ptr [rbp - 56]       ## 8-byte Reload
-	mov	rdx, r15
-	call	_memcpy
-	movaps	xmm0, xmmword ptr [rip + L___const.http_request.suffix]
-	movups	xmmword ptr [r12 + r15], xmm0
-	mov	byte ptr [r12 + r15 + 16], 0
-	mov	rdi, r12
-	call	_mkstemp
-	mov	r14d, eax
-	test	eax, eax
-	js	LBB1_63
-## %bb.28:
-	lea	rsi, [rip + L_.str.1]
-	mov	edi, r14d
-	call	_fdopen
-	mov	qword ptr [rbp - 96], rax
-	test	rax, rax
-	setne	cl
-	xor	edx, edx
-	neg	rax
-	sbb	edx, edx
-	or	r14d, edx
-	mov	r15d, 1
-	jmp	LBB1_47
-LBB1_29:
-	add	r15, rbx
-	mov	eax, 1
-	movabs	rcx, -9223231265006682112
-	jmp	LBB1_32
-LBB1_30:                                ##   in Loop: Header=BB1_32 Depth=1
-	mov	r15, rdx
-LBB1_31:                                ##   in Loop: Header=BB1_32 Depth=1
-	movzx	edx, byte ptr [r15 + 1]
-	inc	r15
-	mov	esi, edx
-	cmp	dl, 32
-	jbe	LBB1_21
-LBB1_32:                                ## =>This Loop Header: Depth=1
-                                        ##     Child Loop BB1_42 Depth 2
-	mov	sil, 1
-	cmp	dl, 92
-	je	LBB1_21
-## %bb.33:                              ##   in Loop: Header=BB1_32 Depth=1
-	movzx	edi, dl
-	cmp	edi, 127
-	je	LBB1_21
-## %bb.34:                              ##   in Loop: Header=BB1_32 Depth=1
-	test	eax, eax
-	setne	r8b
-	cmp	dl, 64
-	sete	r9b
-	test	r9b, r8b
-	jne	LBB1_21
-## %bb.35:                              ##   in Loop: Header=BB1_32 Depth=1
-	cmp	dl, 63
-	ja	LBB1_38
-## %bb.36:                              ##   in Loop: Header=BB1_32 Depth=1
-	bt	rcx, rdi
-	jae	LBB1_38
-## %bb.37:                              ##   in Loop: Header=BB1_32 Depth=1
-	xor	eax, eax
-LBB1_38:                                ##   in Loop: Header=BB1_32 Depth=1
-	cmp	dl, 37
-	jne	LBB1_31
-## %bb.39:                              ##   in Loop: Header=BB1_32 Depth=1
-	cmp	byte ptr [r15 + 1], 0
-	je	LBB1_21
-## %bb.40:                              ##   in Loop: Header=BB1_32 Depth=1
-	cmp	byte ptr [r15 + 2], 0
-	je	LBB1_21
-## %bb.41:                              ##   in Loop: Header=BB1_32 Depth=1
-	lea	rdx, [r15 + 2]
-	xor	esi, esi
-	.p2align	4
-LBB1_42:                                ##   Parent Loop BB1_32 Depth=1
-                                        ## =>  This Inner Loop Header: Depth=2
-	movzx	edi, byte ptr [r15 + rsi + 1]
-	or	dil, 32
-	lea	r8d, [rdi - 48]
-	cmp	r8b, 10
-	setb	r8b
-	add	dil, -97
-	cmp	dil, 6
-	setb	dil
-	or	dil, r8b
-	je	LBB1_44
-## %bb.43:                              ##   in Loop: Header=BB1_42 Depth=2
-	inc	rsi
-	cmp	rsi, 2
-	jne	LBB1_42
-	jmp	LBB1_30
-LBB1_44:
-	xor	r15d, r15d
-	mov	r13b, 1
-	jmp	LBB1_6
-LBB1_45:
-	xor	r15d, r15d
-	xor	r12d, r12d
-LBB1_46:
-	xor	ecx, ecx
-LBB1_47:
-	test	cl, cl
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	je	LBB1_7
-	jmp	LBB1_49
-LBB1_48:
-	xor	r15d, r15d
-	mov	r14d, -1
-	xor	r12d, r12d
-LBB1_49:
-	mov	esi, 10002
-	mov	rdx, rbx
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.50:
-	lea	rdx, [rip + L_.str.2]
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 10018
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.51:
-	mov	edx, 1
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 52
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.52:
-	mov	edx, 20
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 68
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.53:
-	mov	edx, 3
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 181
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.54:
-	mov	edx, 3
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 182
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.55:
-	mov	edx, 1
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 99
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.56:
-	mov	edx, 1
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 64
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.57:
-	mov	edx, 2
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 81
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.58:
-	lea	rdx, [rip + _http_body]
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 20011
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.59:
-	lea	rdx, [rbp - 128]
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 10001
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.60:
-	lea	rdx, [rip + _http_header]
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 20079
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
-## %bb.61:
-	lea	rdx, [rbp - 128]
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 10029
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	je	LBB1_65
-LBB1_62:
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	jmp	LBB1_7
-LBB1_63:
-	xor	r15d, r15d
-	jmp	LBB1_46
-LBB1_64:
-	mov	rdi, rax
-	call	_free
-	lea	rdi, [rip + L_.str.3]
-	mov	rsi, qword ptr [rbp - 72]       ## 8-byte Reload
-	call	_bit_die
-LBB1_65:
-	cmp	qword ptr [rbp - 64], 0         ## 8-byte Folded Reload
-	je	LBB1_67
-## %bb.66:
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	mov	esi, 10015
-	mov	rdx, qword ptr [rbp - 64]       ## 8-byte Reload
-	xor	eax, eax
-	call	qword ptr [rip + _easy_setopt_fn]
-	test	eax, eax
-	jne	LBB1_62
 LBB1_67:
-	mov	rdi, qword ptr [rbp - 48]       ## 8-byte Reload
-	call	qword ptr [rip + _easy_perform_fn]
-	test	eax, eax
-	jne	LBB1_62
+	cmp	dword ptr [rbp - 48], 63        ## 4-byte Folded Reload
+	je	LBB1_71
 ## %bb.68:
-	mov	rdi, qword ptr [rbp - 96]
-	test	rdi, rdi
-	je	LBB1_72
+	cmp	dword ptr [rbp - 96], 0
+	jne	LBB1_71
 ## %bb.69:
-	call	_fclose
-	mov	qword ptr [rbp - 96], 0
-	test	eax, eax
-	jne	LBB1_62
+	cmp	dword ptr [rbp - 48], 28        ## 4-byte Folded Reload
+	jne	LBB1_26
 ## %bb.70:
-	mov	rdi, r12
-	mov	rsi, qword ptr [rbp - 56]       ## 8-byte Reload
-	call	_rename
-	test	eax, eax
-	jne	LBB1_62
-	jmp	LBB1_74
+	lea	rdi, [rip + L_.str.5]
+	mov	rsi, qword ptr [rbp - 64]       ## 8-byte Reload
+	call	_bit_die
 LBB1_71:
-	lea	rdi, [rip + L_.str]
-	mov	rsi, r12
+	lea	rdi, [rip + L_.str.4]
+	mov	rsi, qword ptr [rbp - 64]       ## 8-byte Reload
 	call	_bit_die
 LBB1_72:
-	cmp	qword ptr [rbp - 128], 0
-	jne	LBB1_74
-## %bb.73:
+	lea	rdi, [rip + L_.str]
+	mov	rsi, qword ptr [rbp - 64]       ## 8-byte Reload
+	call	_bit_die
+LBB1_73:
+	mov	qword ptr [rbp - 48], 0         ## 8-byte Folded Spill
+	jmp	LBB1_25
+LBB1_74:
+	mov	rdi, qword ptr [rbp - 104]
+	test	rdi, rdi
+	je	LBB1_77
+## %bb.75:
+	call	_fclose
+	mov	qword ptr [rbp - 104], 0
+	test	eax, eax
+	jne	LBB1_30
+## %bb.76:
+	mov	rdi, r15
+	mov	rsi, r13
+	call	_rename
+	test	eax, eax
+	jne	LBB1_30
+	jmp	LBB1_79
+LBB1_77:
+	cmp	qword ptr [rbp - 144], 0
+	jne	LBB1_79
+## %bb.78:
 	mov	edi, 1
 	mov	esi, 1
 	call	_calloc
-	mov	qword ptr [rbp - 128], rax
+	mov	qword ptr [rbp - 144], rax
 	test	rax, rax
-	je	LBB1_62
-LBB1_74:
-	xor	r13d, r13d
-	jmp	LBB1_62
+	je	LBB1_30
+LBB1_79:
+	mov	dword ptr [rbp - 52], 0         ## 4-byte Folded Spill
+	jmp	LBB1_29
                                         ## -- End function
 	.globl	_bit_http_post                  ## -- Begin function bit_http_post
 	.p2align	4
@@ -9306,6 +9374,8 @@ _bit_http_post:                         ## @bit_http_post
 	mov	rbp, rsp
 	mov	rcx, rdx
 	xor	edx, edx
+	xor	r8d, r8d
+	xor	r9d, r9d
 	pop	rbp
 	jmp	_http_request                   ## TAILCALL
                                         ## -- End function
@@ -9318,8 +9388,60 @@ _bit_download:                          ## @bit_download
 	mov	rcx, rdx
 	mov	rdx, rsi
 	xor	esi, esi
+	xor	r8d, r8d
+	xor	r9d, r9d
 	pop	rbp
 	jmp	_http_request                   ## TAILCALL
+                                        ## -- End function
+	.globl	_bit_fetch_bounded              ## -- Begin function bit_fetch_bounded
+	.p2align	4
+_bit_fetch_bounded:                     ## @bit_fetch_bounded
+## %bb.0:
+	lea	rax, [rsi - 16777217]
+	cmp	rax, -16777216
+	jb	LBB4_2
+## %bb.1:
+	mov	r9, rdx
+	lea	rax, [rdx - 60001]
+	cmp	rax, -60001
+	jbe	LBB4_2
+## %bb.3:
+	mov	r8, rsi
+	xor	esi, esi
+	xor	edx, edx
+	jmp	_http_request                   ## TAILCALL
+LBB4_2:
+	push	rbp
+	mov	rbp, rsp
+	lea	rdi, [rip + L_.str.19]
+	mov	rsi, rcx
+	call	_bit_die
+                                        ## -- End function
+	.globl	_bit_download_bounded           ## -- Begin function bit_download_bounded
+	.p2align	4
+_bit_download_bounded:                  ## @bit_download_bounded
+## %bb.0:
+	mov	r9, rcx
+	mov	rax, rdx
+	lea	rcx, [rdx - 16777217]
+	cmp	rcx, -16777216
+	jb	LBB5_2
+## %bb.1:
+	lea	rcx, [r9 - 60001]
+	cmp	rcx, -60001
+	jbe	LBB5_2
+## %bb.3:
+	mov	rdx, rsi
+	xor	esi, esi
+	mov	rcx, r8
+	mov	r8, rax
+	jmp	_http_request                   ## TAILCALL
+LBB5_2:
+	push	rbp
+	mov	rbp, rsp
+	lea	rdi, [rip + L_.str.19]
+	mov	rsi, r8
+	call	_bit_die
                                         ## -- End function
 	.p2align	4                               ## -- Begin function http_initialize
 _http_initialize:                       ## @http_initialize
@@ -9328,57 +9450,62 @@ _http_initialize:                       ## @http_initialize
 	mov	rbp, rsp
 	push	r14
 	push	rbx
-	lea	rdi, [rip + L_.str.6]
+	lea	rdi, [rip + L_.str.8]
 	mov	esi, 6
 	call	_dlopen
 	test	rax, rax
-	je	LBB4_4
+	je	LBB6_4
 ## %bb.1:
 	mov	r14, rax
-	lea	rsi, [rip + L_.str.7]
+	lea	rsi, [rip + L_.str.9]
 	mov	rdi, rax
 	call	_dlsym
 	mov	rbx, rax
-	lea	rsi, [rip + L_.str.8]
-	mov	rdi, r14
-	call	_dlsym
-	mov	qword ptr [rip + _easy_init_fn], rax
-	lea	rsi, [rip + L_.str.9]
-	mov	rdi, r14
-	call	_dlsym
-	mov	qword ptr [rip + _easy_setopt_fn], rax
 	lea	rsi, [rip + L_.str.10]
 	mov	rdi, r14
 	call	_dlsym
-	mov	qword ptr [rip + _easy_perform_fn], rax
+	mov	qword ptr [rip + _easy_init_fn], rax
 	lea	rsi, [rip + L_.str.11]
 	mov	rdi, r14
 	call	_dlsym
-	test	rbx, rbx
-	setne	cl
-	cmp	qword ptr [rip + _easy_init_fn], 0
-	setne	dl
-	and	dl, cl
-	cmp	qword ptr [rip + _easy_setopt_fn], 0
-	setne	cl
-	cmp	qword ptr [rip + _easy_perform_fn], 0
+	mov	qword ptr [rip + _easy_setopt_fn], rax
+	lea	rsi, [rip + L_.str.12]
+	mov	rdi, r14
+	call	_dlsym
+	mov	qword ptr [rip + _easy_perform_fn], rax
+	lea	rsi, [rip + L_.str.13]
+	mov	rdi, r14
+	call	_dlsym
 	mov	qword ptr [rip + _easy_cleanup_fn], rax
-	setne	sil
-	and	sil, cl
-	and	sil, dl
+	movq	xmm0, rbx
+	movq	xmm1, qword ptr [rip + _easy_init_fn] ## xmm1 = mem[0],zero
+	punpcklqdq	xmm0, xmm1              ## xmm0 = xmm0[0],xmm1[0]
+	movq	xmm1, qword ptr [rip + _easy_perform_fn] ## xmm1 = mem[0],zero
+	movq	xmm2, qword ptr [rip + _easy_setopt_fn] ## xmm2 = mem[0],zero
+	punpcklqdq	xmm2, xmm1              ## xmm2 = xmm2[0],xmm1[0]
 	test	rax, rax
 	setne	al
-	and	al, sil
-	cmp	al, 1
-	jne	LBB4_4
+	pxor	xmm1, xmm1
+	pcmpeqd	xmm2, xmm1
+	pcmpeqd	xmm0, xmm1
+	movdqa	xmm1, xmm0
+	shufps	xmm1, xmm2, 221                 ## xmm1 = xmm1[1,3],xmm2[1,3]
+	shufps	xmm0, xmm2, 136                 ## xmm0 = xmm0[0,2],xmm2[0,2]
+	andps	xmm0, xmm1
+	movmskps	ecx, xmm0
+	test	ecx, ecx
+	sete	cl
+	and	cl, al
+	cmp	cl, 1
+	jne	LBB6_4
 ## %bb.2:
 	mov	edi, 3
 	call	rbx
 	test	eax, eax
-	jne	LBB4_4
+	jne	LBB6_4
 ## %bb.3:
 	mov	byte ptr [rip + _http_available], 1
-LBB4_4:
+LBB6_4:
 	pop	rbx
 	pop	r14
 	pop	rbp
@@ -9391,96 +9518,133 @@ _http_body:                             ## @http_body
 	mov	rbp, rsp
 	push	r15
 	push	r14
+	push	r13
 	push	r12
 	push	rbx
+	push	rax
+	mov	r14, rcx
 	mov	rbx, rdx
 	test	rdx, rdx
-	je	LBB5_3
+	je	LBB7_3
 ## %bb.1:
 	mov	rax, rbx
 	mul	rsi
-	jo	LBB5_2
-LBB5_3:
+	jno	LBB7_3
+LBB7_2:
+	xor	ebx, ebx
+	jmp	LBB7_24
+LBB7_3:
 	imul	rbx, rsi
-	mov	rax, qword ptr [rcx + 32]
-	test	rax, rax
-	je	LBB5_5
+	mov	r13, qword ptr [r14 + 32]
+	test	r13, r13
+	je	LBB7_6
 ## %bb.4:
+	mov	r15, qword ptr [r14 + 8]
+	mov	rax, r13
+	sub	rax, r15
+	cmp	rbx, rax
+	jbe	LBB7_8
+## %bb.5:
+	mov	dword ptr [r14 + 48], 1
+	xor	ebx, ebx
+	jmp	LBB7_24
+LBB7_6:
+	mov	rcx, qword ptr [r14 + 40]
+	test	rcx, rcx
+	jne	LBB7_9
+## %bb.7:
+	mov	r15, qword ptr [r14 + 8]
+	jmp	LBB7_13
+LBB7_8:
+	mov	rcx, qword ptr [r14 + 40]
+	test	rcx, rcx
+	je	LBB7_11
+LBB7_9:
 	mov	esi, 1
 	mov	rdx, rbx
-	mov	rcx, rax
-	pop	rbx
-	pop	r12
-	pop	r14
-	pop	r15
-	pop	rbp
-	jmp	_fwrite                         ## TAILCALL
-LBB5_5:
-	mov	rax, qword ptr [rcx + 8]
-	mov	rdx, -2
-	sub	rdx, rax
-	cmp	rbx, rdx
-	jbe	LBB5_7
-LBB5_2:
-	xor	ebx, ebx
-LBB5_15:
-	mov	rax, rbx
-	pop	rbx
-	pop	r12
-	pop	r14
-	pop	r15
-	pop	rbp
-	ret
-LBB5_7:
-	add	rax, rbx
-	inc	rax
-	mov	rdx, qword ptr [rcx + 16]
-	cmp	rax, rdx
-	jbe	LBB5_14
-## %bb.8:
+	call	_fwrite
+	mov	rbx, rax
+	cmp	qword ptr [r14 + 32], 0
+	je	LBB7_24
+## %bb.10:
+	add	qword ptr [r14 + 8], rbx
+	jmp	LBB7_24
+LBB7_11:
+	mov	r12, rdi
+	xor	esi, esi
+	mov	rdx, rbx
+	call	_memchr
+	mov	rdi, r12
+	test	rax, rax
+	jne	LBB7_2
+LBB7_13:
+	mov	rax, -2
+	sub	rax, r15
+	cmp	rbx, rax
+	ja	LBB7_2
+## %bb.15:
+	lea	rcx, [rbx + r15 + 1]
+	mov	rdx, qword ptr [r14 + 16]
+	cmp	rcx, rdx
+	jbe	LBB7_19
+## %bb.16:
 	test	rdx, rdx
-	mov	r14d, 4096
-	cmovne	r14, rdx
-	mov	r15, rdi
-	cmp	r14, rax
-	jae	LBB5_12
+	mov	eax, 4096
+	cmovne	rax, rdx
+	cmp	rax, rcx
+	jae	LBB7_21
 	.p2align	4
-LBB5_9:                                 ## =>This Inner Loop Header: Depth=1
-	test	r14, r14
-	js	LBB5_11
-## %bb.10:                              ##   in Loop: Header=BB5_9 Depth=1
-	add	r14, r14
-	cmp	r14, rax
-	jb	LBB5_9
-	jmp	LBB5_12
-LBB5_11:
-	mov	r14, rax
-LBB5_12:
-	mov	r12, rcx
-	mov	rdi, qword ptr [rcx]
-	mov	rsi, r14
+LBB7_17:                                ## =>This Inner Loop Header: Depth=1
+	test	rax, rax
+	js	LBB7_20
+## %bb.18:                              ##   in Loop: Header=BB7_17 Depth=1
+	add	rax, rax
+	cmp	rax, rcx
+	jb	LBB7_17
+	jmp	LBB7_21
+LBB7_19:
+	mov	r12, rdi
+	mov	rax, qword ptr [r14]
+	jmp	LBB7_23
+LBB7_20:
+	mov	rax, rcx
+LBB7_21:
+	mov	r12, rdi
+	lea	r15, [r13 + 1]
+	cmp	rax, r15
+	cmovb	r15, rax
+	test	r13, r13
+	cmove	r15, rax
+	mov	rdi, qword ptr [r14]
+	mov	rsi, r15
 	call	_realloc
 	test	rax, rax
-	je	LBB5_2
-## %bb.13:
-	mov	rcx, r12
-	mov	qword ptr [r12], rax
-	mov	qword ptr [r12 + 16], r14
+	je	LBB7_2
+## %bb.22:
+	mov	qword ptr [r14], rax
+	mov	qword ptr [r14 + 16], r15
+	mov	r15, qword ptr [r14 + 8]
+LBB7_23:
+	add	r15, rax
 	mov	rdi, r15
-LBB5_14:
-	mov	rax, qword ptr [rcx]
-	add	rax, qword ptr [rcx + 8]
-	mov	rsi, rdi
-	mov	rdi, rax
+	mov	rsi, r12
 	mov	rdx, rbx
-	mov	r14, rcx
 	call	_memcpy
 	mov	rax, qword ptr [r14 + 8]
 	add	rax, rbx
 	mov	qword ptr [r14 + 8], rax
 	mov	rcx, qword ptr [r14]
 	mov	byte ptr [rcx + rax], 0
-	jmp	LBB5_15
+LBB7_24:
+	mov	rax, rbx
+	add	rsp, 8
+	pop	rbx
+	pop	r12
+	pop	r13
+	pop	r14
+	pop	r15
+	pop	rbp
+	ret
                                         ## -- End function
 	.p2align	4                               ## -- Begin function http_header
 _http_header:                           ## @http_header
@@ -9493,78 +9657,82 @@ _http_header:                           ## @http_header
 	push	rbx
 	mov	rbx, rdx
 	test	rdx, rdx
-	je	LBB6_2
+	je	LBB8_2
 ## %bb.1:
 	mov	rax, rbx
 	mul	rsi
-	jo	LBB6_12
-LBB6_2:
+	jo	LBB8_12
+LBB8_2:
 	imul	rbx, rsi
 	cmp	rbx, 8192
-	ja	LBB6_12
+	ja	LBB8_12
 ## %bb.3:
 	mov	rax, qword ptr [rcx + 24]
 	mov	edx, 65536
 	sub	rdx, rax
 	cmp	rbx, rdx
-	ja	LBB6_12
+	ja	LBB8_12
 ## %bb.4:
 	add	rax, rbx
 	mov	qword ptr [rcx + 24], rax
 	cmp	rbx, 5
-	jb	LBB6_7
+	jb	LBB8_30
 ## %bb.5:
 	mov	eax, 1347703880
 	xor	eax, dword ptr [rdi]
 	movzx	edx, byte ptr [rdi + 4]
 	xor	edx, 47
 	or	edx, eax
-	je	LBB6_6
-LBB6_7:
-	mov	r15, rcx
+	je	LBB8_6
+## %bb.7:
 	cmp	rbx, 15
-	mov	r14, rdi
-	jb	LBB6_13
+	jb	LBB8_30
 ## %bb.8:
 	cmp	byte ptr [rdi + 14], 58
-	jne	LBB6_13
+	jne	LBB8_13
 ## %bb.9:
-	lea	rsi, [rip + L_.str.13]
+	lea	rsi, [rip + L_.str.15]
 	mov	edx, 14
-	mov	rdi, r14
+	mov	r14, rdi
+	mov	r15, rcx
 	call	_strncasecmp
+	mov	rcx, r15
 	mov	rdi, r14
 	test	eax, eax
-	je	LBB6_10
-LBB6_13:
+	je	LBB8_10
+LBB8_13:
 	cmp	rbx, 18
-	jb	LBB6_30
+	jb	LBB8_30
 ## %bb.14:
 	cmp	byte ptr [rdi + 17], 58
-	jne	LBB6_30
+	jne	LBB8_30
 ## %bb.15:
-	lea	rsi, [rip + L_.str.14]
+	lea	rsi, [rip + L_.str.16]
 	mov	edx, 17
-	mov	rdi, r14
+	mov	r14, rdi
+	mov	r15, rcx
 	call	_strncasecmp
+	mov	rcx, r15
 	mov	rdi, r14
 	test	eax, eax
-	je	LBB6_16
-LBB6_30:
-	lea	rdx, [rip + L_.str.16]
+	je	LBB8_16
+LBB8_30:
+	mov	r15, rcx
+	lea	rdx, [rip + L_.str.18]
+	mov	r14, rdi
 	mov	rsi, rbx
 	call	_header_name
 	test	eax, eax
-	je	LBB6_52
+	je	LBB8_53
 ## %bb.31:
-	mov	eax, dword ptr [r15 + 52]
+	mov	eax, dword ptr [r15 + 60]
 	lea	ecx, [rax + 1]
-	mov	dword ptr [r15 + 52], ecx
+	mov	dword ptr [r15 + 60], ecx
 	test	eax, eax
-	je	LBB6_32
-LBB6_12:
+	je	LBB8_32
+LBB8_12:
 	xor	ebx, ebx
-LBB6_52:
+LBB8_53:
 	mov	rax, rbx
 	pop	rbx
 	pop	r12
@@ -9572,168 +9740,160 @@ LBB6_52:
 	pop	r15
 	pop	rbp
 	ret
-LBB6_6:
+LBB8_6:
 	mov	qword ptr [rcx + 24], rbx
-	mov	dword ptr [rcx + 52], 0
-	mov	qword ptr [rcx + 44], 0
-	jmp	LBB6_52
-LBB6_32:
-	mov	rcx, r14
+	mov	dword ptr [rcx + 60], 0
+	mov	qword ptr [rcx + 52], 0
+	jmp	LBB8_53
+LBB8_32:
+	mov	rax, r14
 	add	r14, 9
-	add	rcx, rbx
+	add	rax, rbx
 	cmp	rbx, 10
-	jae	LBB6_33
-	jmp	LBB6_36
+	jae	LBB8_33
+	jmp	LBB8_36
 	.p2align	4
-LBB6_35:                                ##   in Loop: Header=BB6_33 Depth=1
+LBB8_35:                                ##   in Loop: Header=BB8_33 Depth=1
 	inc	r14
-	cmp	r14, rcx
-	jae	LBB6_36
-LBB6_33:                                ## =>This Inner Loop Header: Depth=1
-	movzx	eax, byte ptr [r14]
-	cmp	eax, 32
-	je	LBB6_35
-## %bb.34:                              ##   in Loop: Header=BB6_33 Depth=1
-	cmp	eax, 9
-	je	LBB6_35
-LBB6_36:
-	mov	r15, rcx
-	sub	r15, r14
-	cmp	r15, 2
-	jl	LBB6_40
+	cmp	r14, rax
+	jae	LBB8_36
+LBB8_33:                                ## =>This Inner Loop Header: Depth=1
+	movzx	ecx, byte ptr [r14]
+	cmp	ecx, 32
+	je	LBB8_35
+## %bb.34:                              ##   in Loop: Header=BB8_33 Depth=1
+	cmp	ecx, 9
+	je	LBB8_35
+LBB8_36:
+	mov	r12, rax
+	sub	r12, r14
+	cmp	r12, 2
+	jl	LBB8_53
 ## %bb.37:
 	cmp	byte ptr [r14], 47
-	jne	LBB6_40
+	jne	LBB8_40
 ## %bb.38:
 	cmp	byte ptr [r14 + 1], 47
-	jne	LBB6_40
+	jne	LBB8_40
 ## %bb.39:
 	add	r14, 2
-	jmp	LBB6_46
-LBB6_40:
-	cmp	r15, 7
-	jl	LBB6_43
+	jmp	LBB8_47
+LBB8_40:
+	cmp	r12, 7
+	jb	LBB8_53
 ## %bb.41:
-	lea	rsi, [rip + L_.str.5]
+	mov	r15, rax
+	lea	rsi, [rip + L_.str.7]
 	mov	edx, 7
-	mov	r12, rcx
 	mov	rdi, r14
 	call	_strncasecmp
-	mov	rcx, r12
 	test	eax, eax
-	je	LBB6_42
-LBB6_43:
-	cmp	r15, 8
-	jl	LBB6_44
-## %bb.45:
-	lea	rsi, [rip + L_.str.4]
+	je	LBB8_42
+## %bb.43:
+	cmp	r12, 7
+	je	LBB8_53
+## %bb.44:
+	lea	rsi, [rip + L_.str.3]
 	mov	edx, 8
-	mov	r15, rcx
 	mov	rdi, r14
 	call	_strncasecmp
-	mov	rcx, r15
+	test	eax, eax
+	jne	LBB8_53
+## %bb.45:
 	add	r14, 8
-	xor	edx, edx
+	jmp	LBB8_46
+LBB8_10:
+	mov	eax, dword ptr [rcx + 52]
+	lea	edx, [rax + 1]
+	mov	dword ptr [rcx + 52], edx
 	test	eax, eax
-	cmovne	r14, rdx
-	jmp	LBB6_46
-LBB6_10:
-	mov	eax, dword ptr [r15 + 44]
-	lea	ecx, [rax + 1]
-	mov	dword ptr [r15 + 44], ecx
-	test	eax, eax
-	jne	LBB6_12
+	jne	LBB8_12
 ## %bb.11:
-	cmp	dword ptr [r15 + 48], 0
-	jne	LBB6_12
-	jmp	LBB6_52
-LBB6_16:
-	mov	eax, dword ptr [r15 + 48]
-	lea	ecx, [rax + 1]
-	mov	dword ptr [r15 + 48], ecx
+	cmp	dword ptr [rcx + 56], 0
+	jne	LBB8_12
+	jmp	LBB8_53
+LBB8_42:
+	add	r14, 7
+LBB8_46:
+	mov	rax, r15
+LBB8_47:
+	cmp	r14, rax
+	jae	LBB8_53
+## %bb.48:
+	movabs	rcx, 9007336727248905
+	jmp	LBB8_49
+LBB8_52:                                ##   in Loop: Header=BB8_49 Depth=1
+	inc	r14
+	cmp	r14, rax
+	jae	LBB8_53
+LBB8_49:                                ## =>This Inner Loop Header: Depth=1
+	movzx	edx, byte ptr [r14]
+	add	edx, -10
+	cmp	edx, 54
+	ja	LBB8_52
+## %bb.50:                              ##   in Loop: Header=BB8_49 Depth=1
+	bt	rcx, rdx
+	jb	LBB8_53
+## %bb.51:                              ##   in Loop: Header=BB8_49 Depth=1
+	cmp	rdx, 54
+	jne	LBB8_52
+	jmp	LBB8_12
+LBB8_16:
+	mov	eax, dword ptr [rcx + 56]
+	lea	edx, [rax + 1]
+	mov	dword ptr [rcx + 56], edx
 	test	eax, eax
-	jne	LBB6_12
+	jne	LBB8_12
 ## %bb.17:
-	cmp	dword ptr [r15 + 44], 0
-	jne	LBB6_12
+	cmp	dword ptr [rcx + 52], 0
+	jne	LBB8_12
 ## %bb.18:
 	lea	rax, [rdi + 18]
 	add	rdi, rbx
 	cmp	rbx, 18
-	jne	LBB6_19
-	jmp	LBB6_22
-LBB6_21:                                ##   in Loop: Header=BB6_19 Depth=1
+	jne	LBB8_19
+	jmp	LBB8_22
+LBB8_21:                                ##   in Loop: Header=BB8_19 Depth=1
 	inc	rax
 	cmp	rax, rdi
-	jae	LBB6_22
-LBB6_19:                                ## =>This Inner Loop Header: Depth=1
+	jae	LBB8_22
+LBB8_19:                                ## =>This Inner Loop Header: Depth=1
 	movzx	ecx, byte ptr [rax]
 	cmp	ecx, 32
-	je	LBB6_21
-## %bb.20:                              ##   in Loop: Header=BB6_19 Depth=1
+	je	LBB8_21
+## %bb.20:                              ##   in Loop: Header=BB8_19 Depth=1
 	cmp	ecx, 9
-	je	LBB6_21
-LBB6_22:
+	je	LBB8_21
+LBB8_22:
 	cmp	rdi, rax
-	jbe	LBB6_28
+	jbe	LBB8_28
 ## %bb.23:
 	movabs	rcx, 4294977024
-LBB6_24:                                ## =>This Inner Loop Header: Depth=1
+LBB8_24:                                ## =>This Inner Loop Header: Depth=1
 	movzx	edx, byte ptr [rdi - 1]
 	cmp	rdx, 32
-	ja	LBB6_28
-## %bb.25:                              ##   in Loop: Header=BB6_24 Depth=1
+	ja	LBB8_28
+## %bb.25:                              ##   in Loop: Header=BB8_24 Depth=1
 	bt	rcx, rdx
-	jae	LBB6_28
-## %bb.26:                              ##   in Loop: Header=BB6_24 Depth=1
+	jae	LBB8_28
+## %bb.26:                              ##   in Loop: Header=BB8_24 Depth=1
 	dec	rdi
 	cmp	rdi, rax
-	ja	LBB6_24
+	ja	LBB8_24
 ## %bb.27:
 	mov	rdi, rax
-LBB6_28:
+LBB8_28:
 	sub	rdi, rax
 	cmp	rdi, 7
-	jne	LBB6_12
+	jne	LBB8_12
 ## %bb.29:
-	lea	rsi, [rip + L_.str.15]
+	lea	rsi, [rip + L_.str.17]
 	mov	edx, 7
 	mov	rdi, rax
 	call	_strncasecmp
 	test	eax, eax
-	jne	LBB6_12
-	jmp	LBB6_52
-LBB6_44:
-	xor	r14d, r14d
-	jmp	LBB6_46
-LBB6_42:
-	add	r14, 7
-LBB6_46:
-	test	r14, r14
-	sete	al
-	cmp	r14, rcx
-	setae	dl
-	or	dl, al
-	jne	LBB6_52
-## %bb.47:
-	movabs	rax, 9007336727248905
-	jmp	LBB6_48
-LBB6_51:                                ##   in Loop: Header=BB6_48 Depth=1
-	inc	r14
-	cmp	r14, rcx
-	jae	LBB6_52
-LBB6_48:                                ## =>This Inner Loop Header: Depth=1
-	movzx	edx, byte ptr [r14]
-	add	edx, -10
-	cmp	edx, 54
-	ja	LBB6_51
-## %bb.49:                              ##   in Loop: Header=BB6_48 Depth=1
-	bt	rax, rdx
-	jb	LBB6_52
-## %bb.50:                              ##   in Loop: Header=BB6_48 Depth=1
-	cmp	rdx, 54
-	jne	LBB6_51
-	jmp	LBB6_12
+	jne	LBB8_12
+	jmp	LBB8_53
                                         ## -- End function
 	.p2align	4                               ## -- Begin function header_name
 _header_name:                           ## @header_name
@@ -9752,10 +9912,10 @@ _header_name:                           ## @header_name
 	mov	rdx, rax
 	xor	eax, eax
 	cmp	r15, rdx
-	jbe	LBB7_3
+	jbe	LBB9_3
 ## %bb.1:
 	cmp	byte ptr [r14 + rdx], 58
-	jne	LBB7_3
+	jne	LBB9_3
 ## %bb.2:
 	mov	rdi, r14
 	mov	rsi, rbx
@@ -9764,7 +9924,7 @@ _header_name:                           ## @header_name
 	xor	eax, eax
 	test	ecx, ecx
 	sete	al
-LBB7_3:
+LBB9_3:
 	add	rsp, 8
 	pop	rbx
 	pop	r14
@@ -9795,49 +9955,58 @@ L_.str.1:                               ## @.str.1
 L_.str.2:                               ## @.str.2
 	.asciz	"bit/1.0"
 
-.zerofill __DATA,__bss,_easy_perform_fn,8,3 ## @easy_perform_fn
-.zerofill __DATA,__bss,_easy_cleanup_fn,8,3 ## @easy_cleanup_fn
 L_.str.3:                               ## @.str.3
-	.asciz	"HTTP request error"
-
-L_.str.4:                               ## @.str.4
 	.asciz	"https://"
 
+.zerofill __DATA,__bss,_easy_perform_fn,8,3 ## @easy_perform_fn
+.zerofill __DATA,__bss,_easy_cleanup_fn,8,3 ## @easy_cleanup_fn
+L_.str.4:                               ## @.str.4
+	.asciz	"release HTTP body exceeds the size limit"
+
 L_.str.5:                               ## @.str.5
-	.asciz	"http://"
+	.asciz	"release HTTP transfer timed out"
 
 L_.str.6:                               ## @.str.6
-	.asciz	"/usr/lib/libcurl.4.dylib"
+	.asciz	"HTTP request error"
 
 L_.str.7:                               ## @.str.7
-	.asciz	"curl_global_init"
+	.asciz	"http://"
 
 L_.str.8:                               ## @.str.8
-	.asciz	"curl_easy_init"
+	.asciz	"/usr/lib/libcurl.4.dylib"
 
 L_.str.9:                               ## @.str.9
-	.asciz	"curl_easy_setopt"
+	.asciz	"curl_global_init"
 
 L_.str.10:                              ## @.str.10
-	.asciz	"curl_easy_perform"
+	.asciz	"curl_easy_init"
 
 L_.str.11:                              ## @.str.11
-	.asciz	"curl_easy_cleanup"
+	.asciz	"curl_easy_setopt"
 
 L_.str.12:                              ## @.str.12
-	.asciz	"HTTP/"
+	.asciz	"curl_easy_perform"
 
 L_.str.13:                              ## @.str.13
-	.asciz	"content-length"
+	.asciz	"curl_easy_cleanup"
 
 L_.str.14:                              ## @.str.14
-	.asciz	"transfer-encoding"
+	.asciz	"HTTP/"
 
 L_.str.15:                              ## @.str.15
-	.asciz	"chunked"
+	.asciz	"content-length"
 
 L_.str.16:                              ## @.str.16
+	.asciz	"transfer-encoding"
+
+L_.str.17:                              ## @.str.17
+	.asciz	"chunked"
+
+L_.str.18:                              ## @.str.18
 	.asciz	"location"
+
+L_.str.19:                              ## @.str.19
+	.asciz	"invalid release HTTP bounds"
 // END GENERATED MACOS HTTP BRIDGE
 
 // BEGIN GENERATED CHANNELS
