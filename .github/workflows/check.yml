@@ -59,6 +59,9 @@ jobs:
           compiler=./bitc
           if [ "$RUNNER_OS" = Windows ]; then compiler=./bitc.exe; fi
           python tools/test_stable_upgrade.py --compiler "$compiler"
+          python tools/test_stable_upgrade_limits.py --compiler "$compiler"
+          python tools/test_upgrade_lock.py --compiler "$compiler"
+          python tools/test_release_http_bounds.py --compiler "$compiler"
           python tools/test_json_diagnostics.py --compiler "$compiler"
           python tools/test_recursive_records.py --compiler "$compiler"
           python tools/test_inspect.py --compiler "$compiler"
