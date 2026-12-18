@@ -144,14 +144,19 @@ Windows renames a running image and restores it if activation fails; a retained
 `bitc.replaced.exe` can be removed after the process exits or on a later update.
 Native upgrade does not call `tar`, `sh` or `chmod`. See [native updates](native-build.md#bootstrap-and-update).
 
-The stable release download is limited to 1 MiB per metadata response, 64 KiB
+The built-in `bitc upgrade` limits stable downloads to 1 MiB per metadata response, 64 KiB
 for its manifest, 16 MiB for the native compiler, and 16 MiB total for compiler
 sources. The budget is 180 seconds for the download phase, with up to 60 seconds
 per transfer and up to 10 seconds for connection setup. Windows waits for
 WinHTTP send, headers and body completions only for the remaining transfer
 budget. On expiration it cancels the request and waits for local handle
-teardown before freeing its buffers. These limits do not apply to self-build,
-the explicit legacy mirror, or ordinary HTTP methods.
+teardown before freeing its buffers. These limits do not describe the shell
+installer, self-build, the explicit legacy mirror, or ordinary HTTP methods.
+
+To update an existing managed installation, use its installed `bitc`, not an
+older unpacked executable. Downgrade checks compare against the **running**
+compiler. Use a separate `BIT_HOME` to try an archive without replacing the
+managed installation.
 
 The checksums detect corrupted files and mismatches with trusted GitHub metadata;
 they are not a publisher signature. A failed transfer does not activate an update.

@@ -78,6 +78,20 @@ def check_package(directory):
             == raw.read_bytes(),
             f"wrapped compiler differs from raw asset: {target}",
         )
+        if exe:
+            with zipfile.ZipFile(wrapped) as archive:
+                readme = archive.read("README.txt").decode("ascii")
+        else:
+            with tarfile.open(wrapped, "r:gz") as archive:
+                readme = archive.extractfile("README.txt").read().decode("ascii")
+        installer_hint = "bitc.exe upgrade --force" if exe else "install.sh"
+        require(
+            f"Source: {commit}\n" in readme
+            and "does not include sources for bitc plus" in readme
+            and f"{installer_hint} selects the current stable release, not this archive's commit."
+            in readme,
+            f"archive instructions do not distinguish stable selection from archive identity: {target}",
+        )
     require(
         rows[4 + len(TARGETS):] == [f"source {sha256(data)} {path}" for path, data in sources.items()],
         "manifest does not pin the exact raw source tree",

@@ -3,7 +3,7 @@
 [Русский](plugins.ru.md)
 
 A plugin adds names to the compiler itself: new functions with their own machine code.
-Programs then call them like built-in ones. Libraries (`use json;`) stay as they are;
+Programs then call them like built-in ones. Libraries such as `strx` (`use strx;`) stay as they are;
 plugins are for things a library cannot do.
 
 ```

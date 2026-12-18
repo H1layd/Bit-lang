@@ -203,10 +203,11 @@ def build_package(root, compiler, output, requested_tag=None):
             raw.chmod(0o755)
             platform_hashes[target] = record(raw_name, data)
             name = f"bitc-{version}-{target}" + (".zip" if windows else ".tar.gz")
+            installer_hint = "bitc.exe upgrade --force" if windows else "install.sh"
             plus_help = (
-                "To install matching compiler sources for bitc plus, run bitc.exe upgrade --force.\n"
-                if windows else
-                "For matching compiler sources for bitc plus, use the stable install.sh.\n"
+                "This compiler archive does not include sources for bitc plus.\n"
+                f"{installer_hint} selects the current stable release, not this archive's commit.\n"
+                "Use the installed compiler with the sources selected for that installation.\n"
             )
             readme = (
                 f"Bit {version}\nSource: {commit}\nTarget: {osname}/{arch}\n"
