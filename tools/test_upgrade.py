@@ -182,7 +182,16 @@ def snapshot_probe(mirror, env, bitc, sha):
         output = result.stdout + result.stderr
         check((result.returncode == 0) == ok and message in output, 'snapshot probe: ' + output)
         if not ok or before:
-            check(files(target if ok else home) == before, 'force modified protected files')
+            after = files(target if ok else home)
+            lock_marker = home / '.upgrade.lock'
+            if not ok and lock_marker not in before:
+                # The first mutating attempt initializes the persistent OS-lock
+                # inode, even if activation fails. It never contains user data.
+                created = after.pop(lock_marker, None)
+                check(created is not None and created[1] == b'', 'upgrade did not leave an empty lock marker')
+            changed = sorted(str(path.relative_to(home)) for path in before.keys() | after.keys()
+                             if before.get(path) != after.get(path))
+            check(not changed, 'force modified protected files: ' + ', '.join(changed))
 
     # Fail after publishing the snapshot but before activating the compiler.
     blocker = home / 'bin/bitc.old'
