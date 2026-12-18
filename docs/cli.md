@@ -145,9 +145,19 @@ Windows renames a running image and restores it if activation fails; a retained
 Native upgrade does not call `tar`, `sh` or `chmod`. See [native updates](native-build.md#bootstrap-and-update).
 
 The checksums detect corrupted files and mismatches with trusted GitHub metadata;
-they are not a publisher signature. Do not run simultaneous upgrades or installs
-into one `BIT_HOME`. For development, bootstrap a local checkout with
-`bootstrap.sh` or `bootstrap.ps1`; the stable channel never falls back to `main`.
+they are not a publisher signature. Stable upgrade accepts at most 1 MiB per
+metadata response, a 64 KiB release manifest, a 16 MiB native compiler, and
+16 MiB of compiler sources in total. The network phase has a separate time
+budget from self-building the compiler. A failed transfer does not activate an
+update.
+
+An upgrading process takes an exclusive, non-waiting OS lock for its `BIT_HOME`.
+If another upgrade owns it, retry after that process exits. A lock marker may
+remain on disk without a live owner; do not remove it to unlock an installation.
+`upgrade --check` does not activate an update. Do not run `install.sh`,
+`bitc plus` or `bitc minus` against the same home during an upgrade. For
+development, bootstrap a local checkout with `bootstrap.sh` or `bootstrap.ps1`;
+the stable channel never falls back to `main`.
 
 Installed builds check version metadata in the background, at most once per six
 hours. Once a newer semantic version is cached, every invocation prints a short
