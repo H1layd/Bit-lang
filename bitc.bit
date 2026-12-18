@@ -34,6 +34,7 @@ mas PLUGIN_USED = (string);
 bool DX11_USED = false;
 bool WINDOW_USED = false;
 bool SYSTEM_PRIMITIVES_USED = false;
+bool UPGRADE_LOCK_USED = false;
 mas DLL_EXPORTS = (string);
 map DLL_GLOBAL_BITS = (num);
 string DLL_FILENAME = "bit.dll";
@@ -6472,6 +6473,12 @@ fn e_call(num n) {
         if c1(n)!=2 { do(fail("internal background takes executable and marker",line)); }
         do(rt_call("_bit_cli_background",false,n,"string,string",false,"")); do(res("num")); return;
     }
+    if f < 0 and binding < 0 and name == "_bitc_upgrade_lock" {
+        if c1(n) != 1 { do(fail("internal upgrade lock expects one path", line)); }
+        do(UPGRADE_LOCK_USED >> ch(true));
+        do(rt_call("_bit_upgrade_lock", false, n, "string", false, ""));
+        do(res("num")); return;
+    }
     if f < 0 and binding < 0 and name == "_bitc_mkdtemp" {
         if c1(n) != 1 { do(fail("internal temp directory expects one path", line)); }
         num a = arg(n, 0);
@@ -9973,6 +9980,12 @@ fn assemble() {
     } else {
         do(rt_x86(out));
     }
+    if UPGRADE_LOCK_USED {
+        if IS_ARM { do(rt_upgrade_lock_arm(out)); }
+        else if IS_WINDOWS { do(rt_upgrade_lock_windows(out)); }
+        else if IS_LINUX { do(rt_upgrade_lock_linux(out)); }
+        else { do(rt_upgrade_lock_macos(out)); }
+    }
     string target = "macos-x86";
     if IS_ARM { do(target >> ch("macos-arm")); }
     else if IS_LINUX { do(target >> ch("linux")); }
@@ -11984,6 +11997,17 @@ fn lang_release_is_installed(string home, string suffix, string tag, string late
     return term >> status == 0 and lang_release_reports(output, tag, latest);
 }
 
+# The OS resolves relative, dotted, and symbolic aliases to the same lock
+# inode or Windows file object. Keep that file for future invocations.
+fn lang_upgrade_acquire(string home) {
+    dir root = home;
+    recover { do(root >> make); }
+    else { do(stop("cannot prepare the compiler upgrade lock in {home}: {term >> error}")); }
+    num status = _bitc_upgrade_lock(home + "/.upgrade.lock");
+    if status == 1 { do(stop("another bitc upgrade is running for BIT_HOME {home}; retry after it exits")); }
+    if status != 0 { do(stop("cannot acquire the compiler upgrade lock in {home} (OS error {-status})")); }
+}
+
 fn lang_upgrade(mas args) {
     bool windows=_bitc_host_os()=="windows";
     string suffix=""; if windows { do(suffix >> ch(".exe")); }
@@ -12000,6 +12024,11 @@ fn lang_upgrade(mas args) {
             do(stop("bitc upgrade [--check] [--force]"));
         }
         do(k >> ch(k + 1));
+    }
+    string home = "";
+    if not check {
+        do(home >> ch(nib_home()));
+        do(lang_upgrade_acquire(home));
     }
     # Native seed/build probes are child processes. Do not let an older child
     # launch an unrelated main-branch background check during this upgrade.
@@ -12023,7 +12052,6 @@ fn lang_upgrade(mas args) {
         } else { do(stop("cannot read the stable release: {term >> error}")); }
     }
     string tag = lang_short(latest);
-    string home = "";
     bool managed_install = false;
     bool older_release = false;
     num snapshot_state = 0;
@@ -12032,7 +12060,7 @@ fn lang_upgrade(mas args) {
         string release_version = release_tag >> bytes >> text(1, release_tag >> sz);
         string installed_version = rel.number();
         do(older_release >> ch(nib_ver_ok(installed_version) and nib_ver_less(release_version, installed_version)));
-        do(home >> ch(nib_home()));
+        if home == "" { do(home >> ch(nib_home())); }
         do(snapshot_state >> ch(lang_release_snapshot(home, latest, stable_manifest)));
         if mine == latest and snapshot_state == 2 {
             do(managed_install >> ch(lang_release_is_installed(home, suffix, release_tag, latest)));
@@ -12069,18 +12097,23 @@ fn lang_upgrade(mas args) {
         if release_tag != "" { do(plugin_source >> ch(lang_release_plugin_source(home, suffix))); }
         else { do(plugin_source >> ch(plug_source_tree())); }
     } else { do(stop("{term >> error}; the installed compiler is untouched")); }
-    string work = home + "/lang/build-" + lang_short(latest);
-    string tree = work + "/tree";
-    dir w = work;
+    # A terminated upgrade may still have a child writing its own staging
+    # files. Each retry uses a distinct directory, even for the same release.
+    string work = "";
+    string tree = "";
     recover {
-        if w >> exists {
-            do(w >> remove_all);
-        }
+        dir lang = home + "/lang";
+        do(lang >> make);
+        do(work >> ch(_bitc_mkdtemp(home + "/lang/build-" + lang_short(latest) + "-XXXXXX")));
+        do(tree >> ch(work + "/tree"));
         dir t = tree;
         do(t >> make);
     } else {
-        do(stop("cannot create {work}: {term >> error}"));
+        string error = term >> error;
+        if work != "" { do(lang_fail("cannot create upgrade staging at {work}: {error}", work)); }
+        do(stop("cannot create upgrade staging in {home}: {error}"));
     }
+    dir w = work;
     num total = 4;
     do(lang_busy(tag,1,total,"download"));
     string seed=work+"/seed"+suffix;
@@ -56768,6 +56801,304 @@ fn rt_x86_windows(mas o) {
     do(o >> add(""));
     do(o >> add(".text"));
     do(o >> add("// END GENERATED COMPILER CLI"));
+}
+
+fn rt_upgrade_lock_arm(mas o) {
+    do(o >> add("	.section	__TEXT,__text,regular,pure_instructions"));
+    do(o >> add("	.globl	_bit_upgrade_lock               ; -- Begin function _bit_upgrade_lock"));
+    do(o >> add("	.p2align	2"));
+    do(o >> add("_bit_upgrade_lock:                      ; @_bit_upgrade_lock"));
+    do(o >> add("; %bb.0:"));
+    do(o >> add("	sub	sp, sp, #64"));
+    do(o >> add("	stp	x22, x21, [sp, #16]             ; 16-byte Folded Spill"));
+    do(o >> add("	stp	x20, x19, [sp, #32]             ; 16-byte Folded Spill"));
+    do(o >> add("	stp	x29, x30, [sp, #48]             ; 16-byte Folded Spill"));
+    do(o >> add("	add	x29, sp, #48"));
+    do(o >> add("	mov	w8, #384                        ; =0x180"));
+    do(o >> add("	str	x8, [sp]"));
+    do(o >> add("	mov	w1, #770                        ; =0x302"));
+    do(o >> add("	movk	w1, #256, lsl #16"));
+    do(o >> add("	bl	_open"));
+    do(o >> add("	tbnz	w0, #31, Lbit_upgrade_lock_1"));
+    do(o >> add("; %bb.1:"));
+    do(o >> add("	mov	x19, x0"));
+    do(o >> add("Lbit_upgrade_lock_0:                                 ; =>This Inner Loop Header: Depth=1"));
+    do(o >> add("	mov	x0, x19"));
+    do(o >> add("	mov	w1, #2                          ; =0x2"));
+    do(o >> add("	mov	x2, #0                          ; =0x0"));
+    do(o >> add("	bl	_lockf"));
+    do(o >> add("	tbz	w0, #31, Lbit_upgrade_lock_2"));
+    do(o >> add("; %bb.3:                                ;   in Loop: Header=BB0_2 Depth=1"));
+    do(o >> add("	bl	___error"));
+    do(o >> add("	ldr	w8, [x0]"));
+    do(o >> add("	cmp	w8, #4"));
+    do(o >> add("	b.eq	Lbit_upgrade_lock_0"));
+    do(o >> add("	b	Lbit_upgrade_lock_3"));
+    do(o >> add("Lbit_upgrade_lock_1:"));
+    do(o >> add("	bl	___error"));
+    do(o >> add("	ldrsw	x8, [x0]"));
+    do(o >> add("	neg	x0, x8"));
+    do(o >> add("	b	Lbit_upgrade_lock_4"));
+    do(o >> add("Lbit_upgrade_lock_2:"));
+    do(o >> add("	cbz	w0, Lbit_upgrade_lock_5"));
+    do(o >> add("Lbit_upgrade_lock_3:"));
+    do(o >> add("	bl	___error"));
+    do(o >> add("	ldr	w20, [x0]"));
+    do(o >> add("	sxtw	x21, w20"));
+    do(o >> add("	mov	x0, x19"));
+    do(o >> add("	bl	_close"));
+    do(o >> add("	mov	w8, #1                          ; =0x1"));
+    do(o >> add("	cmp	w20, #35"));
+    do(o >> add("	csneg	x9, x8, x21, eq"));
+    do(o >> add("	cmp	w20, #13"));
+    do(o >> add("	csel	x0, x8, x9, eq"));
+    do(o >> add("Lbit_upgrade_lock_4:"));
+    do(o >> add("	ldp	x29, x30, [sp, #48]             ; 16-byte Folded Reload"));
+    do(o >> add("	ldp	x20, x19, [sp, #32]             ; 16-byte Folded Reload"));
+    do(o >> add("	ldp	x22, x21, [sp, #16]             ; 16-byte Folded Reload"));
+    do(o >> add("	add	sp, sp, #64"));
+    do(o >> add("	ret"));
+    do(o >> add("Lbit_upgrade_lock_5:"));
+    do(o >> add("	mov	x0, #0                          ; =0x0"));
+    do(o >> add("	b	Lbit_upgrade_lock_4"));
+    do(o >> add("                                        ; -- End function"));
+    do(o >> add(".text"));
+}
+
+fn rt_upgrade_lock_macos(mas o) {
+    do(o >> add("	.section	__TEXT,__text,regular,pure_instructions"));
+    do(o >> add("	.globl	_bit_upgrade_lock               ## -- Begin function _bit_upgrade_lock"));
+    do(o >> add("	.p2align	4"));
+    do(o >> add("_bit_upgrade_lock:                      ## @_bit_upgrade_lock"));
+    do(o >> add("## %bb.0:"));
+    do(o >> add("	push	rbp"));
+    do(o >> add("	mov	rbp, rsp"));
+    do(o >> add("	push	r14"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	mov	esi, 16777986"));
+    do(o >> add("	mov	edx, 384"));
+    do(o >> add("	xor	eax, eax"));
+    do(o >> add("	call	_open"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	js	Lbit_upgrade_lock_1"));
+    do(o >> add("## %bb.1:"));
+    do(o >> add("	mov	ebx, eax"));
+    do(o >> add("	.p2align	4"));
+    do(o >> add("Lbit_upgrade_lock_0:                                 ## =>This Inner Loop Header: Depth=1"));
+    do(o >> add("	mov	edi, ebx"));
+    do(o >> add("	mov	esi, 2"));
+    do(o >> add("	xor	edx, edx"));
+    do(o >> add("	call	_lockf"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	jns	Lbit_upgrade_lock_2"));
+    do(o >> add("## %bb.3:                               ##   in Loop: Header=BB0_2 Depth=1"));
+    do(o >> add("	call	___error"));
+    do(o >> add("	cmp	dword ptr [rax], 4"));
+    do(o >> add("	je	Lbit_upgrade_lock_0"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_3"));
+    do(o >> add("Lbit_upgrade_lock_1:"));
+    do(o >> add("	call	___error"));
+    do(o >> add("	movsxd	rax, dword ptr [rax]"));
+    do(o >> add("	neg	rax"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_5"));
+    do(o >> add("Lbit_upgrade_lock_2:"));
+    do(o >> add("	je	Lbit_upgrade_lock_4"));
+    do(o >> add("Lbit_upgrade_lock_3:"));
+    do(o >> add("	call	___error"));
+    do(o >> add("	movsxd	r14, dword ptr [rax]"));
+    do(o >> add("	mov	edi, ebx"));
+    do(o >> add("	call	_close"));
+    do(o >> add("	mov	eax, 1"));
+    do(o >> add("	cmp	r14, 13"));
+    do(o >> add("	je	Lbit_upgrade_lock_5"));
+    do(o >> add("## %bb.5:"));
+    do(o >> add("	cmp	r14d, 35"));
+    do(o >> add("	je	Lbit_upgrade_lock_5"));
+    do(o >> add("## %bb.6:"));
+    do(o >> add("	neg	r14"));
+    do(o >> add("	mov	rax, r14"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_5"));
+    do(o >> add("Lbit_upgrade_lock_4:"));
+    do(o >> add("	xor	eax, eax"));
+    do(o >> add("Lbit_upgrade_lock_5:"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	r14"));
+    do(o >> add("	pop	rbp"));
+    do(o >> add("	ret"));
+    do(o >> add("                                        ## -- End function"));
+    do(o >> add(".text"));
+}
+
+fn rt_upgrade_lock_linux(mas o) {
+    do(o >> add("	.text"));
+    do(o >> add("	.globl	_bit_upgrade_lock                # -- Begin function _bit_upgrade_lock"));
+    do(o >> add("	.p2align	4"));
+    do(o >> add("	.type	_bit_upgrade_lock,@function"));
+    do(o >> add("_bit_upgrade_lock:                       # @_bit_upgrade_lock"));
+    do(o >> add("# %bb.0:"));
+    do(o >> add("	push	rbp"));
+    do(o >> add("	mov	rbp, rsp"));
+    do(o >> add("	push	r14"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	mov	esi, 655426"));
+    do(o >> add("	mov	edx, 384"));
+    do(o >> add("	xor	eax, eax"));
+    do(o >> add("	call	open@PLT"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	js	Lbit_upgrade_lock_1"));
+    do(o >> add("# %bb.1:"));
+    do(o >> add("	mov	ebx, eax"));
+    do(o >> add("	.p2align	4"));
+    do(o >> add("Lbit_upgrade_lock_0:                                # =>This Inner Loop Header: Depth=1"));
+    do(o >> add("	mov	edi, ebx"));
+    do(o >> add("	mov	esi, 2"));
+    do(o >> add("	xor	edx, edx"));
+    do(o >> add("	call	lockf@PLT"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	jns	Lbit_upgrade_lock_2"));
+    do(o >> add("# %bb.3:                                #   in Loop: Header=BB0_2 Depth=1"));
+    do(o >> add("	call	__errno_location@PLT"));
+    do(o >> add("	mov	r14d, dword ptr [rax]"));
+    do(o >> add("	cmp	r14d, 4"));
+    do(o >> add("	je	Lbit_upgrade_lock_0"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_3"));
+    do(o >> add("Lbit_upgrade_lock_1:"));
+    do(o >> add("	call	__errno_location@PLT"));
+    do(o >> add("	movsxd	rax, dword ptr [rax]"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_4"));
+    do(o >> add("Lbit_upgrade_lock_2:"));
+    do(o >> add("	je	Lbit_upgrade_lock_6"));
+    do(o >> add("# %bb.6:"));
+    do(o >> add("	call	__errno_location@PLT"));
+    do(o >> add("	mov	r14d, dword ptr [rax]"));
+    do(o >> add("Lbit_upgrade_lock_3:"));
+    do(o >> add("	mov	edi, ebx"));
+    do(o >> add("	call	close@PLT"));
+    do(o >> add("	mov	eax, 1"));
+    do(o >> add("	cmp	r14d, 11"));
+    do(o >> add("	je	Lbit_upgrade_lock_5"));
+    do(o >> add("# %bb.8:"));
+    do(o >> add("	cmp	r14d, 13"));
+    do(o >> add("	je	Lbit_upgrade_lock_5"));
+    do(o >> add("# %bb.9:"));
+    do(o >> add("	movsxd	rax, r14d"));
+    do(o >> add("Lbit_upgrade_lock_4:"));
+    do(o >> add("	neg	rax"));
+    do(o >> add("Lbit_upgrade_lock_5:"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	r14"));
+    do(o >> add("	pop	rbp"));
+    do(o >> add("	ret"));
+    do(o >> add("Lbit_upgrade_lock_6:"));
+    do(o >> add("	xor	eax, eax"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_5"));
+    do(o >> add("Lbit_upgrade_lock_7:"));
+    do(o >> add("	.size	_bit_upgrade_lock, Lbit_upgrade_lock_7-_bit_upgrade_lock"));
+    do(o >> add("                                        # -- End function"));
+    do(o >> add(".text"));
+}
+
+fn rt_upgrade_lock_windows(mas o) {
+    do(o >> add("	.text"));
+    do(o >> add("	.globl	_bit_upgrade_lock                # -- Begin function _bit_upgrade_lock"));
+    do(o >> add("	.p2align	4"));
+    do(o >> add("_bit_upgrade_lock:                       # @_bit_upgrade_lock"));
+    do(o >> add("# %bb.0:"));
+    do(o >> add("	push	rbp"));
+    do(o >> add("	push	rbx"));
+    do(o >> add("	sub	rsp, 104"));
+    do(o >> add("	lea	rbp, [rsp + 96]"));
+    do(o >> add("	mov	dword ptr [rsp + 40], 0"));
+    do(o >> add("	mov	qword ptr [rsp + 32], 0"));
+    do(o >> add("	mov	ecx, 65001"));
+    do(o >> add("	mov	edx, 8"));
+    do(o >> add("	mov	r8, rdi"));
+    do(o >> add("	mov	r9d, -1"));
+    do(o >> add("	call	qword ptr [rip + __imp_MultiByteToWideChar]"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	je	Lbit_upgrade_lock_0"));
+    do(o >> add("# %bb.2:"));
+    do(o >> add("	mov	ebx, eax"));
+    do(o >> add("	movsxd	rcx, eax"));
+    do(o >> add("	add	rcx, rcx"));
+    do(o >> add("	call	malloc"));
+    do(o >> add("	test	rax, rax"));
+    do(o >> add("	je	Lbit_upgrade_lock_2"));
+    do(o >> add("# %bb.4:"));
+    do(o >> add("	mov	rsi, rax"));
+    do(o >> add("	mov	dword ptr [rsp + 40], ebx"));
+    do(o >> add("	mov	qword ptr [rsp + 32], rax"));
+    do(o >> add("	mov	ecx, 65001"));
+    do(o >> add("	mov	edx, 8"));
+    do(o >> add("	mov	r8, rdi"));
+    do(o >> add("	mov	r9d, -1"));
+    do(o >> add("	call	qword ptr [rip + __imp_MultiByteToWideChar]"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	je	Lbit_upgrade_lock_1"));
+    do(o >> add("# %bb.6:"));
+    do(o >> add("	mov	qword ptr [rsp + 48], 0"));
+    do(o >> add("	mov	dword ptr [rsp + 40], 128"));
+    do(o >> add("	mov	dword ptr [rsp + 32], 4"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	mov	edx, -1073741824"));
+    do(o >> add("	mov	r8d, 3"));
+    do(o >> add("	xor	r9d, r9d"));
+    do(o >> add("	call	qword ptr [rip + __imp_CreateFileW]"));
+    do(o >> add("	cmp	rax, -1"));
+    do(o >> add("	je	Lbit_upgrade_lock_1"));
+    do(o >> add("# %bb.7:"));
+    do(o >> add("	mov	rdi, rax"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	call	free"));
+    do(o >> add("	xorps	xmm0, xmm0"));
+    do(o >> add("	movaps	xmmword ptr [rbp - 16], xmm0"));
+    do(o >> add("	movaps	xmmword ptr [rbp - 32], xmm0"));
+    do(o >> add("	lea	rax, [rbp - 32]"));
+    do(o >> add("	mov	qword ptr [rsp + 40], rax"));
+    do(o >> add("	mov	dword ptr [rsp + 32], 0"));
+    do(o >> add("	mov	rcx, rdi"));
+    do(o >> add("	mov	edx, 3"));
+    do(o >> add("	xor	r8d, r8d"));
+    do(o >> add("	mov	r9d, 1"));
+    do(o >> add("	call	qword ptr [rip + __imp_LockFileEx]"));
+    do(o >> add("	test	eax, eax"));
+    do(o >> add("	je	Lbit_upgrade_lock_4"));
+    do(o >> add("# %bb.8:"));
+    do(o >> add("	xor	eax, eax"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_3"));
+    do(o >> add("Lbit_upgrade_lock_0:"));
+    do(o >> add("	call	qword ptr [rip + __imp_GetLastError]"));
+    do(o >> add("	mov	eax, eax"));
+    do(o >> add("	neg	rax"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_3"));
+    do(o >> add("Lbit_upgrade_lock_1:"));
+    do(o >> add("	call	qword ptr [rip + __imp_GetLastError]"));
+    do(o >> add("	mov	edi, eax"));
+    do(o >> add("	mov	rcx, rsi"));
+    do(o >> add("	call	free"));
+    do(o >> add("	mov	eax, edi"));
+    do(o >> add("	neg	rax"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_3"));
+    do(o >> add("Lbit_upgrade_lock_2:"));
+    do(o >> add("	mov	rax, -14"));
+    do(o >> add("Lbit_upgrade_lock_3:"));
+    do(o >> add("	add	rsp, 104"));
+    do(o >> add("	pop	rbx"));
+    do(o >> add("	pop	rbp"));
+    do(o >> add("	ret"));
+    do(o >> add("Lbit_upgrade_lock_4:"));
+    do(o >> add("	call	qword ptr [rip + __imp_GetLastError]"));
+    do(o >> add("	mov	esi, eax"));
+    do(o >> add("	mov	rcx, rdi"));
+    do(o >> add("	call	qword ptr [rip + __imp_CloseHandle]"));
+    do(o >> add("	mov	ecx, esi"));
+    do(o >> add("	neg	rcx"));
+    do(o >> add("	cmp	esi, 33"));
+    do(o >> add("	mov	eax, 1"));
+    do(o >> add("	cmovne	rax, rcx"));
+    do(o >> add("	jmp	Lbit_upgrade_lock_3"));
+    do(o >> add("                                        # -- End function"));
+    do(o >> add(".text"));
 }
 
 fn rt_system_arm(mas o) {

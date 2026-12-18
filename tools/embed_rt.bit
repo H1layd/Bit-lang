@@ -68,6 +68,10 @@ host {
     do(emit(out, "rt_x86", "rt/x86_64.s"));
     do(emit(out, "rt_x86_linux", "rt/x86_64-linux.s"));
     do(emit(out, "rt_x86_windows", "rt/x86_64-windows.s"));
+    do(emit(out, "rt_upgrade_lock_arm", "rt/upgrade_lock/arm64.s"));
+    do(emit(out, "rt_upgrade_lock_macos", "rt/upgrade_lock/x86_64.s"));
+    do(emit(out, "rt_upgrade_lock_linux", "rt/upgrade_lock/x86_64-linux.s"));
+    do(emit(out, "rt_upgrade_lock_windows", "rt/upgrade_lock/x86_64-windows.s"));
     do(emit(out,"rt_system_arm","rt/system/arm64.s"));
     do(emit(out,"rt_system_macos","rt/system/macos.s"));
     do(emit(out,"rt_system_linux","rt/system/linux.s"));
