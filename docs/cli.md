@@ -153,13 +153,7 @@ in progress can take until its configured native timeout. These limits do not
 apply to self-build, the explicit legacy mirror, or ordinary HTTP methods.
 
 The checksums detect corrupted files and mismatches with trusted GitHub metadata;
-they are not a publisher signature. Stable upgrade accepts at most 1 MiB per
-metadata response, a 64 KiB release manifest, a 16 MiB native compiler, and
-16 MiB of compiler sources in total. The download phase has a three-minute
-budget, with up to 60 seconds per transfer and 10 seconds for connection/start.
-On Windows the budget is enforced with WinHTTP timeouts and checks between
-native calls, not by interrupting a call in progress. This budget does not limit
-the compiler self-build. A failed transfer does not activate an update.
+they are not a publisher signature. A failed transfer does not activate an update.
 
 An upgrading process takes an exclusive, non-waiting OS lock for its `BIT_HOME`.
 If another upgrade owns it, retry after that process exits. The OS releases the
@@ -168,8 +162,8 @@ remove it to unlock an installation. If an upgrade is killed, its temporary
 directory may remain; a retry uses a different directory even for the same
 release. This does not guarantee crash-atomic activation. `upgrade --check`
 takes no install lock. Do not run `install.sh`, `bitc plus` or `bitc minus`
-against the same home during an upgrade. For
-development, bootstrap a local checkout with `bootstrap.sh` or `bootstrap.ps1`;
+against the same home during an upgrade. For development, bootstrap a local
+checkout with `bootstrap.sh` or `bootstrap.ps1`;
 the stable channel never falls back to `main`.
 
 Installed builds check version metadata in the background, at most once per six
