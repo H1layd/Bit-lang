@@ -2989,6 +2989,86 @@ _bit_http_remaining:                # absolute tick -> milliseconds or 0
     add rsp, 40
     ret
 
+# Release requests are asynchronous: WinHTTP's response timeout is checked only
+# when the socket delivers data. Events enforce our own monotonic wait budget.
+# Context (24 bytes): operation event, close event, status, result/error.
+_bit_http_callback:                 # Win64: handle, context, status, data, length
+    test rdx, rdx
+    jz Lbit_http_callback_return
+    cmp r8d, 0x800                 # HANDLE_CLOSING is the final callback
+    je Lbit_http_callback_close
+    xor eax, eax
+    cmp r8d, 0x80000               # READ_COMPLETE
+    jne Lbit_http_callback_error
+    mov eax, [rsp + 40]            # dwStatusInformationLength is the read size
+    jmp Lbit_http_callback_done
+Lbit_http_callback_error:
+    cmp r8d, 0x200000              # REQUEST_ERROR: WINHTTP_ASYNC_RESULT
+    jne Lbit_http_callback_phase
+    mov eax, [r9 + 8]              # dwError follows the pointer-sized dwResult
+    jmp Lbit_http_callback_done
+Lbit_http_callback_phase:
+    cmp r8d, 0x400000              # SENDREQUEST_COMPLETE
+    je Lbit_http_callback_done
+    cmp r8d, 0x20000               # HEADERS_AVAILABLE
+    jne Lbit_http_callback_return  # e.g. HANDLE_CREATED
+Lbit_http_callback_done:
+    mov [rdx + 16], r8d
+    mov [rdx + 20], eax
+    mov rcx, [rdx]
+    jmp Lbit_http_callback_signal
+Lbit_http_callback_close:
+    mov rcx, [rdx + 8]
+Lbit_http_callback_signal:
+    # No context access after signaling: waiter owns and may now release it.
+    sub rsp, 40
+    call SetEvent
+    add rsp, 40
+Lbit_http_callback_return:
+    ret
+
+_bit_http_wait_step:                # context, deadline, expected -> bytes/0, -1 timeout, -2 failure
+    sub rsp, 56
+    mov [rsp + 32], rdi
+    mov [rsp + 40], rsi
+    mov [rsp + 48], edx
+    mov rdi, rsi
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_wait_timeout
+    mov edx, eax
+    mov rcx, [rsp + 32]
+    mov rcx, [rcx]
+    call WaitForSingleObject
+    cmp eax, 258                   # WAIT_TIMEOUT
+    je Lbit_http_wait_timeout
+    test eax, eax                  # WAIT_OBJECT_0
+    jnz Lbit_http_wait_error
+    # A completion delivered after the deadline must not commit an output.
+    mov rdi, [rsp + 40]
+    call _bit_http_remaining
+    test eax, eax
+    jz Lbit_http_wait_timeout
+    mov rcx, [rsp + 32]
+    mov eax, [rcx + 16]
+    cmp eax, [rsp + 48]
+    je Lbit_http_wait_result
+    cmp eax, 0x200000              # REQUEST_ERROR
+    jne Lbit_http_wait_error
+    cmp dword ptr [rcx + 20], 12002 # ERROR_WINHTTP_TIMEOUT
+    jne Lbit_http_wait_error
+Lbit_http_wait_timeout:
+    mov rax, -1
+    jmp Lbit_http_wait_return
+Lbit_http_wait_error:
+    mov rax, -2
+    jmp Lbit_http_wait_return
+Lbit_http_wait_result:
+    mov eax, [rcx + 20]
+Lbit_http_wait_return:
+    add rsp, 56
+    ret
+
 _bit_http_native:                   # url, post or 0, path or 0, line, cap, timeout ms
     push rbp
     mov rbp, rsp
@@ -2997,7 +3077,7 @@ _bit_http_native:                   # url, post or 0, path or 0, line, cap, time
     push r13
     push r14
     push r15
-    sub rsp, 520
+    sub rsp, 584
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
@@ -3030,6 +3110,9 @@ _bit_http_native:                   # url, post or 0, path or 0, line, cap, time
     mov [rsp + 488], r8          # body cap; zero for ordinary HTTP
     mov [rsp + 496], r9          # release deadline after conversion below
     mov dword ptr [rsp + 512], 0 # release failure: 1 size, 2 timeout
+    mov qword ptr [rsp + 520], 0 # auto-reset operation event
+    mov qword ptr [rsp + 528], 0 # close event
+    mov dword ptr [rsp + 544], 0 # callback registered
     test r9, r9
     jz Lbit_http_url
     call GetTickCount64
@@ -3114,6 +3197,20 @@ Lbit_http_url:
     test rax, rax
     jz 90f
     mov [rsp + 504], rax
+    mov rcx, [rsp + 224]
+    lea rdx, [rip + Lrt_wh_callback]
+    call GetProcAddress
+    test rax, rax
+    jz 90f
+    mov [rsp + 552], rax
+    # Pin only this system WinHTTP DLL: its worker may still be returning
+    # from our last callback when we balance the LoadLibraryExA reference.
+    mov ecx, 5                     # GET_MODULE_HANDLE_EX_FLAG_PIN | FROM_ADDRESS
+    mov rdx, [rsp + 288]
+    lea r8, [rsp + 568]
+    call GetModuleHandleExA
+    test eax, eax
+    jz 90f
 Lbit_http_utf16:
     # Convert the UTF-8 URL to UTF-16 without accepting invalid sequences.
     mov ecx, 65001
@@ -3228,13 +3325,17 @@ Lbit_http_utf16:
     xor r8d, r8d
     xor r9d, r9d
     mov qword ptr [rsp + 32], 0
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_open
+    mov qword ptr [rsp + 32], 0x10000000 # WINHTTP_FLAG_ASYNC; release GET only
+Lbit_http_open:
     call qword ptr [rsp + 304]
     test rax, rax
     jz 90f
     mov [rsp + 200], rax
     cmp qword ptr [rsp + 488], 0
     je Lbit_http_connect
-    # Cap each synchronous resolve/connect/send/receive by the remaining budget.
+    # Also configure WinHTTP's own socket/resolve limits (connect at most 10s).
     mov rdi, [rsp + 496]
     call _bit_http_remaining
     test eax, eax
@@ -3295,18 +3396,43 @@ Lbit_http_connect:
     mov [rsp + 280], rax
 5:  cmp qword ptr [rsp + 488], 0
     je Lbit_http_send
+    xor ecx, ecx
+    xor edx, edx                   # auto reset
+    xor r8d, r8d                  # initially unsignaled
+    xor r9d, r9d
+    call CreateEventW
+    test rax, rax
+    jz 90f
+    mov [rsp + 520], rax
+    xor ecx, ecx
+    xor edx, edx
+    xor r8d, r8d
+    xor r9d, r9d
+    call CreateEventW
+    test rax, rax
+    jz 90f
+    mov [rsp + 528], rax
+    lea rax, [rsp + 520]
+    mov [rsp + 560], rax
+    mov rcx, [rsp + 216]
+    mov edx, 45                   # WINHTTP_OPTION_CONTEXT_VALUE
+    lea r8, [rsp + 560]
+    mov r9d, 8
+    call qword ptr [rsp + 456]
+    test eax, eax
+    jz 90f
+    mov rcx, [rsp + 216]
+    lea rdx, [rip + _bit_http_callback]
+    mov r8d, 0x006a0c00           # HANDLES | HEADERS_AVAILABLE | READ_COMPLETE | REQUEST_ERROR | SENDREQUEST_COMPLETE
+    xor r9d, r9d
+    call qword ptr [rsp + 552]
+    cmp rax, -1                   # WINHTTP_INVALID_STATUS_CALLBACK
+    je 90f
+    mov dword ptr [rsp + 544], 1
     mov rdi, [rsp + 496]
     call _bit_http_remaining
     test eax, eax
     jz Lbit_http_timeout
-    mov [rsp + 464], eax
-    mov rcx, [rsp + 216]
-    mov edx, 7                    # WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT
-    lea r8, [rsp + 464]
-    mov r9d, 4
-    call qword ptr [rsp + 456]
-    test eax, eax
-    jz 90f
 Lbit_http_send:
     mov rcx, [rsp + 216]
     xor edx, edx
@@ -3320,29 +3446,41 @@ Lbit_http_send:
     mov [rsp + 32], rax
     mov [rsp + 40], rax
     mov qword ptr [rsp + 48], 0
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_send_request
+    mov rax, [rsp + 560]
+    mov [rsp + 48], rax           # WinHttpSendRequest context
+Lbit_http_send_request:
     call qword ptr [rsp + 328]
     test eax, eax
     jz Lbit_http_transfer_error
     cmp qword ptr [rsp + 488], 0
     je Lbit_http_receive
-    mov rdi, [rsp + 496]
-    call _bit_http_remaining
-    test eax, eax
-    jz Lbit_http_timeout
-    mov [rsp + 464], eax
-    mov rcx, [rsp + 216]
-    mov edx, 7                    # update absolute budget after sending
-    lea r8, [rsp + 464]
-    mov r9d, 4
-    call qword ptr [rsp + 456]
-    test eax, eax
-    jz 90f
+    lea rdi, [rsp + 520]
+    mov rsi, [rsp + 496]
+    mov edx, 0x400000
+    call _bit_http_wait_step
+    cmp rax, -1
+    je Lbit_http_timeout
+    test rax, rax
+    js 90f
 Lbit_http_receive:
     mov rcx, [rsp + 216]
     xor edx, edx
     call qword ptr [rsp + 336]
     test eax, eax
     jz Lbit_http_transfer_error
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_headers
+    lea rdi, [rsp + 520]
+    mov rsi, [rsp + 496]
+    mov edx, 0x20000
+    call _bit_http_wait_step
+    cmp rax, -1
+    je Lbit_http_timeout
+    test rax, rax
+    js 90f
+Lbit_http_headers:
     # WinHttpReadData can report EOF without detecting a truncated response.
     # Record the advertised length and verify it after reading the body.
     mov dword ptr [rsp + 404], 0  # has content length
@@ -3470,32 +3608,32 @@ Lbit_http_text_alloc:
     call _bit_http_remaining
     test eax, eax
     jz Lbit_http_timeout
-    cmp eax, 10000
-    jae Lbit_http_read
-    mov [rsp + 464], eax
-    mov rcx, [rsp + 216]
-    mov edx, 6                    # WINHTTP_OPTION_RECEIVE_TIMEOUT
-    lea r8, [rsp + 464]
-    mov r9d, 4
-    call qword ptr [rsp + 456]
-    test eax, eax
-    jz 90f
 Lbit_http_read:
     mov dword ptr [rsp + 272], 0
     mov rcx, [rsp + 216]
     mov rdx, [rsp + 376]
     mov r8d, 8192
     lea r9, [rsp + 272]
+    cmp qword ptr [rsp + 488], 0
+    je Lbit_http_read_data
+    xor r9d, r9d                  # async WinHttpReadData requires a null count pointer
+Lbit_http_read_data:
     call qword ptr [rsp + 344]
     test eax, eax
     jz Lbit_http_transfer_error
     cmp qword ptr [rsp + 488], 0
     je Lbit_http_byte_count
-    mov rdi, [rsp + 496]
-    call _bit_http_remaining
-    test eax, eax
-    jz Lbit_http_timeout
-    mov eax, [rsp + 272]
+    lea rdi, [rsp + 520]
+    mov rsi, [rsp + 496]
+    mov edx, 0x80000
+    call _bit_http_wait_step
+    cmp rax, -1
+    je Lbit_http_timeout
+    test rax, rax
+    js 90f
+    cmp eax, 8192
+    ja 90f
+    mov [rsp + 272], eax
     mov rcx, [rsp + 488]
     sub rcx, [rsp + 248]
     cmp rax, rcx
@@ -3598,6 +3736,18 @@ Lbit_http_transfer_error:
 Lbit_http_timeout:
     mov dword ptr [rsp + 512], 2
     jmp 90f
+Lbit_http_teardown_invariant:
+    # Only for a rejected close or invalid owned event. No recovery may unwind
+    # the stack while WinHTTP can still access our callback context or buffer.
+    lea rdi, [rip + Lrt_winhttp_teardown]
+    call _bit_print
+    call GetCurrentProcess
+    mov rcx, rax
+    mov edx, 1
+    call TerminateProcess
+    mov ecx, 1
+    call exit
+    jmp Lbit_http_teardown_invariant
 Lbit_http_large:
     mov dword ptr [rsp + 512], 1
 90: mov rdi, [rsp + 232]
@@ -3618,8 +3768,29 @@ Lbit_http_large:
 912: mov rcx, [rsp + 216]
     test rcx, rcx
     jz 92f
+    # Cancel an outstanding operation, if any. WinHTTP guarantees that
+    # HANDLE_CLOSING is last; the read buffer and stack context must survive it.
     call qword ptr [rsp + 288]
-92: mov rcx, [rsp + 208]
+    cmp dword ptr [rsp + 544], 0
+    je 92f
+    test eax, eax
+    jz Lbit_http_teardown_invariant
+    mov rcx, [rsp + 528]
+    mov edx, -1                  # only for final local callback teardown, not network I/O
+    call WaitForSingleObject
+    test eax, eax                # WAIT_OBJECT_0
+    jnz Lbit_http_teardown_invariant
+92: mov rcx, [rsp + 528]
+    test rcx, rcx
+    jz Lbit_http_close_operation
+    call CloseHandle
+Lbit_http_close_operation:
+    mov rcx, [rsp + 520]
+    test rcx, rcx
+    jz Lbit_http_close_connection
+    call CloseHandle
+Lbit_http_close_connection:
+    mov rcx, [rsp + 208]
     test rcx, rcx
     jz 93f
     call qword ptr [rsp + 288]
@@ -3647,7 +3818,7 @@ Lbit_http_large:
     jne 99f
     mov qword ptr [rip + Lrt_status], 0
     mov rax, r15
-    add rsp, 520
+    add rsp, 584
     pop r15
     pop r14
     pop r13
@@ -5478,6 +5649,8 @@ Lrt_wh_read: .asciz "WinHttpReadData"
 Lrt_wh_query: .asciz "WinHttpQueryHeaders"
 Lrt_wh_setoption: .asciz "WinHttpSetOption"
 Lrt_wh_timeouts: .asciz "WinHttpSetTimeouts"
+Lrt_wh_callback: .asciz "WinHttpSetStatusCallback"
+Lrt_winhttp_teardown: .asciz "internal error: cannot tear down the Windows release HTTP request"
 Lrt_wh_close: .asciz "WinHttpCloseHandle"
 .p2align 1
 Lrt_wh_agent: .short 98,105,116,47,49,46,48,0
