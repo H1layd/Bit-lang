@@ -121,6 +121,16 @@ def extract_file(name):
     for sym, (w, _inner, _n) in LIBC.items():
         b = b.replace("call " + sym + "\n", "call _w_" + w + "\n")
         b = b.replace("call " + sym + " ", "call _w_" + w + " ")
+    if name == "_bit_dir_make":
+        # The POSIX prefix walk only splits '/'. Windows paths from HOME or
+        # BIT_HOME can use '\\' or both separators. Preserve each original
+        # separator after probing the prefix and skip the bare drive name.
+        b = replace_once(b, "    cmp eax, 47\n    jne 2f\n    mov byte ptr [r13], 0",
+                         "    cmp eax, 47\n    je 5f\n    cmp eax, 92\n    jne 2f\n"
+                         "5:  lea rdx, [rbx + 2]\n    cmp r13, rdx\n    jne 6f\n"
+                         "    cmp byte ptr [rbx + 1], 58\n    je 2f\n"
+                         "6:  mov r14d, eax\n    mov byte ptr [r13], 0")
+        b = replace_once(b, "    mov byte ptr [r13], 47", "    mov byte ptr [r13], r14b")
     return b
 
 transformed = "\n".join(extract(n) for n in NEED) + "\n" + "\n".join(extract_net(n) for n in NET)

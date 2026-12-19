@@ -37,7 +37,8 @@ def smoke(directory, expected_target):
         # Reuse the production manifest; do not generate a different release to smoke.
         shutil.copyfile(directory / release.manifest.name, release.manifest)
         release.metadata()
-        env = env_for(base / "user", release.base)
+        profile = base / "new profile with spaces" / "nested user"
+        env = env_for(profile, release.base)
         report = execute([standalone, "--version", "--verbose"], env, work, contains=f"Build: {commit}")
         osname, arch = target.split("-", 1)
         require(f"Target: {arch}-{osname}" in report and f"bitc {version}" in report, report)
@@ -50,10 +51,14 @@ def smoke(directory, expected_target):
         home = Path(env["BIT_HOME"])
         installed = home / "bin" / binary_name
         snapshot = home / "compiler-sources" / commit
+        require(not profile.parent.exists(), "archive upgrade fixture is not a fresh nested home")
+        execute([standalone, "upgrade", "--check"], env, work, contains="not fully installed")
+        require(not profile.parent.exists(), "check-only created the nested home")
         # A failed pre-transaction checksum check must not install a compiler or sources.
         exact_manifest = release.manifest.read_bytes()
         release.manifest.write_bytes(exact_manifest + b"\n")
         execute([standalone, "upgrade", "--force"], env, work, ok=False, contains="release checksum mismatch")
+        require((home / ".upgrade.lock").is_file(), "updater did not create its nested home and lock")
         require(not installed.exists() and not snapshot.exists(), "failed upgrade activated an install")
         require(standalone.read_bytes() == archived, "upgrade modified the unpacked executable")
         release.manifest.write_bytes(exact_manifest)

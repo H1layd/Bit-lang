@@ -8962,12 +8962,20 @@ _bit_dir_make:                      // rdi = путь, rsi = строка; со�
     test eax, eax
     jz 3f
     cmp eax, 47
+    je 5f
+    cmp eax, 92
     jne 2f
+5:  lea rdx, [rbx + 2]
+    cmp r13, rdx
+    jne 6f
+    cmp byte ptr [rbx + 1], 58
+    je 2f
+6:  mov r14d, eax
     mov byte ptr [r13], 0
     mov rdi, rbx
     mov esi, 493
     call _w_mkdir
-    mov byte ptr [r13], 47
+    mov byte ptr [r13], r14b
 2:  inc r13
     jmp 1b
 3:  mov rdi, rbx

@@ -65,7 +65,7 @@ def case(compiler):
     with tempfile.TemporaryDirectory(prefix="bit upgrade lock ") as folder:
         base = Path(folder).resolve()
         release = initialized_fixture(base, compiler)
-        home = base / "different name ü"
+        home = base / "new parent with spaces" / "different name ü"
         env = dict(env_for(base / "user", release.base), BIT_HOME=str(home),
                    TMPDIR=str(base), TEMP=str(base))
         marker = home / ".upgrade.lock"
@@ -81,14 +81,14 @@ def case(compiler):
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
 
         upgrade(opts=("--check",), contains="stable:")
-        assert not home.exists(), "check-only created the installation home"
+        assert not home.parent.exists(), "check-only created the installation home or its parent"
         gate = base / "success gate"
         owner = hold(env, gate)
         try:
             wait_file(gate / "ready", owner)
             first_stage = next((home / "lang").glob("build-*"))
             assert marker.is_file() and not installed.exists()
-            alias = home.name + "/../" + home.name + "/."
+            alias = home.relative_to(base).as_posix() + "/../" + home.name + "/."
             settings = dict(env, BIT_HOME=alias)
             missed = subprocess.run([compiler, "upgrade"], cwd=base, env=settings, capture_output=True,
                                     encoding="utf-8", timeout=10)
