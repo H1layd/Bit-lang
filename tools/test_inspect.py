@@ -25,6 +25,7 @@ def main():
             original_env.pop(key, None)
         env = dict(original_env, BIT_HOME=str(home), HOME=str(home), USERPROFILE=str(home),
                    BIT_UPDATE_CHECK="1", PATH="", BIT_LINKER="own", BIT_PLAIN="1")
+        env["BIT_NIBBLE_INDEX"] = str(root / "index")
         primary = root / "app.bit"
 
         def contents():
@@ -141,14 +142,19 @@ host {
         assert "only for build" in inspect("host {}", "-o", "ignored", ok=False)
         assert "missing_name" in inspect("host { print(missing_name); }", ok=False)
         assert not list(home.iterdir()), "unexpected writable cache on inspect"
-        cached = home / "nibble" / "missing" / ("1.0.0-" + "1" * 40)
-        cached.mkdir(parents=True)
-        (cached / ".ok").touch()
-        (cached / "bit.pkg").write_text(
+        package = root / "index" / "local"
+        package.mkdir(parents=True)
+        (package / "bit.pkg").write_text(
             "name missing\nversion 1.0.0\nentry lib.bit\nfiles lib.bit\n", encoding="utf-8")
-        (cached / "lib.bit").write_text(
+        (package / "lib.bit").write_text(
             'fn read() { return term >> env("HOME"); }\n', encoding="utf-8")
-        restored = inspect("use missing; string value = missing.read(); host {}")
+        source = "use missing; string value = missing.read(); host {}"
+        primary.write_text(source, encoding="utf-8")
+        built = subprocess.run([compiler, "build", primary.name, "-o", "cache-build"],
+                               env=dict(env, BIT_NO_UPDATE_CHECK="1"), cwd=root,
+                               text=True, capture_output=True, timeout=60, encoding="utf-8")
+        assert built.returncode == 0, (built.stdout, built.stderr)
+        restored = inspect(source)
         assert "env" in summary(restored, "program") and "env" not in summary(restored, "host")
         assert "program -> missing.read -> env" in restored, restored
         assert re.search(r"Functions: [0-9]+; function/effect pairs: [0-9]+;", effects)

@@ -64,7 +64,11 @@ def main():
         reject('host { print("oops); }', "E_LEX", 1, 14, 'missing quote "')
         reject('host { num n = 0x; }', "E_LEX", 1, 16, "hexadecimal")
         reject('use "absent.bit";\nhost { }', "E_IMPORT", 1, 1, "cannot open module")
-        reject('host {\r\n  print(unknown);\r\n}', "E_NAME", 2, 9, "unknown")
+        for eol in ("\n", "\r\n", "\r"):
+            reject(eol.join(("host { # comment", "  print(unknown);", "}")),
+                   "E_NAME", 2, 9, "unknown")
+        reject("host {\r  # comment\r\n  num x = @;\n}", "E_LEX", 3, 11,
+               "unexpected character")
         reject('', "E_SEMANTIC", 1, None, "no host")
         reject("record Loop:\n    Loop parent;\nhost {}\n", "E_SEMANTIC", 2, 5,
                "recursive field Loop.parent", "cycle.bit")

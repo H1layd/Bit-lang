@@ -66,6 +66,9 @@ Commit both bit.deps and bit.lock. Compilation restores missing locked cache fil
 using the recorded source/SHA rather than silently selecting the latest release.
 A cache is replaceable; a lockfile is project input. Do not repair a cache by editing
 its lib.bit in place: the next download can overwrite that edit.
+Cache entries bind the full lock record and the resolved source. Legacy entries
+without that provenance are not reused; restore the locked dependencies before
+working offline or using read-only \`inspect\`.
 
 
 ## Names, aliases and local modules

@@ -43,7 +43,14 @@ def main():
             raise RuntimeError(f'quoted fields did not round-trip: {locked!r}')
         shutil.rmtree(home)
         bit('update')
-        cached = home / 'nibble/greet' / ('1.0.0-' + '1' * 40) / 'lib.bit'
+        def cached_entries():
+            return set((home / 'nibble/greet').glob('1.0.0-*/lib.bit'))
+        cached, = cached_entries()
+        assert shlex.split((cached.parent / '.ok').read_text(encoding='utf-8'))[:5] == expected
+        # A completion marker without provenance is not a ready entry.
+        (cached.parent / '.ok').write_text('legacy marker', encoding='utf-8')
+        bit('update')
+        assert shlex.split((cached.parent / '.ok').read_text(encoding='utf-8'))[:5] == expected
         if not cached.is_file() or (project / 'bit.lock').read_text(encoding='utf-8') != locked:
             raise RuntimeError('quoted lock did not restore the cache reproducibly')
         absolute_source = str(base / 'source space')
@@ -53,10 +60,15 @@ def main():
         absolute_lock = (project / 'bit.lock').read_text(encoding='utf-8')
         if shlex.split(absolute_lock)[2] != absolute_source:
             raise RuntimeError('absolute source path did not round-trip')
-        shutil.rmtree(home)
+        entries = cached_entries()
+        assert len(entries) == 2 and cached in entries, entries
+        absolute_cache, = entries - {cached}
+        assert shlex.split((absolute_cache.parent / '.ok').read_text(encoding='utf-8'))[:5] == shlex.split(absolute_lock)
+        another = base / 'source space' / 'another package'
+        shutil.copytree(source, another)
+        (index / 'greet').write_text(entry.replace('"package space"', '"another package"'), encoding='utf-8')
         bit('update')
-        if not cached.is_file():
-            raise RuntimeError('absolute source did not restore the cache')
+        assert len(cached_entries()) == 3
         locked = (project / 'bit.lock').read_text(encoding='utf-8')
         (index / 'greet').write_text('1.0.0 "unterminated\n', encoding='utf-8')
         bit('update', ok=False)

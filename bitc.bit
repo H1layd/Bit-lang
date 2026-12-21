@@ -234,15 +234,17 @@ fn trim(string s) {
     return b >> text(i, j);
 }
 
-fn split_lines(string s) {
+fn split_lines_mode(string s, bool source) {
     mas out = (string);
     mas b = s >> bytes;
     num n = b >> sz;
     num start = 0;
     num i = 0;
     while i < n {
-        if b >> get(i, 0) == 10 {
+        num c = b >> get(i, 0);
+        if c == 10 or (source and c == 13) {
             do(out >> add(b >> text(start, i)));
+            if c == 13 and b >> get(i + 1, 0) == 10 { do(i >> ch(i + 1)); }
             do(start >> ch(i + 1));
         }
         do(i >> ch(i + 1));
@@ -250,6 +252,8 @@ fn split_lines(string s) {
     do(out >> add(b >> text(start, n)));
     return out;
 }
+
+fn split_lines(string s) { return split_lines_mode(s, false); }
 
 fn split(string s, num sep) {
     mas out = (string);
@@ -554,7 +558,7 @@ fn raw_quote_end(mas b, num start, num line) {
     num i = start + 1;
     while i < b >> sz {
         num c = b >> get(i, 0);
-        if c == 10 { do(fail("raw string is not closed before the line break", line)); }
+        if c == 10 or c == 13 { do(fail("raw string is not closed before the line break", line)); }
         if c == quote { return i; }
         do(i >> ch(i + 1));
     }
@@ -567,7 +571,7 @@ fn quote_end(mas b, num start, num line) {
     num i = start + 1;
     while i < b >> sz {
         num c = b >> get(i, 0);
-        if c == 10 { do(fail("string is not closed — line break inside quotes", line)); }
+        if c == 10 or c == 13 { do(fail("string is not closed — line break inside quotes", line)); }
         if c == 92 { do(i >> ch(i + 2)); }
         else if c == q { return i; }
         else if c == 123 {
@@ -582,7 +586,7 @@ fn brace_end(mas b, num start, num line) {
     num i = start + 1; num depth = 1;
     while i < b >> sz {
         num c = b >> get(i, 0);
-        if c == 10 { do(fail("string is not closed — line break inside quotes", line)); }
+        if c == 10 or c == 13 { do(fail("string is not closed — line break inside quotes", line)); }
         if c == 114 and ((b >> get(i + 1, 0)) == 34 or (b >> get(i + 1, 0)) == 39) {
             do(i >> ch(raw_quote_end(b, i + 1, line) + 1));
         } else if c == 34 or c == 39 { do(i >> ch(quote_end(b, i, line) + 1)); }
@@ -590,7 +594,7 @@ fn brace_end(mas b, num start, num line) {
         else if c == 125 {
             do(depth >> ch(depth - 1)); do(i >> ch(i + 1));
             if depth == 0 { return i; }
-        } else if c == 35 { while i < b >> sz and b >> get(i, 0) != 10 { do(i >> ch(i + 1)); } }
+        } else if c == 35 { while i < b >> sz and b >> get(i, 0) != 10 and b >> get(i, 0) != 13 { do(i >> ch(i + 1)); } }
         else { do(i >> ch(i + 1)); }
     }
     do(fail("'{{' is not closed in the string — write {{{{ for the brace itself", line));
@@ -611,14 +615,15 @@ fn lex(string src, num line0, bool interpolation, num origin) {
             else { do(DIAG_BYTE >> ch(base + i)); }
         }
         num c = b >> get(i, 0);
-        if c == 10 {
+        if c == 10 or c == 13 {
+            if c == 13 and b >> get(i + 1, 0) == 10 { do(i >> ch(i + 1)); }
             do(line >> ch(line + 1));
             do(i >> ch(i + 1));
             if DIAG_JSON { do(base >> ch(1 - i)); }
-        } else if c == 32 or c == 9 or c == 13 {
+        } else if c == 32 or c == 9 {
             do(i >> ch(i + 1));
         } else if c == 35 {
-            while i < n and b >> get(i, 0) != 10 {
+            while i < n and b >> get(i, 0) != 10 and b >> get(i, 0) != 13 {
                 do(i >> ch(i + 1));
             }
         } else if c == 48 and (b >> get(i + 1, 0) == 120 or b >> get(i + 1, 0) == 88) {
@@ -733,7 +738,7 @@ fn lex(string src, num line0, bool interpolation, num origin) {
             bool done = false;
             while not done {
                 num cc = b >> get(j, -1);
-                if cc == -1 or (cc == 10 and not interpolation) {
+                if cc == -1 or ((cc == 10 or cc == 13) and not interpolation) {
                     string q = "\"";
                     if c == 39 {
                         do(q >> ch("'"));
@@ -1247,7 +1252,7 @@ fn add_source(string path, string text) {
     num first = (SRCL >> sz) + 1;
     do(SOURCE_NAMES >> add(path));
     do(SOURCE_START >> add(first));
-    for line in split_lines(text) {
+    for line in split_lines_mode(text, true) {
         do(SRCL >> add(line));
     }
     return lex(text, first, false, 1);
@@ -10393,8 +10398,26 @@ fn nib_pick(string name, string want) {
     return name + " " + best;
 }
 
+# Include the resolved source too: identical relative paths can belong to
+# different local indexes. Canonical field quoting preserves field boundaries.
+fn nib_cache_identity(mas lk) {
+    mas fields = (string);
+    for field in lk { do(fields >> add(nib_field(field))); }
+    string source = nib_source(lk >> get(2, ""));
+    if not nib_remote(source) and not source_absolute(source) {
+        dir folder = term >> folder;
+        do(source >> ch((folder >> path) + "/" + source));
+    }
+    do(fields >> add(nib_field(source)));
+    return (fields >> join(" ")) + "\n";
+}
+
 fn nib_cache(mas lk) {
-    return nib_home() + "/nibble/" + (lk >> get(0, "")) + "/" + (lk >> get(1, "")) + "-" + (lk >> get(3, ""));
+    mas(num) data = nib_cache_identity(lk) >> bytes;
+    mas(num) hash = sha.digest(data, 0, data >> sz);
+    string key = "";
+    for byte in hash { do(key >> ch(key + (byte >> hex(2)))); }
+    return nib_home() + "/nibble/" + (lk >> get(0, "")) + "/" + (lk >> get(1, "")) + "-" + key;
 }
 
 fn nib_pkg_field(string where, string key, string fallback) {
@@ -10508,6 +10531,9 @@ fn nib_bytes(num n) {
 fn nib_cache_ready(mas package) {
     string where=nib_cache(package); file done=where+"/.ok";
     if not (done >> exists) { return false; }
+    recover {
+        if (done >> read) != nib_cache_identity(package) { return false; }
+    } else { return false; }
     if nib_pkg_field(where,"name","")!=package >> get(0,"") or nib_pkg_field(where,"version","")!=package >> get(1,"") { return false; }
     file entry=where+"/"+nib_pkg_field(where,"entry","lib.bit"); if not (entry >> exists) { return false; }
     for line in nib_file_lines(where+"/bit.pkg") {
@@ -10633,7 +10659,7 @@ fn nib_install(mas lk, bool show) {
     file pkg = where + "/bit.pkg";
     recover {
         do(pkg >> write(meta));
-        do(done >> write(sha + "\n"));
+        do(done >> write(nib_cache_identity(lk)));
     } else {
         do(stop("cannot write package {name} to {where}: {term >> error}"));
     }
